@@ -1,0 +1,39 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { AuthProvider } from "./auth/AuthContext";
+import { RequireAdmin, RequireAuth } from "./auth/guards";
+import { AppShell } from "./components/AppShell";
+import { ForbiddenPage } from "./pages/ForbiddenPage";
+import { HomePage } from "./pages/HomePage";
+import { LoginPage } from "./pages/LoginPage";
+import { UsersPage } from "./pages/UsersPage";
+
+export function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route
+            element={
+              <RequireAuth>
+                <AppShell />
+              </RequireAuth>
+            }
+          >
+            <Route index element={<HomePage />} />
+            <Route
+              path="users"
+              element={
+                <RequireAdmin>
+                  <UsersPage />
+                </RequireAdmin>
+              }
+            />
+            <Route path="forbidden" element={<ForbiddenPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

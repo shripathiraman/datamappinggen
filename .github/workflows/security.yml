@@ -64,26 +64,32 @@ jobs:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
 
-  # Container image scan. Skips itself until a Dockerfile exists, but still
-  # reports success so it never blocks a PR.
+  # Container image scan of both app images (api, web). One job, so the required
+  # status check context "Trivy image scan" stays the same.
   trivy-image:
+    # Job name = required status check context in the ruleset. Do not rename casually.
     name: Trivy image scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: find
+      - name: Build images
         run: |
-          if [ -f Dockerfile ]; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; echo "No Dockerfile yet, skipping image scan."; fi
-      - name: Build image
-        if: steps.find.outputs.found == 'true'
-        run: docker build -t datamappinggen:ci .
-      - name: Scan image
-        if: steps.find.outputs.found == 'true'
+          docker build -t datamappinggen-api:ci backend
+          docker build -t datamappinggen-web:ci frontend
+      - name: Scan api image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: datamappinggen:ci
+          image-ref: datamappinggen-api:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Scan web image
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: datamappinggen-web:ci
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"

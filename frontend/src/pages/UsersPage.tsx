@@ -1,0 +1,260 @@
+import { UserPlus } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { api, ApiError } from "../api/client";
+import { ROLE_HELP, ROLE_LABEL, type Role, type User } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
+import { AuditStamp } from "../components/AuditStamp";
+import { Dialog } from "../components/Dialog";
+import { TextField } from "../components/Field";
+
+const ROLES: Role[] = ["admin", "editor", "viewer"];
+const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+function errorText(err: unknown) {
+  return err instanceof ApiError ? err.message : "Something went wrong. Try again.";
+}
+
+export function UsersPage() {
+  const [users, setUsers] = useState<User[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [selected, setSelected] = useState<User | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api<User[]>("/users").then(setUsers, (e) => setLoadError(errorText(e)));
+  }, []);
+  useEffect(load, [load]);
+
+  function saved(user: User, message: string) {
+    setUsers((list) => {
+      const rest = (list ?? []).filter((u) => u.id !== user.id);
+      return [...rest, user].sort((a, b) => a.username.localeCompare(b.username));
+    });
+    setSelected((s) => (s && s.id === user.id ? user : s));
+    setNotice(message);
+  }
+
+  return (
+    <div className="page">
+      <header className="page__head page__head--row">
+        <div>
+          <h1>Users</h1>
+          <p className="page__lede">Who can sign in, and what they can change.</p>
+        </div>
+        <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+          <UserPlus aria-hidden size={18} />
+          Add user
+        </button>
+      </header>
+
+      <div role="status" aria-live="polite">
+        {notice && <p className="alert alert--ok">{notice}</p>}
+      </div>
+      {loadError && (
+        <p className="alert alert--error" role="alert">
+          {loadError}
+        </p>
+      )}
+
+      {users && (
+        <div className="table-wrap">
+          <table className="table">
+            <caption className="sr-only">Users</caption>
+            <thead>
+              <tr>
+                <th scope="col">Username</th>
+                <th scope="col">Name</th>
+                <th scope="col">Role</th>
+                <th scope="col">Status</th>
+                <th scope="col">Last changed</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id} className={u.is_active ? undefined : "is-inactive"}>
+                  <td>
+                    <code>{u.username}</code>
+                  </td>
+                  <td>{u.display_name}</td>
+                  <td>
+                    <span className={`role role--${u.role}`}>{ROLE_LABEL[u.role]}</span>
+                  </td>
+                  <td>{u.is_active ? "Active" : "Deactivated"}</td>
+                  <td className="muted">
+                    {fmt.format(new Date(u.audit.updated_at))}
+                    {u.audit.updated_by && (
+                      <>
+                        {" "}
+                        by <code>{u.audit.updated_by.username}</code>
+                      </>
+                    )}
+                  </td>
+                  <td className="table__action">
+                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => setSelected(u)} aria-label={`Manage ${u.username}`}>
+                      Manage
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Dialog open={creating} title="Add user" onClose={() => setCreating(false)}>
+        <CreateUserForm
+          onCreated={(u) => {
+            setCreating(false);
+            saved(u, `Added ${u.username}. They can sign in now.`);
+          }}
+        />
+      </Dialog>
+      <Dialog open={selected !== null} title={selected ? `Manage ${selected.username}` : ""} onClose={() => setSelected(null)}>
+        {selected && <ManageUser user={selected} onSaved={saved} />}
+      </Dialog>
+    </div>
+  );
+}
+
+function RoleChoice({ name, value, onChange }: { name: string; value: Role; onChange: (r: Role) => void }) {
+  return (
+    <fieldset className="choice">
+      <legend>Role</legend>
+      {ROLES.map((r) => (
+        <label key={r} className="choice__opt">
+          <input type="radio" name={name} value={r} checked={value === r} onChange={() => onChange(r)} />
+          <span>
+            <strong>{ROLE_LABEL[r]}</strong>
+            <span className="muted">{ROLE_HELP[r]}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function CreateUserForm({ onCreated }: { onCreated: (u: User) => void }) {
+  const [role, setRole] = useState<Role>("editor");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      onCreated(
+        await api<User>("/users", {
+          method: "POST",
+          body: { username: f.get("username"), display_name: f.get("display_name"), password: f.get("password"), role },
+        }),
+      );
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={submit}>
+      {error && (
+        <p className="alert alert--error" role="alert">
+          {error}
+        </p>
+      )}
+      <TextField label="Username" name="username" required minLength={2} maxLength={64} pattern="[A-Za-z0-9._\-]+" hint="Letters, digits, dots, dashes or underscores. Not case-sensitive." autoComplete="off" />
+      <TextField label="Full name" name="display_name" required maxLength={128} autoComplete="off" />
+      <TextField label="Temporary password" name="password" type="password" required minLength={12} hint="At least 12 characters. Share it with them privately." autoComplete="new-password" />
+      <RoleChoice name="new-role" value={role} onChange={setRole} />
+      <div className="actions">
+        <button type="submit" className="btn btn--primary" disabled={busy}>
+          {busy ? "Adding…" : "Add user"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: string) => void }) {
+  const { user: me } = useAuth();
+  const [role, setRole] = useState<Role>(user.role);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const isMe = me?.id === user.id;
+
+  async function run(action: () => Promise<User>, msg: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await action(), msg);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const patch = (body: object) => api<User>(`/users/${user.id}`, { method: "PATCH", body });
+
+  async function resetPassword(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const password = new FormData(form).get("password");
+    await run(() => api<User>(`/users/${user.id}/reset-password`, { method: "POST", body: { password } }), `Password reset for ${user.username}. Their open sessions were signed out.`);
+    form.reset();
+  }
+
+  return (
+    <div className="stack">
+      {error && (
+        <p className="alert alert--error" role="alert">
+          {error}
+        </p>
+      )}
+      <p>
+        <strong>{user.display_name}</strong> <span className={user.is_active ? "status" : "status status--off"}>{user.is_active ? "Active" : "Deactivated"}</span>
+      </p>
+      <AuditStamp audit={user.audit} />
+
+      <section className="stack stack--tight" aria-label="Role">
+        <RoleChoice name="edit-role" value={role} onChange={setRole} />
+        <div className="actions">
+          <button type="button" className="btn btn--primary" disabled={busy || role === user.role} onClick={() => run(() => patch({ role }), `${user.username} is now ${ROLE_LABEL[role].toLowerCase()}.`)}>
+            Save role
+          </button>
+        </div>
+      </section>
+
+      <form className="stack stack--tight" onSubmit={resetPassword}>
+        <TextField label="New password" name="password" type="password" required minLength={12} hint="At least 12 characters. Signs them out everywhere." autoComplete="new-password" />
+        <div className="actions">
+          <button type="submit" className="btn btn--secondary" disabled={busy}>
+            Reset password
+          </button>
+        </div>
+      </form>
+
+      <section className="danger" aria-label="Access">
+        {user.is_active ? (
+          <>
+            <p>Deactivating signs {isMe ? "you" : "them"} out immediately and blocks sign-in. Their records keep their name.</p>
+            <button type="button" className="btn btn--danger" disabled={busy || isMe} onClick={() => run(() => patch({ is_active: false }), `Deactivated ${user.username}.`)}>
+              Deactivate user
+            </button>
+            {isMe && <p className="field__hint">You can't deactivate your own account.</p>}
+          </>
+        ) : (
+          <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => run(() => patch({ is_active: true }), `Reactivated ${user.username}.`)}>
+            Reactivate user
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
