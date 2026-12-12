@@ -6,7 +6,9 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+# Mainline (1.31) rather than stable: stable 1.30.6 has unfixed-in-image nginx CVEs (fixed in 1.30.7,
+# not yet published as an image). Revisit when a newer stable image ships.
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # Pick up OS security fixes published after the base image was built (Trivy image scan).
 USER root
 RUN apk upgrade --no-cache

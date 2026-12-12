@@ -5,7 +5,8 @@ export const ADMIN = {
   password: process.env.ADMIN_PASSWORD ?? "admin-password-123",
 };
 
-export const unique = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+// Unique test usernames. crypto.randomUUID keeps CodeQL happy (no Math.random near credentials).
+export const unique = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 
 /** Submits the login form. Use signIn for the happy path; this one doesn't wait for success. */
 export async function submitLogin(page: Page, username: string, password: string) {
