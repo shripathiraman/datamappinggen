@@ -1,0 +1,8 @@
+# Keeps the pinned action SHAs above up to date. Add pip / npm / docker
+# entries here once requirements.txt, package.json and a Dockerfile exist.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
