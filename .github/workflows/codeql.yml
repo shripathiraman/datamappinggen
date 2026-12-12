@@ -1,0 +1,64 @@
+# CodeQL code scanning (advanced setup).
+# Runs on EVERY pull request to main (no path filters) so the ruleset's
+# "Require code scanning results" rule always gets a result, even on docs-only PRs.
+# Languages are detected from the files in the repo, so Python and
+# JavaScript/TypeScript start being scanned automatically once that code lands.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "27 3 * * 1" # weekly, Monday 03:27 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Detect languages
+    runs-on: ubuntu-latest
+    outputs:
+      languages: ${{ steps.detect.outputs.languages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: detect
+        name: Build language matrix
+        run: |
+          langs='"actions"'
+          if git ls-files '*.py' | grep -q .; then langs="$langs,\"python\""; fi
+          if git ls-files '*.js' '*.jsx' '*.ts' '*.tsx' '*.mjs' '*.cjs' | grep -v '^node_modules/' | grep -q .; then
+            langs="$langs,\"javascript-typescript\""
+          fi
+          echo "languages=[$langs]" >> "$GITHUB_OUTPUT"
+          echo "Languages: [$langs]"
+
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    needs: detect
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.detect.outputs.languages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
+        with:
+          category: "/language:${{ matrix.language }}"
