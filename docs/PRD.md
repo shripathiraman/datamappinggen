@@ -1,0 +1,324 @@
+---
+artifact: prd
+version: "0.1"
+created: 2026-12-12
+status: draft
+owner: Shripathi
+---
+
+# PRD: DataMappingGen — a generic data mapping hub
+
+> Confidence tags used in this document: **[Certain]** = agreed decision or hard fact, **[Likely]** = strong inference, **[Guessing]** = placeholder that needs validation.
+
+## Read this first: the three biggest risks
+
+1. **[Likely] The tool fails if entering mappings is slower than a spreadsheet.** BAs already capture mappings in Excel. If the grid editor and Excel import are not at least as fast as Excel, people will keep the spreadsheet and the hub will hold stale copies. Bulk import (E5) and the mapping grid (E4) are therefore P0, not polish.
+2. **[Likely] Four database engines for auto-discovery in MVP1 is the largest scope risk.** SQL Server and Oracle drivers add container weight and test burden. MVP1 ships Postgres first and adds the other three behind the same interface (US-603). If time runs short, that story is the one to slip, not import or search.
+3. **[Likely] Impact analysis is only as good as catalogue reuse.** "Where does this field go?" only works if two flows point at the *same* catalogue field, not two look-alike copies. The UI must make picking an existing field the default and creating a duplicate the exception (US-203, US-206).
+
+## Overview
+
+### Problem Statement
+
+[Likely] Data mappings for integrations, migrations and warehouse loads live in scattered spreadsheets, Confluence pages and people's heads. Each project re-documents the same systems from scratch, the documents go stale after go-live, and when a source field changes nobody can quickly answer "which flows, reports and target systems does this break?". Impact analysis becomes a multi-day manual hunt.
+
+### Solution Summary
+
+[Certain] A standalone web app where BAs and engineers record field-level mappings for **any** data movement using one model:
+
+```
+Project → Flow → ordered Nodes (UI | API | DB | File) → Fields → Mappings between adjacent nodes
+                         └── each Node points at a Dataset in a shared System/Dataset catalogue
+```
+
+The same model covers all five agreed scenarios:
+
+| # | Scenario | Example node chain |
+|---|----------|--------------------|
+| 1 | UI → API → DB inside one app | Order screen → POST /orders → orders table |
+| 2 | App → App | CRM Customer API → ERP Customer API |
+| 3 | Source DB → DWH → Destination DB | OLTP.orders → DWH.fact_orders → Reporting.orders_mart |
+| 4 | DB → DB | legacy.customer → new.customer |
+| 5 | API → API | Partner webhook payload → internal event API |
+
+Because fields are defined once in the catalogue and reused across flows, chaining mappings gives lineage and impact analysis across projects.
+
+### Target Users and Personas
+
+| Persona | Who | Main job in the tool | What they care about |
+|---------|-----|----------------------|----------------------|
+| **Priya, Business Analyst** | Writes mapping specs for projects | Create flows, map fields, write transformation rules, export to Excel for sign-off | Speed of entry, Excel in/out, plain-language rules |
+| **Ethan, Data/Integration Engineer** | Builds the pipelines and APIs | Auto-discover schemas, check types and nested paths, read rules while coding | Accurate types, nested JSON, no re-keying |
+| **Maya, Tech Lead / Architect** | Owns systems across projects | Search lineage, run impact analysis before a change | "What breaks if this column changes?" in minutes |
+| **Admin** | Runs the instance | Manage users, back up the DB | One-command install, low maintenance |
+
+## Goals & Success Metrics
+
+### Goals
+
+1. Capture any flow's field mappings in one place, faster than a spreadsheet.
+2. Answer "where does this field come from / go to" across all flows in under a minute.
+3. Reuse catalogue definitions so each system is documented once.
+
+### Success Metrics
+
+The primary metric is the 5-project target (agreed with Shripathi). A project counts as "mapped" only when **every target-side field in every hop has a mapping or is marked "not needed"** (agreed definition); otherwise the count rewards empty shells. Other baselines are not measured yet and must be measured on one real project before MVP1 starts.
+
+| Metric | Current baseline | Target | Timeline |
+|--------|------------------|--------|----------|
+| Secondary: time to document a 50-field flow (incl. import) | [Guessing] ~1 day in Excel | ≤ 2 hours | MVP1 + 1 month |
+| Time to answer an impact question for one field | [Guessing] hours to days | < 1 minute | MVP1 + 1 month |
+| **Primary:** real projects fully mapped, one per scenario (1 UI→API→DB, 2 App→App, 3 DB→DWH→DB, 4 DB→DB, 5 API→API) | 0 | **5 projects, all 5 scenarios covered** | First month after MVP1 release |
+| Catalogue reuse: fields referenced by > 1 flow | 0% | ≥ 20% of mapped fields | MVP2 |
+| Mapping completeness: target fields mapped or marked "not needed" | n/a | 100% for each flow counted in the primary metric | First month after MVP1 release |
+| Spreadsheets kept in parallel for documented flows (survey) | [Guessing] all | ≤ 1 in 4 | MVP2 |
+
+### Non-Goals
+
+- Not an ETL tool. It documents mappings; it does not move data or generate pipeline code (MVP1/MVP2).
+- Not a data catalogue replacement (Collibra, DataHub, Purview). It holds only what mappings need.
+- No data profiling or reading of row data. Auto-discovery reads metadata only.
+- No versioning or approval workflow in MVP1.
+
+## User Stories
+
+Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). Summary by epic:
+
+| Epic | Name | MVP | Stories |
+|------|------|-----|---------|
+| E1 | Foundation & access | MVP1 | US-101 – US-106 |
+| E2 | System & dataset catalogue | MVP1 | US-201 – US-206 |
+| E3 | Projects & flows | MVP1 | US-301 – US-305 |
+| E4 | Field mapping & transformations | MVP1 | US-401 – US-406 |
+| E5 | Bulk import (Excel/CSV) | MVP1 | US-501 – US-504 |
+| E6 | Schema auto-discovery | MVP1 | US-601 – US-605 |
+| E7 | Search, lineage & impact | MVP1 | US-701 – US-703 |
+| E8 | Excel export | MVP1 | US-801 – US-803 |
+| E9 | Shared deployment & SSO | MVP2 | US-901 – US-904 |
+| E10 | Change control (candidate) | MVP2 | US-1001 – US-1002 |
+| E11 | AI assist (MCP / RAG) | Later | not broken down yet |
+
+## Scope
+
+### In Scope — MVP1 (single laptop)
+
+- [Certain] docker-compose install: `web` (nginx + React build), `api` (FastAPI), `db` (Postgres with pgvector extension enabled, unused in MVP1).
+- [Certain] Simple username/password login; admin manages users.
+- [Certain] Shared System/Dataset/Field catalogue with nested JSON paths.
+- [Certain] Projects, flows, ordered nodes, mappings between adjacent nodes.
+- [Certain] Transformation type dropdown (`direct`, `concat`, `lookup`, `constant`, `expression`) plus free-text rule.
+- [Certain] Excel/CSV bulk import of fields and mappings with validation preview.
+- [Certain] Schema auto-discovery from a connection string: Postgres, SQL Server, Oracle, MySQL. Credentials encrypted at rest; read-only accounts advised.
+- [Certain] Global search and field lineage / impact view.
+- [Certain] Excel export of flows, datasets and projects.
+- [Likely] Created/updated by and at on every record (audit stamp, not versioning).
+
+### Out of Scope (MVP1)
+
+- Versioning, history, approvals, sign-off workflow.
+- SSO, per-project permissions, multi-tenant hosting.
+- Discovery of API schemas (OpenAPI/JSON Schema) and file schemas. These are entered manually or by import.
+- Any engine beyond the four listed databases.
+- Running or validating transformation rules against real data.
+
+### Future Considerations
+
+- **MVP2:** shared server, SSO (OIDC), project-level roles. Versioning and approvals are candidates, to be confirmed.
+- **Later:** MCP server exposing catalogue/lineage to agents, RAG with pgvector for semantic field search and mapping suggestions, possibly MCP-UI widgets. Deferred because it adds value only once there is a populated catalogue.
+- **Later:** OpenAPI / JSON Schema import for API nodes. Deferred to keep MVP1 discovery to databases; [Likely] this will be the first MVP2+ ask from engineers.
+
+## Solution Design
+
+### Domain model
+
+| Entity | Key attributes | Notes |
+|--------|----------------|-------|
+| **System** | name, kind (`application`, `database`, `dwh`, `api`, `file`), owner, description | Shared across projects |
+| **Dataset** | system_id, name, kind (`table`, `view`, `api_endpoint`, `ui_screen`, `file`, `message`), physical_name | e.g. `dbo.orders`, `POST /orders` |
+| **Field** | dataset_id, name, **path**, **parent_field_id**, data_type, length/precision, nullable, is_key, is_array, description, example | Nested: `order.items[].sku` with parent `order.items[]` (see ADR-0002) |
+| **Project** | name, description | Grouping for flows; lightweight |
+| **Flow** | project_id, name, scenario (1–5 or custom), description, status (`draft`, `done`) | `done` is a label, not an approval |
+| **FlowNode** | flow_id, position, node_type (`UI`, `API`, `DB`, `File`), dataset_id, label | Ordered chain |
+| **Mapping** | flow_id, source_node_id, target_node_id, target_field_id, source_field_ids[], transform_type, rule, notes, not_needed flag | Only between adjacent nodes |
+| **Connection** | name, engine, host, port, database, username, encrypted secret | See ADR-0003 |
+| **User** | username, password hash, role (`admin`, `editor`) | See ADR-0004 |
+
+### Functional Requirements
+
+#### Foundation & access (E1)
+- FR-1: The full app starts with `docker compose up` on a laptop with Docker, with no other install.
+- FR-2: Users sign in with username and password; unauthenticated requests to the API return 401.
+- FR-3: Admins create, deactivate and reset users. Two roles in MVP1: `admin`, `editor`.
+- FR-4: Every record stores created_by, created_at, updated_by, updated_at.
+
+#### Catalogue (E2)
+- FR-5: Users create, edit and delete systems, datasets and fields.
+- FR-6: Fields support nested paths with dot and `[]` array notation and a parent link; the UI shows them as a tree.
+- FR-7: A field or dataset referenced by any mapping cannot be hard-deleted; the user sees the referencing flows.
+- FR-8: When adding a node or field, the UI searches existing catalogue entries first.
+
+#### Projects & flows (E3)
+- FR-9: Users create projects and flows; a flow can start from one of the five scenario templates or blank.
+- FR-10: Users add, reorder and remove nodes; each node references one dataset.
+- FR-11: Reordering or removing a node that has mappings warns and lists the mappings that will be removed.
+
+#### Mapping (E4)
+- FR-12: For each pair of adjacent nodes, users map every target field from zero or more source fields.
+- FR-13: Each mapping has a transform type from the fixed list and an optional free-text rule; `concat`, `lookup`, `constant` and `expression` require a rule.
+- FR-14: Target fields can be marked "not needed" with a reason, so completeness can reach 100%.
+- FR-15: The grid shows per-node-pair completeness and highlights type or length mismatches as warnings, never blocking.
+
+#### Import (E5)
+- FR-16: Users download Excel/CSV templates for fields and for mappings.
+- FR-17: Imports show a preview with per-row validation; users commit valid rows and download an error report for the rest.
+- FR-18: Re-importing the same rows updates instead of duplicating (match on system + dataset + path).
+
+#### Auto-discovery (E6)
+- FR-19: Users save a connection for Postgres, SQL Server, Oracle or MySQL; secrets are encrypted at rest and never returned by the API.
+- FR-20: Users test a connection, pick schemas/tables, and import columns as datasets and fields (name, type, length, nullable, PK).
+- FR-21: Re-running discovery shows added, removed and changed columns; removed columns are flagged, not deleted.
+- FR-22: Discovery reads metadata only (information_schema / system catalogs), never row data.
+
+#### Search & impact (E7)
+- FR-23: One search box finds systems, datasets, fields (by name, path, description) and flows.
+- FR-24: For any field, users see upstream and downstream lineage across all flows, following chained mappings.
+- FR-25: For any field or dataset, users get an impact list (flows, nodes, mappings) and can export it.
+
+#### Export (E8)
+- FR-26: Users export a flow, a dataset, or a whole project to .xlsx; the flow export can be re-imported (round trip).
+
+### User Experience
+
+- [Certain] UI follows the **ui-ux-pro-max** skill (nextlevelbuilder/ui-ux-pro-max-skill) and Anthropic's **frontend-design** skill.
+- [Likely] Three primary screens: **Catalogue** (tree: system → dataset → fields), **Flow editor** (left-to-right node chain on top, mapping grid for the selected node pair below), **Search & lineage**.
+- [Likely] The mapping grid is keyboard-first (tab between cells, type-ahead source picker, paste from Excel), because BAs compare it with Excel.
+- WCAG 2.1 AA for contrast, focus states and keyboard navigation.
+
+### Edge Cases
+
+| Scenario | Expected behaviour |
+|----------|-------------------|
+| Same field name in two datasets | Search and pickers always show `system › dataset › path` |
+| Array inside array (`a.b[].c[].d`) | Path accepted; parent chain created for each level |
+| Source and target types differ (varchar(50) → varchar(20)) | Warning badge on the mapping, not an error |
+| Node reorder breaks adjacency | Warning lists affected mappings; they are deleted only on confirm |
+| Re-discovery finds a dropped column that is mapped | Field flagged `missing in source`; mappings kept and highlighted |
+| Import row references an unknown system/dataset | Row rejected with reason, unless "create missing" is ticked |
+| Lineage loop (A→B in one flow, B→A in another) | Traversal stops at visited fields and shows the cycle |
+| Connection credentials wrong / network blocked | Clear error, nothing saved to the catalogue |
+| Excel with 10,000+ rows | Import handled in a background job with progress |
+
+## Technical Considerations
+
+### Constraints
+- [Certain] Stack: React (Vite, TypeScript), FastAPI (Python 3.12), Postgres 16 + pgvector, docker-compose with separate `web`, `api`, `db` containers. See [ADR-0001](adr/0001-technology-stack.md).
+- [Certain] FastAPI code follows [zhanymkanov/fastapi-best-practices](https://github.com/zhanymkanov/fastapi-best-practices): domain-based package layout (`src/catalogue`, `src/flows`, ...), Pydantic schemas per domain, dependencies for validation, async routes, Alembic migrations, ruff.
+- [Certain] Idea-to-ship practices from [skills.addy.ie](https://skills.addy.ie): small vertical slices, one story per PR, tests in the same PR.
+- [Certain] Testing: **pytest + httpx** for unit and API tests; **Playwright** for UI and end-to-end flows. Each story's acceptance criteria become tests.
+- [Likely] Must run on a Windows laptop via Docker Desktop. SQL Server and Oracle drivers must work inside the Linux `api` container (pyodbc/msodbcsql or pymssql; python-oracledb thin mode).
+
+### Integration Points
+- Source databases for auto-discovery (read-only metadata queries).
+- MVP2: an OIDC identity provider for SSO.
+
+### Data Requirements
+- [Likely] Scale target for MVP1: 50 systems, 2,000 datasets, 100,000 fields, 500 flows, 50,000 mappings on one laptop.
+- Search responds in < 1 s at that scale (Postgres full-text + trigram index).
+- Lineage for one field returns in < 2 s up to 10 hops.
+- Backups: documented `pg_dump` command; data lives in a named Docker volume.
+- Credentials encrypted with a key supplied by environment variable. See [ADR-0003](adr/0003-credential-storage.md).
+
+### Non-functional requirements
+
+| Area | Requirement |
+|------|-------------|
+| Install | First `docker compose up` to login page in ≤ 5 minutes on a typical laptop |
+| Performance | Grid of 500 mappings renders and scrolls smoothly; API p95 < 300 ms for CRUD |
+| Security | Passwords hashed (argon2/bcrypt); secrets encrypted; OWASP top-10 basics; no row data read |
+| Accessibility | WCAG 2.1 AA |
+| Reliability | No data loss on container restart (named volume); migrations run automatically on start |
+| Portability | Same images run on a laptop (MVP1) and a shared server (MVP2) |
+| Observability | Structured JSON logs from the API; `/health` endpoint |
+
+## Agent Execution Contract
+
+[Likely] Stories will be picked up from GitHub issues by engineers or coding agents who were not in the planning conversation.
+
+### Authoritative Sources
+1. Acceptance criteria in the GitHub issue / [user-stories.md](user-stories.md) decide *behaviour*.
+2. ADRs in [docs/adr/](adr/) decide *technical choices*.
+3. This PRD decides *scope*. If a story conflicts with scope here, the PRD wins and the conflict is escalated.
+
+### Do Not Touch
+- Do not add versioning, approvals, SSO or AI features in MVP1 stories.
+- Do not read row data from source databases.
+- Do not return or log decrypted connection secrets.
+- Do not change the domain model in a way that breaks ADR-0002 without a new ADR.
+
+### Requirement Verification
+Every story is done when its acceptance criteria pass as automated tests (pytest/httpx for API rules, Playwright for UI flows) in CI, and the PR is reviewed by Shripathi.
+
+### Stop and Escalate (owner: Shripathi)
+- An acceptance criterion is ambiguous or contradicts another story.
+- A change needs a new dependency with a non-permissive licence, or a new container.
+- A database driver cannot run in the `api` container.
+- Performance targets above cannot be met with the current model.
+
+## Dependencies & Risks
+
+### Dependencies
+| Dependency | Owner | Status |
+|------------|-------|--------|
+| Docker Desktop on user laptops | Users / IT | [Guessing] available |
+| Read-only DB accounts for discovery | Source system owners | Not requested yet |
+| One real project to measure baselines | Shripathi | Not chosen yet |
+| OIDC provider for MVP2 | IT | Not identified |
+
+### Risks
+| Risk | Likelihood | Impact | Mitigation |
+|------|-----------|--------|------------|
+| Entry slower than Excel, users keep spreadsheets | Medium | High | Excel import/export round trip, keyboard-first grid, paste support |
+| SQL Server / Oracle drivers bloat or break the container | Medium | Medium | Postgres first; drivers isolated behind one interface; US-603 can slip |
+| Duplicate catalogue entries kill impact analysis | High | High | Search-first pickers, duplicate warning on create, merge later |
+| Laptop-only MVP1 creates data silos per user | High | Medium | Export/import round trip; move to shared server in MVP2 quickly |
+| 3 of the 5 target scenarios (1, 2, 5) have UI/API nodes with no auto-discovery in MVP1 | High | Medium | Excel/CSV import of fields must handle API payloads and nested paths well (US-502) |
+| Corporate laptops block Docker or DB ports | Medium | High | Confirm with IT before MVP1 rollout |
+| Credential key lost → saved connections unusable | Low | Low | Documented; connections can be re-entered, catalogue unaffected |
+
+## Timeline & Milestones
+
+Dates are not committed. Order of delivery:
+
+| Phase | Content | Exit criteria |
+|-------|---------|---------------|
+| M0 Foundation | E1 (compose, auth, CI) | Login works, CI green with pytest + Playwright smoke |
+| M1 Model | E2, E3, E4 | A scenario-3 flow can be built and mapped by hand |
+| M2 Speed | E5, E8, E6 (Postgres) | Round trip Excel import → edit → export |
+| M3 Insight | E7, US-603 | Impact question answered in < 1 min on seeded data |
+| **MVP1 release** | M0–M3 | Baselines measured; first of the 5 scenario projects started |
+| **MVP2** | E9, E10 (if confirmed) | Running on shared server with SSO |
+
+## Open Questions
+
+| # | Question | Owner |
+|---|----------|-------|
+| 1 | Is `Project` needed as an entity, or is a tag on Flow enough? (Drafted as a lightweight entity.) | Shripathi |
+| 2 | Are versioning and approvals in MVP2 or later? | Shripathi |
+| 3 | Do we need a `viewer` role in MVP1, or only `admin` and `editor`? | Shripathi |
+| 4 | Which 5 real projects (one per scenario) will we map in the first month? | Shripathi |
+| 5 | Should OpenAPI / JSON Schema import come in MVP2? | Shripathi |
+
+## Appendix
+
+### Related Documents
+- [User stories](user-stories.md)
+- [ADR-0001 Technology stack](adr/0001-technology-stack.md)
+- [ADR-0002 Nested field data model](adr/0002-nested-field-model.md)
+- [ADR-0003 Credential storage for auto-discovery](adr/0003-credential-storage.md)
+- [ADR-0004 Authentication: simple login, then SSO](adr/0004-authentication.md)
+- [GitHub issue plan](github-issue-plan.md)
+
+### Revision History
+| Version | Date | Change |
+|---------|------|--------|
+| 0.1 | 2026-12-12 | First draft |
