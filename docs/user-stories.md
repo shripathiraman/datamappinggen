@@ -26,9 +26,11 @@ As a **user**, I want to sign in with a username and password so that only known
 ### US-103 Manage users — P0
 As an **admin**, I want to create, deactivate and reset users so that I control who has access.
 - Given the first start, when no users exist, then an admin is created from `ADMIN_USERNAME`/`ADMIN_PASSWORD` env vars. [API]
-- Given I am admin, when I create a user with role `admin` or `editor`, then they can sign in. [UI]
+- Given I am admin, when I create a user with role `admin`, `editor` or `viewer`, then they can sign in. [UI]
 - Given I deactivate a user, then their sessions end and they cannot sign in. [API]
-- Given I am an editor, when I open user management, then I get 403. [API]
+- Given I am an editor or viewer, when I open user management, then I get 403. [API]
+- Given I am a viewer, when I call any create, update, delete, import or discovery endpoint, then I get 403, and edit controls are hidden in the UI. [API][UI]
+- Given I am a viewer, then I can browse, search, view lineage and export. [UI]
 
 ### US-104 Audit stamps on every record — P1
 As a **tech lead**, I want to see who created and last changed any record and when so that I know whom to ask.
@@ -41,7 +43,7 @@ As an **engineer**, I want every PR to run lint, unit/API tests and Playwright s
 
 ### US-106 Load sample data — P2
 As a **new user**, I want to load sample data covering all five scenarios so that I can learn the tool before entering real projects.
-- Given an empty instance, when an admin clicks "Load sample data", then one demo project with five flows (one per scenario) is created. [UI]
+- Given an empty instance, when an admin clicks "Load sample data", then the five [sample projects](sample-projects.md), one per scenario, are created. [UI]
 - Given sample data exists, when the admin clicks "Remove sample data", then only the sample records are removed. [API]
 
 ---
@@ -209,6 +211,15 @@ As an **engineer**, I want to test a connection and be warned if the account can
 - Given I click "Test", then I see success or a specific error (auth, network, database not found). [UI]
 - Given the account has write privileges (where detectable), then I see a warning recommending a read-only account. [API]
 
+### US-606 Import API fields from sample JSON, OpenAPI or JSON Schema — P0
+As an **engineer or BA**, I want to create an API dataset's fields by pasting a sample JSON payload or uploading an OpenAPI 3 / JSON Schema file so that I don't type nested API fields by hand.
+- Given I paste a sample JSON payload into an API dataset, then one field per key is created with nested paths (e.g. `order.items[].sku`), parent links and inferred types. [API]
+- Given I upload an OpenAPI 3.x file (JSON or YAML), then I can pick an operation and request or response body, and its schema becomes fields, including `$ref` resolution, required → not nullable, and descriptions. [API]
+- Given I upload a JSON Schema file, then fields are created the same way. [API]
+- Given the dataset already has fields, then I see a preview of new, changed and unchanged fields before applying; existing fields are matched by path, never duplicated. [UI]
+- Given an invalid file or JSON, then I see a clear error and nothing is saved. [API]
+- Given a circular `$ref`, then expansion stops at the repeated schema and it is flagged, without hanging. [API]
+
 ---
 
 ## E7 — Search, lineage & impact (MVP1)
@@ -269,7 +280,7 @@ As a **BA**, I want to import what I captured on my laptop into the shared serve
 
 ---
 
-## E10 — Change control (MVP2 candidate, to be confirmed)
+## E10 — Change control: versioning & approvals (MVP2)
 
 ### US-1001 Mapping history — P1
 As a **tech lead**, I want to see the change history of a flow's mappings so that I know what changed and when.

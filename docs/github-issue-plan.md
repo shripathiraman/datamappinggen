@@ -1,13 +1,13 @@
-# GitHub issue plan (for approval)
+# GitHub issue plan
 
-Nothing below exists on GitHub yet. Issues are created only after Shripathi approves this plan.
+**Status (2026-12-12):** approved by Shripathi with the option "MVP1 stories + all epics". Created: 11 epic issues (#2, #9, #16, #22, #29, #35, #41, #45, #49, #50, #51) and 39 MVP1 story issues (#3–#48 except #33, plus #55 for US-606), each attached to its epic as a sub-issue. MVP2 stories are listed in the E9 and E10 epic bodies and become issues when MVP2 starts.
 
 ## Structure
 
 - **Milestones:** `MVP1`, `MVP2`, `Later`.
 - **Epic issues:** one per epic (E1–E11), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
 - **Story issues:** one per user story, label `type:story`, plus `epic:E<n>` and `priority:P0|P1|P2`. Title = `US-xxx <story name>`. Body = story statement, acceptance criteria as a checklist, test type, links to PRD and relevant ADR.
-- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E11`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for E10, not yet confirmed).
+- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E11`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
 - **Definition of done** (in every story): AC automated as pytest/httpx or Playwright tests, CI green, PR links the issue with `Closes #n`.
 - **Not included:** a GitHub Projects board. It can only be created through GitHub's GraphQL API, which this environment cannot use. You can add one in the GitHub UI in a minute and filter by milestone.
 
@@ -20,11 +20,11 @@ Nothing below exists on GitHub yet. Issues are created only after Shripathi appr
 | E3 | Projects & flows | MVP1 | 5 |
 | E4 | Field mapping & transformations | MVP1 | 6 |
 | E5 | Bulk import from Excel/CSV | MVP1 | 4 |
-| E6 | Schema auto-discovery | MVP1 | 5 |
+| E6 | Schema auto-discovery | MVP1 | 6 |
 | E7 | Search, lineage & impact | MVP1 | 3 |
 | E8 | Excel export | MVP1 | 3 |
 | E9 | Shared deployment & SSO | MVP2 | 4 |
-| E10 | Change control (to be confirmed, `needs-decision`) | MVP2 | 2 |
+| E10 | Change control: versioning & approvals | MVP2 | 2 |
 | E11 | AI assist | Later | 0 |
 
 ## Story issues
@@ -63,6 +63,7 @@ Nothing below exists on GitHub yet. Issues are created only after Shripathi appr
 | US-603 Support SQL Server, Oracle and MySQL | E6 Schema auto-discovery | P1 | MVP1 |
 | US-604 Re-discover and show drift | E6 Schema auto-discovery | P1 | MVP1 |
 | US-605 Test connection and read-only advice | E6 Schema auto-discovery | P1 | MVP1 |
+| US-606 Import API fields from sample JSON, OpenAPI or JSON Schema | E6 Schema auto-discovery | P0 | MVP1 |
 | US-701 Global search | E7 Search, lineage & impact | P0 | MVP1 |
 | US-702 Field lineage | E7 Search, lineage & impact | P0 | MVP1 |
 | US-703 Impact report | E7 Search, lineage & impact | P0 | MVP1 |
@@ -73,7 +74,7 @@ Nothing below exists on GitHub yet. Issues are created only after Shripathi appr
 | US-902 Single sign-on (OIDC) | E9 Shared deployment & SSO | P0 | MVP2 |
 | US-903 Project-level roles | E9 Shared deployment & SSO | P1 | MVP2 |
 | US-904 Import laptop data into the shared server | E9 Shared deployment & SSO | P1 | MVP2 |
-| US-1001 Mapping history | E10 Change control | P1 | MVP2 |
-| US-1002 Review and sign-off | E10 Change control | P2 | MVP2 |
+| US-1001 Mapping history | E10 Change control: versioning & approvals | P1 | MVP2 |
+| US-1002 Review and sign-off | E10 Change control: versioning & approvals | P2 | MVP2 |
 
-**Totals:** 11 epic issues, 44 story issues (38 MVP1, 6 MVP2) = 55 issues.
+**Totals:** 11 epic issues, 45 stories (39 MVP1 created as issues, 6 MVP2 listed in epics).

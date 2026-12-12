@@ -1,6 +1,6 @@
 ---
 artifact: prd
-version: "0.1"
+version: "0.2"
 created: 2026-12-12
 status: draft
 owner: Shripathi
@@ -62,7 +62,7 @@ Because fields are defined once in the catalogue and reused across flows, chaini
 
 ### Success Metrics
 
-The primary metric is the 5-project target (agreed with Shripathi). A project counts as "mapped" only when **every target-side field in every hop has a mapping or is marked "not needed"** (agreed definition); otherwise the count rewards empty shells. Other baselines are not measured yet and must be measured on one real project before MVP1 starts.
+The primary metric is the 5-project target (agreed with Shripathi). A project counts as "mapped" only when **every target-side field in every hop has a mapping or is marked "not needed"** (agreed definition); otherwise the count rewards empty shells. Until the five real projects are named, the [sample projects](sample-projects.md) stand in as placeholders; they do not count towards the metric. Other baselines are not measured yet and must be measured on one real project before MVP1 starts.
 
 | Metric | Current baseline | Target | Timeline |
 |--------|------------------|--------|----------|
@@ -78,7 +78,7 @@ The primary metric is the 5-project target (agreed with Shripathi). A project co
 - Not an ETL tool. It documents mappings; it does not move data or generate pipeline code (MVP1/MVP2).
 - Not a data catalogue replacement (Collibra, DataHub, Purview). It holds only what mappings need.
 - No data profiling or reading of row data. Auto-discovery reads metadata only.
-- No versioning or approval workflow in MVP1.
+- No versioning or approval workflow in MVP1 (they come in MVP2).
 
 ## User Stories
 
@@ -91,11 +91,11 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E3 | Projects & flows | MVP1 | US-301 – US-305 |
 | E4 | Field mapping & transformations | MVP1 | US-401 – US-406 |
 | E5 | Bulk import (Excel/CSV) | MVP1 | US-501 – US-504 |
-| E6 | Schema auto-discovery | MVP1 | US-601 – US-605 |
+| E6 | Schema auto-discovery | MVP1 | US-601 – US-606 |
 | E7 | Search, lineage & impact | MVP1 | US-701 – US-703 |
 | E8 | Excel export | MVP1 | US-801 – US-803 |
 | E9 | Shared deployment & SSO | MVP2 | US-901 – US-904 |
-| E10 | Change control (candidate) | MVP2 | US-1001 – US-1002 |
+| E10 | Change control: versioning & approvals | MVP2 | US-1001 – US-1002 |
 | E11 | AI assist (MCP / RAG) | Later | not broken down yet |
 
 ## Scope
@@ -103,12 +103,13 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 ### In Scope — MVP1 (single laptop)
 
 - [Certain] docker-compose install: `web` (nginx + React build), `api` (FastAPI), `db` (Postgres with pgvector extension enabled, unused in MVP1).
-- [Certain] Simple username/password login; admin manages users.
+- [Certain] Simple username/password login; admin manages users. Roles: `admin`, `editor`, `viewer` (read-only).
 - [Certain] Shared System/Dataset/Field catalogue with nested JSON paths.
 - [Certain] Projects, flows, ordered nodes, mappings between adjacent nodes.
 - [Certain] Transformation type dropdown (`direct`, `concat`, `lookup`, `constant`, `expression`) plus free-text rule.
 - [Certain] Excel/CSV bulk import of fields and mappings with validation preview.
 - [Certain] Schema auto-discovery from a connection string: Postgres, SQL Server, Oracle, MySQL. Credentials encrypted at rest; read-only accounts advised.
+- [Certain] API field import from a pasted sample JSON payload, an OpenAPI 3 file or a JSON Schema file (added to MVP1 on 2026-12-12, because 3 of the 5 target scenarios have API nodes).
 - [Certain] Global search and field lineage / impact view.
 - [Certain] Excel export of flows, datasets and projects.
 - [Likely] Created/updated by and at on every record (audit stamp, not versioning).
@@ -117,15 +118,14 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 
 - Versioning, history, approvals, sign-off workflow.
 - SSO, per-project permissions, multi-tenant hosting.
-- Discovery of API schemas (OpenAPI/JSON Schema) and file schemas. These are entered manually or by import.
+- Discovery of file schemas (CSV/XML headers) and live API introspection. File fields are entered manually or by Excel import.
 - Any engine beyond the four listed databases.
 - Running or validating transformation rules against real data.
 
 ### Future Considerations
 
-- **MVP2:** shared server, SSO (OIDC), project-level roles. Versioning and approvals are candidates, to be confirmed.
+- **MVP2:** shared server, SSO (OIDC), project-level roles, versioning and approvals (confirmed 2026-12-12).
 - **Later:** MCP server exposing catalogue/lineage to agents, RAG with pgvector for semantic field search and mapping suggestions, possibly MCP-UI widgets. Deferred because it adds value only once there is a populated catalogue.
-- **Later:** OpenAPI / JSON Schema import for API nodes. Deferred to keep MVP1 discovery to databases; [Likely] this will be the first MVP2+ ask from engineers.
 
 ## Solution Design
 
@@ -141,14 +141,14 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | **FlowNode** | flow_id, position, node_type (`UI`, `API`, `DB`, `File`), dataset_id, label | Ordered chain |
 | **Mapping** | flow_id, source_node_id, target_node_id, target_field_id, source_field_ids[], transform_type, rule, notes, not_needed flag | Only between adjacent nodes |
 | **Connection** | name, engine, host, port, database, username, encrypted secret | See ADR-0003 |
-| **User** | username, password hash, role (`admin`, `editor`) | See ADR-0004 |
+| **User** | username, password hash, role (`admin`, `editor`, `viewer`) | See ADR-0004 |
 
 ### Functional Requirements
 
 #### Foundation & access (E1)
 - FR-1: The full app starts with `docker compose up` on a laptop with Docker, with no other install.
 - FR-2: Users sign in with username and password; unauthenticated requests to the API return 401.
-- FR-3: Admins create, deactivate and reset users. Two roles in MVP1: `admin`, `editor`.
+- FR-3: Admins create, deactivate and reset users. Three roles in MVP1: `admin`, `editor`, `viewer`. Viewers can browse, search, view lineage and export, and cannot change anything.
 - FR-4: Every record stores created_by, created_at, updated_by, updated_at.
 
 #### Catalogue (E2)
@@ -178,6 +178,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 - FR-20: Users test a connection, pick schemas/tables, and import columns as datasets and fields (name, type, length, nullable, PK).
 - FR-21: Re-running discovery shows added, removed and changed columns; removed columns are flagged, not deleted.
 - FR-22: Discovery reads metadata only (information_schema / system catalogs), never row data.
+- FR-22a: Users create an API dataset's fields from a pasted sample JSON payload, an OpenAPI 3 file or a JSON Schema file, with nested paths, a preview, and path-based matching so nothing is duplicated.
 
 #### Search & impact (E7)
 - FR-23: One search box finds systems, datasets, fields (by name, path, description) and flows.
@@ -281,7 +282,7 @@ Every story is done when its acceptance criteria pass as automated tests (pytest
 | SQL Server / Oracle drivers bloat or break the container | Medium | Medium | Postgres first; drivers isolated behind one interface; US-603 can slip |
 | Duplicate catalogue entries kill impact analysis | High | High | Search-first pickers, duplicate warning on create, merge later |
 | Laptop-only MVP1 creates data silos per user | High | Medium | Export/import round trip; move to shared server in MVP2 quickly |
-| 3 of the 5 target scenarios (1, 2, 5) have UI/API nodes with no auto-discovery in MVP1 | High | Medium | Excel/CSV import of fields must handle API payloads and nested paths well (US-502) |
+| 3 of the 5 target scenarios (1, 2, 5) have UI/API nodes | High | Medium | API field import from sample JSON / OpenAPI / JSON Schema (US-606); UI screens via Excel import (US-502) |
 | Corporate laptops block Docker or DB ports | Medium | High | Confirm with IT before MVP1 rollout |
 | Credential key lost → saved connections unusable | Low | Low | Documented; connections can be re-entered, catalogue unaffected |
 
@@ -296,17 +297,17 @@ Dates are not committed. Order of delivery:
 | M2 Speed | E5, E8, E6 (Postgres) | Round trip Excel import → edit → export |
 | M3 Insight | E7, US-603 | Impact question answered in < 1 min on seeded data |
 | **MVP1 release** | M0–M3 | Baselines measured; first of the 5 scenario projects started |
-| **MVP2** | E9, E10 (if confirmed) | Running on shared server with SSO |
+| **MVP2** | E9, E10 | Running on shared server with SSO, with versioning and approvals |
 
 ## Open Questions
 
-| # | Question | Owner |
-|---|----------|-------|
-| 1 | Is `Project` needed as an entity, or is a tag on Flow enough? (Drafted as a lightweight entity.) | Shripathi |
-| 2 | Are versioning and approvals in MVP2 or later? | Shripathi |
-| 3 | Do we need a `viewer` role in MVP1, or only `admin` and `editor`? | Shripathi |
-| 4 | Which 5 real projects (one per scenario) will we map in the first month? | Shripathi |
-| 5 | Should OpenAPI / JSON Schema import come in MVP2? | Shripathi |
+| # | Question | Owner | Status |
+|---|----------|-------|--------|
+| 1 | Is `Project` needed as an entity, or is a tag on Flow enough? | Shripathi | **Resolved 2026-12-12:** own record |
+| 2 | Are versioning and approvals in MVP2 or later? | Shripathi | **Resolved 2026-12-12:** MVP2 |
+| 3 | Do we need a `viewer` role in MVP1? | Shripathi | **Resolved 2026-12-12:** yes, roles are admin, editor, viewer |
+| 4 | Which 5 real projects (one per scenario) will we map in the first month? | Shripathi | Open. [Sample projects](sample-projects.md) are placeholders until then |
+| 5 | Should OpenAPI / JSON Schema import come in MVP2? | Shripathi | **Resolved 2026-12-12:** MVP1 (US-606) |
 
 ## Appendix
 
@@ -317,8 +318,10 @@ Dates are not committed. Order of delivery:
 - [ADR-0003 Credential storage for auto-discovery](adr/0003-credential-storage.md)
 - [ADR-0004 Authentication: simple login, then SSO](adr/0004-authentication.md)
 - [GitHub issue plan](github-issue-plan.md)
+- [Sample projects, one per scenario](sample-projects.md)
 
 ### Revision History
 | Version | Date | Change |
 |---------|------|--------|
 | 0.1 | 2026-12-12 | First draft |
+| 0.2 | 2026-12-12 | Open questions resolved: Project entity, viewer role, versioning/approvals in MVP2, API field import in MVP1; sample projects added |
