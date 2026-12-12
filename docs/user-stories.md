@@ -1,0 +1,285 @@
+# User stories — DataMappingGen
+
+Each story maps to one epic and becomes one GitHub issue. Acceptance criteria (AC) are written so they can be turned directly into tests: **[API]** = pytest + httpx, **[UI]** = Playwright.
+
+Priority: **P0** must ship in the milestone, **P1** should ship, **P2** nice to have.
+Personas: BA (Priya), Engineer (Ethan), Tech lead (Maya), Admin. See [PRD](PRD.md#target-users-and-personas).
+
+---
+
+## E1 — Foundation & access (MVP1)
+
+### US-101 Run the app with one command — P0
+As an **engineer**, I want to start the whole app with `docker compose up` so that anyone can run it on a laptop without installing Python, Node or Postgres.
+- Given a machine with Docker, when I run `docker compose up`, then `web`, `api` and `db` containers start and the login page loads on `http://localhost:8080`. [UI]
+- Given a fresh volume, when the `api` starts, then Alembic migrations run automatically and the pgvector extension is enabled. [API]
+- Given the app is running, when I call `GET /api/health`, then I get 200 with DB status. [API]
+- Given I stop and restart the stack, then all data is still present. [API]
+
+### US-102 Sign in and out — P0
+As a **user**, I want to sign in with a username and password so that only known people can view and change mappings.
+- Given valid credentials, when I sign in, then I land on the home page and a session is created. [UI]
+- Given invalid credentials, when I sign in, then I see a generic "invalid username or password" message. [UI]
+- Given no session, when I call any API other than login and health, then I get 401. [API]
+- Given I sign out, then my session is invalidated server-side. [API]
+
+### US-103 Manage users — P0
+As an **admin**, I want to create, deactivate and reset users so that I control who has access.
+- Given the first start, when no users exist, then an admin is created from `ADMIN_USERNAME`/`ADMIN_PASSWORD` env vars. [API]
+- Given I am admin, when I create a user with role `admin` or `editor`, then they can sign in. [UI]
+- Given I deactivate a user, then their sessions end and they cannot sign in. [API]
+- Given I am an editor, when I open user management, then I get 403. [API]
+
+### US-104 Audit stamps on every record — P1
+As a **tech lead**, I want to see who created and last changed any record and when so that I know whom to ask.
+- Given any system, dataset, field, flow or mapping, when it is created or updated, then created_by/at and updated_by/at are stored and shown in the detail view. [API][UI]
+
+### US-105 CI pipeline — P0
+As an **engineer**, I want every PR to run lint, unit/API tests and Playwright smoke tests so that main stays releasable.
+- Given a PR, when CI runs, then ruff, pytest (with httpx), ESLint/TypeScript check and Playwright smoke run and must pass. [CI]
+- Given CI passes, then a test report and coverage summary are attached to the run. [CI]
+
+### US-106 Load sample data — P2
+As a **new user**, I want to load sample data covering all five scenarios so that I can learn the tool before entering real projects.
+- Given an empty instance, when an admin clicks "Load sample data", then one demo project with five flows (one per scenario) is created. [UI]
+- Given sample data exists, when the admin clicks "Remove sample data", then only the sample records are removed. [API]
+
+---
+
+## E2 — System & dataset catalogue (MVP1)
+
+### US-201 Manage systems — P0
+As a **BA**, I want to register systems (application, database, DWH, API, file) so that every flow points at a shared definition.
+- Given I create a system with name and kind, then it appears in the catalogue. [UI]
+- Given a system name already exists (case-insensitive), when I create another, then I get a validation error. [API]
+- Given a system has datasets used in mappings, when I delete it, then deletion is blocked and the referencing flows are listed. [API]
+
+### US-202 Manage datasets — P0
+As a **BA**, I want to add datasets (table, view, API endpoint, UI screen, file, message) to a system so that fields are grouped the way the system exposes them.
+- Given a system, when I add a dataset with name, kind and physical name, then it shows under that system. [UI]
+- Given a duplicate dataset name within the same system, then I get a validation error. [API]
+
+### US-203 Manage fields — P0
+As an **engineer**, I want to add and edit fields with type, length, nullable, key and description so that mappings are precise.
+- Given a dataset, when I add a field, then name, data type, length/precision, nullable, is_key, description and example are saved. [API]
+- Given I start typing a field name, then existing fields in the dataset are suggested to avoid duplicates. [UI]
+- Given a field is used in a mapping, when I delete it, then deletion is blocked and referencing mappings are listed (US-205). [API]
+
+### US-204 Nested JSON fields — P0
+As an **engineer**, I want to define nested fields with a path such as `order.items[].sku` so that API payloads and JSON columns can be mapped at leaf level.
+- Given I enter path `order.items[].sku`, then parent fields `order` and `order.items[]` are created if missing and linked by parent_field_id. [API]
+- Given nested fields, when I view the dataset, then fields display as a collapsible tree with array markers. [UI]
+- Given an invalid path (e.g. `a..b`, `a[`), then I get a validation error naming the problem. [API]
+- Given I rename a parent, then child paths update accordingly. [API]
+
+### US-205 See where a field is used — P0
+As a **tech lead**, I want to see every flow and mapping that uses a field or dataset so that I do not break flows when editing the catalogue.
+- Given a field, when I open its "Used in" tab, then I see each flow, node pair and mapping, with links. [UI]
+- Given a dataset, then "Used in" aggregates all its fields. [API]
+
+### US-206 Browse and filter the catalogue — P1
+As a **BA**, I want to browse systems → datasets → fields and filter by name, kind and type so that I can find and reuse existing definitions.
+- Given the catalogue, when I filter by text, then systems, datasets and fields matching name, path or description are shown with their full path `system › dataset › path`. [UI]
+- Given 100,000 fields, then filtering returns in under 1 second. [API]
+
+---
+
+## E3 — Projects & flows (MVP1)
+
+### US-301 Manage projects — P0
+As a **BA**, I want to create projects so that flows for one initiative are grouped together.
+- Given I create a project with name and description, then it appears in the project list with its flow count. [UI]
+- Given a project with flows, when I delete it, then I must confirm and its flows and mappings are deleted (catalogue entries are kept). [API]
+
+### US-302 Create a flow from a scenario template — P0
+As a **BA**, I want to create a flow from one of the five scenario templates or blank so that I start with the right node chain.
+- Given I pick template 1 (UI → API → DB), then three empty nodes of type UI, API, DB are created. [UI]
+- Given templates 2, 4 and 5, then two nodes of the right types are created; template 3 creates DB → DB → DB. [API]
+- Given "blank", then the flow has no nodes. [API]
+
+### US-303 Manage nodes in a flow — P0
+As a **BA**, I want to add, reorder and remove nodes and link each to a catalogue dataset so that the flow reflects the real data path.
+- Given a flow, when I add a node, then I choose its type and search-select an existing dataset or create one inline. [UI]
+- Given a node with mappings, when I move or remove it, then I see a warning listing the mappings that will be deleted and must confirm. [UI][API]
+- Given node positions, then they are always contiguous (1..n). [API]
+
+### US-304 Flow diagram — P1
+As a **tech lead**, I want to see the flow as a left-to-right chain with completeness per hop so that I understand it at a glance.
+- Given a flow, then nodes render left to right with type icon, system and dataset names. [UI]
+- Given mappings exist, then each hop shows "mapped / total target fields". [UI]
+- Given I click a hop, then the mapping grid for that node pair opens. [UI]
+
+### US-305 Clone a flow — P2
+As a **BA**, I want to clone a flow into the same or another project so that similar integrations start from an existing spec.
+- Given a flow, when I clone it, then nodes and mappings are copied and point to the same catalogue fields. [API]
+
+---
+
+## E4 — Field mapping & transformations (MVP1)
+
+### US-401 Map fields between adjacent nodes — P0
+As a **BA**, I want a grid listing every target field with a source picker so that I can map a node pair quickly.
+- Given adjacent nodes N and N+1, when I open the hop, then all fields of N+1's dataset are listed as rows (nested as tree). [UI]
+- Given a row, when I type in the source cell, then fields of N's dataset are suggested; I can pick one or several. [UI]
+- Given a mapping between non-adjacent nodes, when submitted to the API, then it is rejected with 422. [API]
+- Given I tab through cells and paste a column from Excel, then values fill row by row. [UI]
+
+### US-402 Transformation type and rule — P0
+As a **BA**, I want to choose a transformation type and write the rule so that engineers know exactly how to derive the target.
+- Given a mapping, then I can choose `direct`, `concat`, `lookup`, `constant` or `expression`. [UI]
+- Given type `concat`, `lookup`, `constant` or `expression`, when the rule is empty, then saving fails with a message. [API]
+- Given type `direct` with more than one source field, then saving fails with "use concat or expression". [API]
+- Given type `constant`, then zero source fields are allowed. [API]
+
+### US-403 Completeness and "not needed" — P0
+As a **BA**, I want to mark target fields as "not needed" and see completeness so that I know when a flow is finished.
+- Given a target field, when I mark it "not needed" with a reason, then it counts as complete. [API]
+- Given a hop, then completeness % = (mapped + not needed) / total target fields. [API]
+- Given a flow below 100%, when I mark it `done`, then I see which hops are incomplete and must confirm. [UI]
+
+### US-404 Type and length mismatch warnings — P1
+As an **engineer**, I want warnings when source and target types or lengths do not fit so that I catch truncation early.
+- Given source `varchar(50)` and target `varchar(20)`, then the mapping shows a length warning. [UI]
+- Given source `string` and target `integer` with type `direct`, then a type warning is shown. [API]
+- Given warnings, then saving is never blocked. [API]
+
+### US-405 Notes and open questions on mappings — P1
+As a **BA**, I want to add notes and flag a mapping as "open question" so that unresolved items are tracked.
+- Given a mapping, when I flag it, then it shows in an "Open questions" filter for the flow. [UI]
+
+### US-406 Suggest mappings by name — P2
+As a **BA**, I want the tool to suggest source fields whose names match target fields so that obvious mappings take one click.
+- Given unmapped target `customer_id` and source `CustomerId`, then a suggestion appears (case, underscore and camelCase insensitive). [API]
+- Given I accept all suggestions, then direct mappings are created only for unmapped rows. [UI]
+
+---
+
+## E5 — Bulk import from Excel/CSV (MVP1)
+
+### US-501 Download import templates — P0
+As a **BA**, I want to download Excel and CSV templates for fields and for mappings so that I can prepare data offline.
+- Given the import page, when I download a template, then it has header row, example row and a "README" sheet explaining each column. [UI]
+
+### US-502 Import catalogue fields — P0
+As a **BA**, I want to import fields (incl. nested paths) from Excel/CSV so that I do not type hundreds of fields.
+- Given a valid file, when I upload it, then I see a preview with each row marked new, update, or error. [UI]
+- Given I commit, then only valid rows are written; systems/datasets are created if "create missing" is ticked. [API]
+- Given a row with system + dataset + path that already exists, then it updates the field instead of duplicating. [API]
+- Given nested paths in the file, then parent fields are created as in US-204. [API]
+
+### US-503 Import mappings — P0
+As a **BA**, I want to import mappings for a flow from Excel/CSV so that existing spreadsheet specs move into the tool.
+- Given a file with source path, target path, transform type and rule per row, when I import into a hop, then mappings are created against existing fields. [API]
+- Given a row referencing an unknown field, then it is an error row, unless "create missing fields" is ticked. [API]
+- Given an exported flow file (US-801), when re-imported, then the result is identical (round trip). [API]
+
+### US-504 Import error report — P1
+As a **BA**, I want to download the rejected rows with reasons so that I can fix and re-import them.
+- Given an import with errors, then I can download the original rows plus an `error` column. [UI]
+- Given a file over 10,000 rows, then it is processed in the background with a progress indicator. [UI]
+
+---
+
+## E6 — Schema auto-discovery (MVP1)
+
+### US-601 Save a database connection securely — P0
+As an **engineer**, I want to save a Postgres connection with encrypted credentials so that I can discover schemas without re-typing secrets.
+- Given I save a connection, then the password is encrypted at rest with the key from `DMG_SECRET_KEY` (ADR-0003). [API]
+- Given any API response or log line, then the secret never appears. [API]
+- Given the key is missing at startup, then the API refuses to start with a clear error. [API]
+
+### US-602 Discover tables and columns (Postgres) — P0
+As an **engineer**, I want to pick schemas and tables from a connection and import their columns so that the catalogue matches the real database.
+- Given a connection, when I open discovery, then I see schemas and tables to select. [UI]
+- Given I import selected tables, then one dataset per table and one field per column (type, length, nullable, PK) are created under the chosen system. [API]
+- Given discovery runs, then only metadata catalogs are queried, never table rows. [API]
+
+### US-603 Support SQL Server, Oracle and MySQL — P1
+As an **engineer**, I want the same discovery for SQL Server, Oracle and MySQL so that all our common databases are covered.
+- Given a connection for each engine, then test connection and discovery behave as in US-602. [API] (integration tests against containers)
+- Given a driver is unavailable, then that engine is hidden with a message, not a crash. [API]
+
+### US-604 Re-discover and show drift — P1
+As an **engineer**, I want to re-run discovery and see added, removed and changed columns so that the catalogue stays current.
+- Given a previously discovered table, when I re-run, then I see added, removed and type-changed columns before applying. [UI]
+- Given a removed column is mapped, then it is flagged `missing in source`, not deleted, and its mappings are highlighted. [API]
+
+### US-605 Test connection and read-only advice — P1
+As an **engineer**, I want to test a connection and be warned if the account can write so that discovery is safe.
+- Given I click "Test", then I see success or a specific error (auth, network, database not found). [UI]
+- Given the account has write privileges (where detectable), then I see a warning recommending a read-only account. [API]
+
+---
+
+## E7 — Search, lineage & impact (MVP1)
+
+### US-701 Global search — P0
+As a **tech lead**, I want one search box across systems, datasets, fields and flows so that I find anything in seconds.
+- Given a query, then results are grouped by type, show `system › dataset › path`, and link to the record. [UI]
+- Given matches on name, path or description (partial and case-insensitive), then they are returned in under 1 second at MVP1 scale. [API]
+
+### US-702 Field lineage — P0
+As a **tech lead**, I want to see where a field comes from and where it goes across all flows so that I understand its full journey.
+- Given a field, when I open lineage, then upstream and downstream fields are shown hop by hop across flows that share catalogue fields. [UI]
+- Given a cycle, then traversal stops at visited fields and marks the cycle. [API]
+- Given 10 hops, then the lineage API responds in under 2 seconds. [API]
+
+### US-703 Impact report — P0
+As a **tech lead**, I want an impact report for a field or dataset so that I can assess a change before making it.
+- Given a field or dataset, then the report lists affected projects, flows, hops, mappings and transform rules. [UI]
+- Given the report, when I export it, then I get an .xlsx file with the same rows. [API]
+
+---
+
+## E8 — Excel export (MVP1)
+
+### US-801 Export a flow — P0
+As a **BA**, I want to export a flow's mappings to Excel so that I can share it for sign-off.
+- Given a flow, when I export, then I get one sheet per hop with source path, target path, types, transform type, rule and notes, plus a summary sheet. [API]
+- Given the exported file, then it can be re-imported (US-503). [API]
+
+### US-802 Export a dataset — P1
+As an **engineer**, I want to export a dataset's fields to Excel so that I can share the definition.
+- Given a dataset, then the export uses the same columns as the field import template. [API]
+
+### US-803 Export a whole project — P1
+As a **BA**, I want to export all flows of a project in one workbook so that stakeholders get a single document.
+- Given a project, then the workbook has a summary sheet and one sheet per flow hop. [API]
+
+---
+
+## E9 — Shared deployment & SSO (MVP2)
+
+### US-901 Deploy on a shared server — P0
+As an **admin**, I want to deploy the same images on a shared server with TLS and backups so that the team works on one instance.
+- Given a server with Docker, when I follow the deployment guide, then the app runs behind HTTPS with a nightly `pg_dump` backup. [Ops]
+
+### US-902 Single sign-on (OIDC) — P0
+As a **user**, I want to sign in with company SSO so that I do not manage another password.
+- Given OIDC settings, when I sign in, then I am redirected to the IdP and back, and a user is created on first login. [UI]
+- Given SSO is on, then local login is disabled except for a break-glass admin. [API]
+
+### US-903 Project-level roles — P1
+As a **project owner**, I want to grant viewer, editor or owner per project so that people only change what they own.
+- Given I am a viewer on a project, when I try to edit a mapping, then I get 403. [API]
+
+### US-904 Import laptop data into the shared server — P1
+As a **BA**, I want to import what I captured on my laptop into the shared server so that MVP1 work is not lost.
+- Given a full project export from MVP1, when imported on the server, then catalogue entries are matched by system + dataset + path and not duplicated. [API]
+
+---
+
+## E10 — Change control (MVP2 candidate, to be confirmed)
+
+### US-1001 Mapping history — P1
+As a **tech lead**, I want to see the change history of a flow's mappings so that I know what changed and when.
+- Given a mapping is changed, then the previous value, who and when are recorded and viewable. [API]
+
+### US-1002 Review and sign-off — P2
+As a **BA**, I want to submit a flow for review and record approval so that sign-off happens in the tool instead of email.
+- Given a flow in review, when an approver approves, then the flow is locked as `approved` until reopened. [API]
+
+---
+
+## E11 — AI assist (Later, not broken down)
+MCP server for catalogue and lineage, semantic search over fields with pgvector, AI mapping suggestions, possibly MCP-UI widgets. Stories will be written once MVP1 data exists.
