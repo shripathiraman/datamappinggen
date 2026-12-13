@@ -73,8 +73,11 @@ async def end_session(db: AsyncSession, token: str) -> None:
     await db.commit()
 
 
-async def end_all_sessions(db: AsyncSession, user_id: object) -> None:
-    await db.execute(delete(UserSession).where(UserSession.user_id == user_id))
+async def end_all_sessions(db: AsyncSession, user_id: object, keep: str | None = None) -> None:
+    stmt = delete(UserSession).where(UserSession.user_id == user_id)
+    if keep:
+        stmt = stmt.where(UserSession.id != keep)
+    await db.execute(stmt)
 
 
 async def bootstrap_admin(db: AsyncSession) -> None:

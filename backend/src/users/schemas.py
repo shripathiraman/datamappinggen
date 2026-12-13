@@ -5,15 +5,15 @@ from pydantic import Field, field_validator
 
 from src.audit import AuditInfo
 from src.auth.constants import MIN_PASSWORD_LENGTH, Role
-from src.schemas import CustomModel
+from src.schemas import CustomModel, Name
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{2,64}$")
 Password = Field(min_length=MIN_PASSWORD_LENGTH, max_length=256)
 
 
 class UserCreate(CustomModel):
-    username: str = Field(min_length=2, max_length=64)
-    display_name: str = Field(min_length=1, max_length=128)
+    username: Name = Field(min_length=2, max_length=64)
+    display_name: Name = Field(min_length=1, max_length=128)
     password: str = Password
     role: Role
 
@@ -26,7 +26,7 @@ class UserCreate(CustomModel):
 
 
 class UserUpdate(CustomModel):
-    display_name: str | None = Field(default=None, min_length=1, max_length=128)
+    display_name: Name | None = Field(default=None, min_length=1, max_length=128)
     role: Role | None = None
     is_active: bool | None = None
 

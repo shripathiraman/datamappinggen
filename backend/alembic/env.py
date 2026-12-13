@@ -5,13 +5,13 @@ from sqlalchemy.ext.asyncio import create_async_engine
 import src.auth.models  # noqa: F401  (register models)
 from alembic import context
 from src.config import settings
-from src.database import Base, _async_url
+from src.database import Base
 
 target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    context.configure(url=str(settings.DATABASE_URL), target_metadata=target_metadata)
+    context.configure(url=settings.database_url(), target_metadata=target_metadata)
     with context.begin_transaction():
         context.run_migrations()
 
@@ -23,7 +23,7 @@ def _do_run(connection) -> None:  # type: ignore[no-untyped-def]
 
 
 async def run_migrations_online() -> None:
-    engine = create_async_engine(_async_url(str(settings.DATABASE_URL)))
+    engine = create_async_engine(settings.database_url())
     async with engine.connect() as connection:
         await connection.run_sync(_do_run)
     await engine.dispose()

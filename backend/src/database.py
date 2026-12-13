@@ -19,11 +19,7 @@ POSTGRES_INDEXES_NAMING_CONVENTION = {
 }
 
 
-def _async_url(url: str) -> str:
-    return url.replace("postgresql://", "postgresql+asyncpg://", 1)
-
-
-engine = create_async_engine(_async_url(str(settings.DATABASE_URL)), pool_pre_ping=True)
+engine = create_async_engine(settings.database_url(), pool_pre_ping=True)
 SessionFactory = async_sessionmaker(engine, expire_on_commit=False)
 
 

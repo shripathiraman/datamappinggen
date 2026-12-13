@@ -1,6 +1,7 @@
 import uuid
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audit import load_audit_info
@@ -49,18 +50,26 @@ async def create_user(db: AsyncSession, data: UserCreate) -> User:
         role=data.role,
     )
     db.add(user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as e:  # same username created concurrently
+        await db.rollback()
+        raise UsernameTaken() from e
     await db.refresh(user)
     return user
 
 
 async def _other_active_admins(db: AsyncSession, user_id: uuid.UUID) -> int:
+    # FOR UPDATE serialises concurrent demotions: two admins demoting each other at the
+    # same time can't both see "one other admin left" and leave none.
     stmt = (
-        select(func.count())
-        .select_from(User)
-        .where(User.role == Role.ADMIN, User.is_active.is_(True), User.id != user_id)
+        select(User.id)
+        .where(User.role == Role.ADMIN, User.is_active.is_(True))
+        .order_by(User.id)
+        .with_for_update()
     )
-    return await db.scalar(stmt) or 0
+    ids = list(await db.scalars(stmt))
+    return sum(1 for i in ids if i != user_id)
 
 
 async def update_user(
@@ -88,10 +97,14 @@ async def update_user(
     return user
 
 
-async def reset_password(db: AsyncSession, user_id: uuid.UUID, password: str) -> User:
+async def reset_password(
+    db: AsyncSession, user_id: uuid.UUID, password: str, keep_session_id: str | None = None
+) -> User:
+    """Ends the user's sessions. When admins reset their own password, the session making
+    the request is kept so they aren't silently signed out mid-task."""
     user = await get_user(db, user_id)
     user.password_hash = await security.hash_password(password)
-    await end_all_sessions(db, user.id)
+    await end_all_sessions(db, user.id, keep=keep_session_id)
     await db.commit()
     await db.refresh(user)
     return user

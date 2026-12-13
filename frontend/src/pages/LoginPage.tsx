@@ -24,7 +24,11 @@ export function LoginPage() {
     try {
       await signIn(String(form.get("username")), String(form.get("password")));
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? "Invalid username or password" : "Can't reach the server. Check that the app is running and try again.");
+      if (err instanceof ApiError) {
+        setError(err.status === 401 ? "Invalid username or password" : err.message);
+      } else {
+        setError("Can't reach the server. Check that the app is running and try again.");
+      }
     } finally {
       setBusy(false);
     }

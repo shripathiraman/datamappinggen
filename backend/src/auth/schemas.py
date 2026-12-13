@@ -3,12 +3,12 @@ import uuid
 from pydantic import Field
 
 from src.auth.constants import Role
-from src.schemas import CustomModel
+from src.schemas import CustomModel, Name
 
 
 class LoginRequest(CustomModel):
-    username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=1, max_length=256)
+    username: Name = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)  # never stripped
 
 
 class Principal(CustomModel):

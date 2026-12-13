@@ -188,13 +188,15 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
   const [busy, setBusy] = useState(false);
   const isMe = me?.id === user.id;
 
-  async function run(action: () => Promise<User>, msg: string) {
+  async function run(action: () => Promise<User>, msg: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       onSaved(await action(), msg);
+      return true;
     } catch (err) {
       setError(errorText(err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -206,8 +208,11 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
     e.preventDefault();
     const form = e.currentTarget;
     const password = new FormData(form).get("password");
-    await run(() => api<User>(`/users/${user.id}/reset-password`, { method: "POST", body: { password } }), `Password reset for ${user.username}. Their open sessions were signed out.`);
-    form.reset();
+    const ok = await run(
+      () => api<User>(`/users/${user.id}/reset-password`, { method: "POST", body: { password } }),
+      isMe ? "Your password was reset. Your other sessions were signed out." : `Password reset for ${user.username}. Their open sessions were signed out.`,
+    );
+    if (ok) form.reset(); // keep what they typed if it failed
   }
 
   return (

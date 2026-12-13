@@ -40,6 +40,9 @@ def _stamp_audit_columns(session: Session, _ctx: object, _instances: object) -> 
             obj.updated_at = now
             obj.created_by_id = obj.created_by_id or actor
             obj.updated_by_id = actor
+    if actor is None:
+        # System-side changes (password rehash on sign-in) are not user edits: keep the stamps.
+        return
     for obj in session.dirty:
         if isinstance(obj, AuditMixin) and session.is_modified(obj, include_collections=False):
             obj.updated_at = now

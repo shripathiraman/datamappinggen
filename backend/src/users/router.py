@@ -1,8 +1,10 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from src.auth.dependencies import Admin, DbSession
+from src.auth.dependencies import Admin, DbSession, current_session
+from src.auth.models import UserSession
 from src.users import service
 from src.users.schemas import PasswordReset, UserCreate, UserOut, UserUpdate
 
@@ -32,7 +34,12 @@ async def update_user(user_id: uuid.UUID, body: UserUpdate, actor: Admin, db: Db
 
 @router.post("/{user_id}/reset-password", response_model=UserOut)
 async def reset_password(
-    user_id: uuid.UUID, body: PasswordReset, _: Admin, db: DbSession
+    user_id: uuid.UUID,
+    body: PasswordReset,
+    actor: Admin,
+    session: Annotated[UserSession, Depends(current_session)],
+    db: DbSession,
 ) -> UserOut:
-    user = await service.reset_password(db, user_id, body.password)
+    keep = session.id if actor.id == user_id else None
+    user = await service.reset_password(db, user_id, body.password, keep_session_id=keep)
     return (await service.to_out(db, [user]))[0]

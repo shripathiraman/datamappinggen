@@ -74,7 +74,9 @@ test("admin resets a password", async ({ page }) => {
   await signIn(page, ADMIN.username, ADMIN.password);
   await createUser(page, { username, name: "Fran Forgetful", password: PASSWORD, role: "Viewer" });
   await page.getByRole("button", { name: `Manage ${username}` }).click();
-  await page.getByRole("dialog").getByLabel("New password").fill("a-brand-new-password");
+  // Each dialog is announced by its own title (not the hidden "Add user" one).
+  const manage = page.getByRole("dialog", { name: `Manage ${username}` });
+  await manage.getByLabel("New password").fill("a-brand-new-password");
   await page.getByRole("button", { name: "Reset password" }).click();
   await expect(page.getByRole("status").getByText(`Password reset for ${username}.`)).toBeVisible();
   await page.keyboard.press("Escape");
