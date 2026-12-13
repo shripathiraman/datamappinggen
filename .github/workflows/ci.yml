@@ -1,0 +1,164 @@
+# US-105: lint, unit/API tests and Playwright E2E on every PR. Must pass before merge.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    # Job name = status check context. Do not rename casually.
+    name: Backend (ruff, pytest)
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: dmg
+          POSTGRES_PASSWORD: dmg
+          POSTGRES_DB: dmg
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dmg -d dmg"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://dmg:dmg@localhost:5432/dmg
+      ENVIRONMENT: test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - name: Ruff lint
+        run: uv run ruff check --output-format=github .
+      - name: Ruff format
+        run: uv run ruff format --check .
+      - name: Migrations match models
+        run: uv run alembic upgrade head && uv run alembic check
+      - name: Pytest (unit + API via httpx)
+        run: uv run pytest --cov --cov-report=term --cov-report=xml --junitxml=junit-backend.xml
+      - name: Coverage summary
+        if: always()
+        run: |
+          {
+            echo "### Backend coverage"
+            echo '```'
+            uv run coverage report --skip-covered 2>/dev/null || echo "No coverage data"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-report
+          path: |
+            backend/junit-backend.xml
+            backend/coverage.xml
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend (ESLint, tsc, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+  e2e:
+    name: E2E (Playwright on docker compose)
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    env:
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: ci-admin-password-123
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the stack (US-101)
+        run: |
+          cp .env.example .env
+          sed -i "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=${ADMIN_PASSWORD}/" .env
+          docker compose up --build --detach --wait --wait-timeout 300
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Playwright
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Playwright
+        working-directory: frontend
+        env:
+          CI: "true"
+        run: npx playwright test
+      - name: Data survives a restart (US-101)
+        run: |
+          before=$(docker compose exec -T db psql -U dmg -d dmg -tAc "select count(*) from app_user")
+          docker compose down
+          docker compose up --detach --wait --wait-timeout 180
+          after=$(docker compose exec -T db psql -U dmg -d dmg -tAc "select count(*) from app_user")
+          echo "users before=$before after=$after"
+          test "$before" -gt 1 && test "$before" = "$after"
+      - name: Report summary
+        if: always()
+        run: |
+          {
+            echo "### Playwright"
+            if [ -f frontend/test-results/junit.xml ]; then
+              python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          r = ET.parse("frontend/test-results/junit.xml").getroot()
+          t = int(r.get("tests", 0)); f = int(r.get("failures", 0)); s = int(r.get("skipped", 0))
+          print(f"{t - f - s} passed, {f} failed, {s} skipped. Full HTML report in the run artifacts.")
+          PY
+            else
+              echo "No Playwright results."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose logs --no-color | tail -200
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 14

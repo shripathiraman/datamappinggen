@@ -1,0 +1,49 @@
+/*
+ * DataMappingGen design tokens.
+ * Direction (ui-ux-pro-max "flat, B2B productivity" + frontend-design review):
+ * ink-on-paper working tool, one teal signal colour for action and focus,
+ * IBM Plex Sans for UI, Plex Mono only for identifiers (field paths, usernames).
+ * All text pairs meet WCAG 2.1 AA (4.5:1) on their intended background.
+ */
+:root {
+  --ink: #172033;          /* text, rail background       15.9:1 on paper */
+  --ink-2: #4a5568;        /* secondary text               7.4:1 on paper */
+  --paper: #f6f7f9;        /* app background */
+  --surface: #ffffff;      /* panels, tables */
+  --line: #d5dae2;         /* borders, dividers */
+  --line-strong: #9aa4b2;  /* input borders (3:1 non-text) */
+  --signal: #0f766e;       /* primary action, focus, links 5.5:1 on white */
+  --signal-ink: #0b5a54;   /* hover */
+  --signal-wash: #e6f4f2;  /* selected/OK backgrounds */
+  --wire: #5eead4;         /* mapping wires on dark */
+  --amber: #a14d07;        /* warnings, editor badge      5.6:1 on white */
+  --amber-wash: #fdf2e3;
+  --danger: #b42318;       /* destructive                 6.1:1 on white */
+  --danger-wash: #fdecea;
+
+  --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  /* Type scale: 1.2 minor third from a 16px base */
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.2rem;
+  --step-2: 1.44rem;
+  --step-3: 1.75rem;
+  --step-4: 2.25rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-sm: 4px;   /* inputs, badges */
+  --radius: 8px;      /* buttons, panels */
+  --radius-lg: 14px;  /* dialogs */
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --fast: 150ms;
+}
