@@ -18,11 +18,12 @@ export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const radioName = `${panelId}-theme`;
 
   useEffect(() => {
     if (!open) return;
     // Put keyboard users straight on the current choice.
-    wrapRef.current?.querySelector<HTMLInputElement>("input[name=theme]:checked")?.focus();
+    wrapRef.current?.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
     const onPointerDown = (e: PointerEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -54,7 +55,9 @@ export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
         className="rail__me-btn"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((was) => !was)}
+        // Closing by click refocuses the button: focus was on a radio inside the panel, and Safari
+        // doesn't focus clicked buttons, so it would otherwise drop to <body>.
+        onClick={() => (open ? close(true) : setOpen(true))}
         title={user?.display_name}
       >
         <CircleUserRound aria-hidden size={20} className="rail__avatar" />
@@ -74,7 +77,7 @@ export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
             const Icon = THEME_ICON[value];
             return (
               <label key={value} className="menu__opt">
-                <input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setTheme(value)} />
+                <input type="radio" name={radioName} value={value} checked={theme === value} onChange={() => setTheme(value)} />
                 <Icon aria-hidden size={16} />
                 <span>{label}</span>
               </label>

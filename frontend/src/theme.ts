@@ -43,7 +43,11 @@ export function setThemePref(pref: ThemePref) {
 
 /** App-wide: follow OS changes while on System, and choices made in other tabs. Call once at startup. */
 export function watchTheme() {
-  darkQuery().addEventListener("change", () => applyTheme(readThemePref()));
+  const query = darkQuery();
+  const onOsChange = () => applyTheme(readThemePref());
+  // Safari < 14 only has the deprecated addListener; never let this stop the app from rendering.
+  if (typeof query.addEventListener === "function") query.addEventListener("change", onOsChange);
+  else query.addListener?.(onOsChange);
   window.addEventListener("storage", (e) => {
     if (e.key !== THEME_KEY && e.key !== null) return;
     const pref = readThemePref();

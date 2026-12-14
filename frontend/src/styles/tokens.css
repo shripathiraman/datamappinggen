@@ -13,8 +13,8 @@
   --bg: #f6f7f9;              /* app background */
   --surface: #ffffff;         /* panels, tables, dialogs */
   --surface-2: #fafbfc;       /* table header */
-  --text: #172033;            /* body text                        15.9:1 on bg */
-  --text-2: #4a5568;          /* secondary text                    7.4:1 on bg */
+  --text: #172033;            /* body text                       16.3:1 */
+  --text-2: #4a5568;          /* secondary text                   7.5:1 */
   --border: #d5dae2;          /* dividers (decorative) */
   --border-strong: #808a99;   /* input and button borders, 3:1 on bg and surface */
   --accent: #0f766e;          /* primary action, links             5.5:1 */
@@ -22,9 +22,9 @@
   --accent-wash: #e6f4f2;     /* selected / OK backgrounds */
   --on-accent: #ffffff;       /* text on --accent */
   --focus: #0f766e;           /* focus ring, 3:1 against bg and surface */
-  --warn: #a14d07;            /* warnings, editor badge            5.6:1 */
+  --warn: #a14d07;            /* warnings, editor badge           5.9:1 */
   --warn-wash: #fdf2e3;
-  --danger: #b42318;          /* destructive                       6.1:1 */
+  --danger: #b42318;          /* destructive                      6.6:1 */
   --danger-wash: #fdecea;
   --danger-text: #7a1a12;     /* text on --danger-wash */
   --backdrop: rgb(23 32 51 / 0.5);

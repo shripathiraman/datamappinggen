@@ -284,6 +284,7 @@ a { color: var(--accent); }
   .login__story { padding: var(--space-6) var(--space-5); }
   .login__headline { font-size: var(--step-3); }
   .shell { grid-template-columns: 1fr; }
+  .rail { border-right: 0; border-bottom: 1px solid var(--rail-border); }
   .rail { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: var(--space-3); gap: var(--space-3); }
   .rail__nav { display: flex; }
   .rail__me { margin: 0 0 0 auto; border: 0; padding: 0; }
