@@ -5,6 +5,7 @@ import { errorText } from "../api/client";
 import { treeRows, type TreeRow } from "../api/fieldTree";
 import {
   hopApi,
+  NO_SOURCE,
   pastedCells,
   resolveSources,
   ruleProblem,
@@ -15,7 +16,7 @@ import {
   type RowValue,
   type TransformType,
 } from "../api/mappings";
-import { selectedHop } from "../api/flows";
+import { completeness, selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
 
 /** Short node name for the hop picker: "2. POST /orders", or "2. API" before a dataset is linked. */
@@ -40,14 +41,19 @@ const sameValue = (a: RowValue, b: RowValue) =>
 
 /**
  * US-402: applies one edit to a row. A second source on a direct row turns it into a concat (the
- * BA then writes the rule, or picks expression); a constant drops its sources.
+ * BA then writes the rule, or picks expression); a constant drops its sources. US-403: sources
+ * pasted onto a "not needed" row mean it is mapped after all: it becomes direct, reason dropped.
  */
 function applyEdit(current: RowValue, patch: Partial<RowValue>): RowValue {
   const next = { ...current, ...patch };
+  if (patch.source_field_ids?.length && !patch.transform_type && current.transform_type === "not_needed") {
+    next.transform_type = "direct";
+    next.rule = null;
+  }
   if (patch.source_field_ids && !patch.transform_type && next.transform_type === "direct" && next.source_field_ids.length > 1) {
     next.transform_type = "concat";
   }
-  if (next.transform_type === "constant") next.source_field_ids = [];
+  if (NO_SOURCE.has(next.transform_type)) next.source_field_ids = [];
   return next;
 }
 
@@ -56,8 +62,8 @@ const typeLabel = (f: HopField) => (f.length !== null ? `${f.data_type}(${f.leng
 interface SectionProps {
   flow: Flow;
   canWrite: boolean;
-  /** The grid's live "mapped / total" for a hop, so the diagram follows edits made here. */
-  onCounts?: (targetNodeId: string, mapped: number, total: number) => void;
+  /** The grid's live counts for a hop, so the diagram follows edits made here. */
+  onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number) => void;
 }
 
 /**
@@ -108,7 +114,7 @@ interface GridProps {
   target: FlowNode;
   canWrite: boolean;
   highlight: string | null;
-  onCounts?: (targetNodeId: string, mapped: number, total: number) => void;
+  onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number) => void;
 }
 
 function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: GridProps) {
@@ -149,10 +155,13 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
   // US-304: only leaf fields count (a parent object is done when its children are); the
   // diagram's count for this hop follows the grid.
   const leaves = rows.filter((r) => !r.hasChildren);
-  const mappedCount = leaves.filter((r) => mappings.has(r.field.id)).length;
+  // US-403: "not needed" rows are complete but aren't mappings.
+  const leafMappings = leaves.map((r) => mappings.get(r.field.id)).filter((m): m is Mapping => m !== undefined);
+  const notNeededCount = leafMappings.filter((m) => m.transform_type === "not_needed").length;
+  const mappedCount = leafMappings.length - notNeededCount;
   useEffect(() => {
-    if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, leaves.length);
-  }, [hop, mappedCount, leaves.length, target.id, source.dataset, target.dataset, onCounts]);
+    if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, notNeededCount, leaves.length);
+  }, [hop, mappedCount, notNeededCount, leaves.length, target.id, source.dataset, target.dataset, onCounts]);
 
   const valueFor = (id: string): RowValue => drafts.get(id) ?? valueOf(mappings.get(id));
 
@@ -188,7 +197,13 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
     }
     setDraft(field.id, null);
     if (sameValue(next, saved)) return;
-    const done = isUnmapped(next) ? `Cleared ${field.path}.` : patch.source_field_ids ? `Mapped ${field.path}.` : `Saved ${field.path} as ${next.transform_type}.`;
+    const done = isUnmapped(next)
+      ? `Cleared ${field.path}.`
+      : next.transform_type === "not_needed"
+        ? `Marked ${field.path} as not needed.`
+        : patch.source_field_ids
+          ? `Mapped ${field.path}.`
+          : `Saved ${field.path} as ${next.transform_type}.`;
     void save(new Map([[field.id, next]]), done);
   }
 
@@ -307,12 +322,14 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
     );
   }
 
-  const mapped = mappedCount;
   const nested = rows.some((r) => r.depth > 0);
+  const percent = completeness(mappedCount + notNeededCount, leaves.length);
   return (
     <div className="stack stack--tight">
       <p className="muted">
-        {mapped} of {leaves.length} target fields mapped{nested && " (parent objects aren't counted)"}.
+        {mappedCount} of {leaves.length} target fields mapped
+        {notNeededCount > 0 && `, ${notNeededCount} not needed`}
+        {nested && " (parent objects aren't counted)"}.{percent !== null && ` ${percent}% complete.`}
         {canWrite &&
           " Type in a source cell to pick fields; Tab takes the highlighted one and moves down, Shift+Tab reaches the row's transformation. Paste a column from Excel to fill rows."}
       </p>
@@ -376,8 +393,8 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
                     />
                   </td>
                   <td className="mapping-grid__source">
-                    {value.transform_type === "constant" ? (
-                      <span className="muted">No source: a constant</span>
+                    {NO_SOURCE.has(value.transform_type) ? (
+                      <span className="muted">{value.transform_type === "constant" ? "No source: a constant" : "No source: not needed"}</span>
                     ) : (
                       <SourceCell
                         row={row}
@@ -391,7 +408,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
                         onPaste={(cells) => paste(i, cells)}
                       />
                     )}
-                    {value.transform_type === "constant" && rowErrors.get(f.id) && <span className="source-cell__error">{rowErrors.get(f.id)}</span>}
+                    {NO_SOURCE.has(value.transform_type) && rowErrors.get(f.id) && <span className="source-cell__error">{rowErrors.get(f.id)}</span>}
                   </td>
                 </tr>
               );

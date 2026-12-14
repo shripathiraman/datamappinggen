@@ -1,4 +1,5 @@
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Database, FileText, Monitor, Pencil, Webhook, type LucideIcon } from "lucide-react";
+import { hopComplete } from "../api/flows";
 import type { FlowHop, FlowNode, NodeType } from "../api/types";
 
 const NODE_ICON: Record<NodeType, LucideIcon> = {
@@ -30,7 +31,7 @@ interface Hops {
 
 /**
  * US-302/303/304: the flow's nodes, left to right in position order, with each hop's
- * "mapped / total target fields" between them; a hop opens its mapping grid.
+ * "done / total target fields" (US-403: mapped or not needed) between them; a hop opens its mapping grid.
  * Writers get edit and move buttons.
  */
 export function NodeChain({ nodes, edit, hops }: { nodes: FlowNode[]; edit?: Edit; hops?: Hops }) {
@@ -111,16 +112,19 @@ interface HopProps {
 function hopState(source: FlowNode, target: FlowNode, count: FlowHop | undefined) {
   if (!source.dataset || !target.dataset || !count || count.total === null) return { state: "unlinked", label: "Link datasets" } as const;
   if (count.total === 0) return { state: "empty", label: "No target fields" } as const;
-  if (count.mapped >= count.total) return { state: "done", label: "All mapped" } as const;
-  return { state: "partial", label: "mapped" } as const;
+  if (hopComplete(count)) return { state: "done", label: "Complete" } as const;
+  return { state: "partial", label: `${count.percent ?? 0}% complete` } as const;
 }
 
-/** US-304: one hop of the diagram: its completeness, and a button that opens its grid. */
+/**
+ * US-304/403: one hop of the diagram: done (mapped + not needed) / total leaf target fields, and a
+ * button that opens its grid.
+ */
 function HopButton({ source, target, count, selected, onOpen }: HopProps) {
   const { state, label } = hopState(source, target, count);
-  const mapped = count?.mapped ?? 0;
+  const done = count ? count.mapped + count.not_needed : 0;
   const total = count?.total ?? 0;
-  const share = total === 0 ? 0 : Math.min(1, mapped / total);
+  const share = total === 0 ? 0 : Math.min(1, done / total);
   return (
     <button type="button" className="hop" data-state={state} aria-pressed={selected} onClick={() => onOpen(target.id)}>
       <span className="sr-only">
@@ -128,8 +132,8 @@ function HopButton({ source, target, count, selected, onOpen }: HopProps) {
       </span>
       <ArrowRight aria-hidden className="hop__arrow" size={20} />
       {state !== "unlinked" && (
-        <span className="hop__count">
-          {mapped} / {total}
+        <span className="hop__count" title={count ? `${count.mapped} mapped, ${count.not_needed} not needed` : undefined}>
+          {done} / {total}
         </span>
       )}
       <span className="hop__label">

@@ -10,6 +10,7 @@ from sqlalchemy.orm import aliased
 
 from src.catalogue.models import Dataset, Field, System
 from src.catalogue.schemas import FieldUsage, FlowRef, MappingRef, NodeRef
+from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
 from src.projects.models import Flow, FlowNode, Project
 
@@ -57,16 +58,23 @@ def _is_leaf(field: type[Field] = Field) -> ColumnElement[bool]:
     return ~select(child.id).where(child.parent_field_id == field.id).exists()
 
 
-async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, int]:
-    """US-304: mapped LEAF target fields per (source, target) node pair of the flow. One
-    mapping is one target field (unique per hop), whatever its type."""
+async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, tuple[int, int]]:
+    """US-304/403: (mapped, not needed) LEAF target fields per (source, target) node pair of
+    the flow. One mapping is one target field (unique per hop), whatever its type; a
+    ``not_needed`` row counts as not needed, every other type as mapped."""
+    not_needed = Mapping.transform_type == TransformType.NOT_NEEDED.value
     rows = await db.execute(
-        select(Mapping.source_node_id, Mapping.target_node_id, func.count())
+        select(
+            Mapping.source_node_id,
+            Mapping.target_node_id,
+            func.count().filter(~not_needed),
+            func.count().filter(not_needed),
+        )
         .join(Field, Field.id == Mapping.target_field_id)
         .where(Mapping.flow_id == flow_id, _is_leaf())
         .group_by(Mapping.source_node_id, Mapping.target_node_id)
     )
-    return {(s, t): n for s, t, n in rows.all()}
+    return {(s, t): (m, n) for s, t, m, n in rows.all()}
 
 
 async def field_counts(db: AsyncSession, dataset_ids: set[uuid.UUID]) -> dict[uuid.UUID, int]:

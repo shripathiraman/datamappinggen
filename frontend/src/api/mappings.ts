@@ -12,7 +12,7 @@ export interface HopField {
   length: number | null;
 }
 
-export type TransformType = "direct" | "concat" | "lookup" | "constant" | "expression";
+export type TransformType = "direct" | "concat" | "lookup" | "constant" | "expression" | "not_needed";
 
 /** US-402: the types in the order the dropdown lists them, with a hint for the rule box. */
 export const TRANSFORM_TYPES: { value: TransformType; label: string; placeholder: string }[] = [
@@ -21,7 +21,12 @@ export const TRANSFORM_TYPES: { value: TransformType; label: string; placeholder
   { value: "lookup", label: "Lookup", placeholder: "e.g. ref.country by iso2 → name" },
   { value: "constant", label: "Constant", placeholder: "e.g. 'NEW'" },
   { value: "expression", label: "Expression", placeholder: "e.g. amount * 100" },
+  // US-403: the field is deliberately left empty; the rule box holds the reason.
+  { value: "not_needed", label: "Not needed", placeholder: "Reason, e.g. set by a DB trigger" },
 ];
+
+/** Types that take no source field: the grid shows a note instead of the source picker. */
+export const NO_SOURCE: ReadonlySet<TransformType> = new Set(["constant", "not_needed"]);
 
 /** What one grid row holds: its sources, type and rule, saved or not. */
 export interface RowValue {
@@ -37,6 +42,10 @@ export interface RowValue {
  */
 export function ruleProblem({ source_field_ids, transform_type, rule }: RowValue): string | null {
   const n = source_field_ids.length;
+  if (transform_type === "not_needed") {
+    if (n) return "a field marked not needed takes no source fields";
+    return rule?.trim() ? null : "a field marked not needed needs a reason";
+  }
   if (transform_type === "direct" && n > 1) return `a direct mapping takes one source field, not ${n}: use concat or expression`;
   if (transform_type === "constant" && n) return "a constant mapping takes no source fields";
   if ((transform_type === "concat" || transform_type === "lookup") && !n) return `a ${transform_type} mapping needs at least one source field`;

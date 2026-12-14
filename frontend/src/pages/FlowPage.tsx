@@ -31,7 +31,12 @@ import { NodeChain } from "../components/NodeChain";
 import { nodeApi } from "../api/nodes";
 import { MappingWarning, NodeForm, RemoveNode } from "../components/NodeEditor";
 import { useNodeCalls } from "../components/useNodeCalls";
-import { scenarioLabel, selectedHop } from "../api/flows";
+import {
+  completeness,
+  incompleteHops,
+  scenarioLabel,
+  selectedHop,
+} from "../api/flows";
 
 /**
  * US-302: one flow and its node chain; US-303: add, edit, move and remove its nodes;
@@ -95,14 +100,25 @@ function FlowDetail({ flowId }: { flowId: string }) {
     mappingsHeading.current?.focus({ preventScroll: true });
   };
   const onCounts = useCallback(
-    (targetNodeId: string, mapped: number, total: number) => {
+    (targetNodeId: string, mapped: number, notNeeded: number, total: number) => {
       setFlow((f) => {
         if (!f) return f;
         const hop = f.hops.find((h) => h.target_node_id === targetNodeId);
-        if (!hop || (hop.mapped === mapped && hop.total === total)) return f;
+        if (
+          !hop ||
+          (hop.mapped === mapped &&
+            hop.not_needed === notNeeded &&
+            hop.total === total)
+        )
+          return f;
+        const percent = completeness(mapped + notNeeded, total);
         return {
           ...f,
-          hops: f.hops.map((h) => (h === hop ? { ...h, mapped, total } : h)),
+          hops: f.hops.map((h) =>
+            h === hop
+              ? { ...h, mapped, not_needed: notNeeded, total, percent }
+              : h,
+          ),
         };
       });
     },
@@ -358,14 +374,35 @@ function FlowDetail({ flowId }: { flowId: string }) {
   );
 }
 
+type OpenHops = ReturnType<typeof incompleteHops>;
+
+/** US-403 AC3: why a hop isn't complete, in words. */
+function openHopText({ source, target, hop }: OpenHops[number]): string {
+  const name = `Hop ${source.position} to ${target.position} (${source.dataset?.name ?? source.node_type} → ${target.dataset?.name ?? target.node_type})`;
+  if (!source.dataset || !target.dataset || !hop || hop.total === null)
+    return `${name}: no dataset linked`;
+  if (hop.total === 0) return `${name}: the target has no fields`;
+  const done = hop.mapped + hop.not_needed;
+  return `${name}: ${done} of ${hop.total} target fields done (${hop.percent ?? 0}%)`;
+}
+
 function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** US-403 AC3: hops still incomplete when the user asked for done; set = waiting for a confirm. */
+  const [openHops, setOpenHops] = useState<OpenHops | null>(null);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const text = (k: string) => String(f.get(k) ?? "").trim() || null;
+    if (f.get("status") === "done" && flow.status !== "done" && openHops === null) {
+      const open = incompleteHops(flow.nodes, flow.hops);
+      if (open.length) {
+        setOpenHops(open);
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     try {
@@ -412,6 +449,7 @@ function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
         name="status"
         defaultValue={flow.status}
         hint="Done is a label for the team, not an approval."
+        onChange={() => setOpenHops(null)}
       >
         {(Object.keys(FLOW_STATUS_LABEL) as FlowStatus[]).map((s) => (
           <option key={s} value={s}>
@@ -419,10 +457,35 @@ function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
           </option>
         ))}
       </SelectField>
+      {openHops && (
+        <div className="alert alert--warn" role="alert">
+          <p>
+            {openHops.length === 1
+              ? "1 hop is not complete"
+              : `${openHops.length} hops are not complete`}
+            . Every target field should be mapped or marked not needed.
+          </p>
+          <ul>
+            {openHops.map((h) => (
+              <li key={h.target.id}>{openHopText(h)}</li>
+            ))}
+          </ul>
+          <p>Mark the flow done anyway?</p>
+        </div>
+      )}
       <div className="actions">
         <button type="submit" className="btn btn--primary" disabled={busy}>
-          {busy ? "Saving…" : "Save changes"}
+          {busy ? "Saving…" : openHops ? "Mark done anyway" : "Save changes"}
         </button>
+        {openHops && (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => setOpenHops(null)}
+          >
+            Keep editing
+          </button>
+        )}
       </div>
     </form>
   );
@@ -470,7 +533,7 @@ function CloneForm({
     }
   }
 
-  const mappings = flow.hops.reduce((n, h) => n + h.mapped, 0);
+  const mappings = flow.hops.reduce((n, h) => n + h.mapped + h.not_needed, 0);
   return (
     <form className="stack" onSubmit={submit}>
       <p>

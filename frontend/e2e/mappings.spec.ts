@@ -199,7 +199,7 @@ test("US-402 AC1: each mapping picks direct, concat, lookup, constant or express
   await page.goto(`/flows/${flow.id}`);
   await expect(grid(page)).toBeVisible();
 
-  await expect(transform(page, "customer.id").getByRole("option")).toHaveText(["Direct", "Concat", "Lookup", "Constant", "Expression"]);
+  await expect(transform(page, "customer.id").getByRole("option")).toHaveText(["Direct", "Concat", "Lookup", "Constant", "Expression", "Not needed"]);
   await expect(transform(page, "customer.id")).toHaveValue("direct");
 
   // Lookup: pick the source, choose the type; focus goes to the rule, which saves on Enter.

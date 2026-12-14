@@ -140,7 +140,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | **Project** | name, description | Grouping for flows; lightweight |
 | **Flow** | project_id, name, scenario (1–5 or custom), description, status (`draft`, `done`) | `done` is a label, not an approval |
 | **FlowNode** | flow_id, position, node_type (`UI`, `API`, `DB`, `File`), dataset_id, label | Ordered chain |
-| **Mapping** | flow_id, source_node_id, target_node_id, target_field_id, source_field_ids[], transform_type, rule, notes, not_needed flag | Only between adjacent nodes |
+| **Mapping** | flow_id, source_node_id, target_node_id, target_field_id, source_field_ids[], transform_type (incl. `not_needed`, US-403), rule (the reason when not needed), notes | Only between adjacent nodes |
 | **Connection** | name, engine, host, port, database, username, encrypted secret | See ADR-0003 |
 | **User** | username, password hash, role (`admin`, `editor`, `viewer`) | See ADR-0004 |
 
