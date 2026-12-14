@@ -6,20 +6,41 @@
  * All text pairs meet WCAG 2.1 AA (4.5:1) on their intended background.
  */
 :root {
-  --ink: #172033;          /* text, rail background       15.9:1 on paper */
-  --ink-2: #4a5568;        /* secondary text               7.4:1 on paper */
-  --paper: #f6f7f9;        /* app background */
-  --surface: #ffffff;      /* panels, tables */
-  --line: #d5dae2;         /* borders, dividers */
-  --line-strong: #9aa4b2;  /* input borders (3:1 non-text) */
-  --signal: #0f766e;       /* primary action, focus, links 5.5:1 on white */
-  --signal-ink: #0b5a54;   /* hover */
-  --signal-wash: #e6f4f2;  /* selected/OK backgrounds */
-  --wire: #5eead4;         /* mapping wires on dark */
-  --amber: #a14d07;        /* warnings, editor badge      5.6:1 on white */
-  --amber-wash: #fdf2e3;
-  --danger: #b42318;       /* destructive                 6.1:1 on white */
+  /* US-1202: semantic colour tokens. Components use only these (no hex in app.css).
+     Light values below; dark values under [data-theme="dark"]. Ratios are against --surface
+     unless noted, and are re-checked by the axe run in e2e/theme.spec.ts for both themes. */
+  color-scheme: light;
+  --bg: #f6f7f9;              /* app background */
+  --surface: #ffffff;         /* panels, tables, dialogs */
+  --surface-2: #fafbfc;       /* table header */
+  --text: #172033;            /* body text                       16.3:1 */
+  --text-2: #4a5568;          /* secondary text                   7.5:1 */
+  --border: #d5dae2;          /* dividers (decorative) */
+  --border-strong: #808a99;   /* input and button borders, 3:1 on bg and surface */
+  --accent: #0f766e;          /* primary action, links             5.5:1 */
+  --accent-strong: #0b5a54;   /* hover, accent text on wash */
+  --accent-wash: #e6f4f2;     /* selected / OK backgrounds */
+  --on-accent: #ffffff;       /* text on --accent */
+  --focus: #0f766e;           /* focus ring, 3:1 against bg and surface */
+  --warn: #a14d07;            /* warnings, editor badge           5.9:1 */
+  --warn-wash: #fdf2e3;
+  --danger: #b42318;          /* destructive                      6.6:1 */
   --danger-wash: #fdecea;
+  --danger-text: #7a1a12;     /* text on --danger-wash */
+  --backdrop: rgb(23 32 51 / 0.5);
+  --shadow: rgb(23 32 51 / 0.35);
+
+  /* Rail and login story: a dark panel in both themes */
+  --rail-bg: #172033;
+  --rail-border: transparent;
+  --rail-text: #e8ecf2;
+  --rail-text-2: #c9d1dc;
+  --rail-text-3: #aab4c3;
+  --rail-strong: #ffffff;
+  --rail-hover: rgb(255 255 255 / 0.06);
+  --rail-active: rgb(94 234 212 / 0.14);
+  --rail-line: rgb(255 255 255 / 0.12);
+  --wire: #5eead4;            /* mapping wires and marks on the dark rail */
 
   --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
@@ -46,4 +67,32 @@
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --fast: 150ms;
+}
+
+/* Dark theme (US-1202). Set on <html> by public/theme-init.js before first paint.
+   Teal and amber are re-tuned for dark surfaces, not reused. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e131b;
+  --surface: #161d28;
+  --surface-2: #1b2330;
+  --text: #e6eaf0;
+  --text-2: #a9b3c2;
+  --border: #2a3342;
+  --border-strong: #6b7687;
+  --accent: #2dd4bf;
+  --accent-strong: #5eead4;
+  --accent-wash: #0f2f2d;
+  --on-accent: #04201d;
+  --focus: #2dd4bf;
+  --warn: #f4a95c;
+  --warn-wash: #33240f;
+  --danger: #f97066;
+  --danger-wash: #3a1614;
+  --danger-text: #ffb4ab;
+  --backdrop: rgb(0 0 0 / 0.6);
+  --shadow: rgb(0 0 0 / 0.6);
+
+  --rail-bg: #090d13;
+  --rail-border: #222b38;
 }

@@ -1,8 +1,8 @@
-import { Boxes, FolderKanban, LogOut, Network, PanelLeftClose, PanelLeftOpen, Search, Users } from "lucide-react";
+import { Boxes, FolderKanban, Network, PanelLeftClose, PanelLeftOpen, Search, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
-import { ROLE_LABEL } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { UserMenu } from "./UserMenu";
 
 // US-1201: per-browser preference, deliberately not stored on the user account.
 export const SIDEBAR_KEY = "dmg.sidebar.collapsed";
@@ -40,7 +40,7 @@ function useSidebarCollapsed() {
 }
 
 export function AppShell() {
-  const { user, isAdmin, signOut } = useAuth();
+  const { isAdmin, signOut } = useAuth();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   // A full page load after sign-out drops all in-memory data and the "return to" deep link,
@@ -93,17 +93,7 @@ export function AppShell() {
             </NavLink>
           )}
         </nav>
-        <div className="rail__me">
-          <div className="rail__who">
-            <span className="rail__name">{user?.display_name}</span>
-            <span className="rail__meta">
-              <code>{user?.username}</code> <span className={`role role--${user?.role}`}>{user && ROLE_LABEL[user.role]}</span>
-            </span>
-          </div>
-          <button type="button" className="btn btn--ghost btn--icon" onClick={handleSignOut} aria-label="Sign out" title="Sign out">
-            <LogOut aria-hidden size={18} />
-          </button>
-        </div>
+        <UserMenu onSignOut={handleSignOut} />
       </header>
       <main id="main" className="main" tabIndex={-1}>
         <Outlet />

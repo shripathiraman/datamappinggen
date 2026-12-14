@@ -12,15 +12,26 @@ Changes from the skill's raw output and why:
 - Fonts are self-hosted (`@fontsource`), so the app works offline on a laptop and the CSP can stay `font-src 'self'`.
 
 ## Palette
-| Token | Hex | Use |
-|-------|-----|-----|
-| `--ink` | #172033 | Text, nav rail (light theme) |
-| `--paper` | #F6F7F9 | App background |
-| `--surface` | #FFFFFF | Tables, dialogs |
-| `--signal` | #0F766E | Primary action, focus ring, active nav |
-| `--wire` | #5EEAD4 | Mapping wires on dark |
-| `--amber` | #A14D07 | Warnings, editor badge |
-| `--danger` | #B42318 | Destructive actions, errors |
+Semantic tokens (US-1202). Components use only these; `app.css` has no hex values. Ratios are WCAG contrast against `--surface` unless noted, and are re-checked in both themes by `e2e/theme.spec.ts` (axe for text, a token check for non-text 3:1).
+
+| Token | Light | Dark | Use |
+|-------|-------|------|-----|
+| `--bg` | #F6F7F9 | #0E131B | App background |
+| `--surface` | #FFFFFF | #161D28 | Tables, dialogs, menus |
+| `--surface-2` | #FAFBFC | #1B2330 | Table header |
+| `--text` | #172033 (16.3:1) | #E6EAF0 (14.0:1) | Body text |
+| `--text-2` | #4A5568 (7.5:1) | #A9B3C2 (8.0:1) | Secondary text |
+| `--border` | #D5DAE2 | #2A3342 | Decorative dividers |
+| `--border-strong` | #808A99 (3.3:1 on bg) | #6B7687 (3.7:1) | Input and button borders (non-text 3:1) |
+| `--accent` | #0F766E (5.5:1) | #2DD4BF (9.1:1) | Primary action, links, selected |
+| `--accent-strong` | #0B5A54 | #5EEAD4 | Hover, accent text on `--accent-wash` |
+| `--on-accent` | #FFFFFF | #04201D | Text on `--accent` (5.5:1 / 9.2:1) |
+| `--focus` | #0F766E | #2DD4BF | Focus ring (rail and login story use `--wire`, since teal is under 3:1 on the light theme's dark rail) |
+| `--warn` | #A14D07 | #F4A95C | Warnings, editor badge |
+| `--danger` | #B42318 | #F97066 | Destructive actions, errors |
+| `--danger-text` | #7A1A12 | #FFB4AB | Error text on `--danger-wash` |
+| `--rail-bg` | #172033 | #090D13 | Nav rail, login story, tooltips (dark panel in both themes; dark adds a `--rail-border`) |
+| `--wire` | #5EEAD4 | #5EEAD4 | Mapping wires and marks on the rail |
 
 ## Rules
 - WCAG 2.1 AA: 4.5:1 text contrast, visible 3px focus ring, 44px minimum targets, labels on every input, `prefers-reduced-motion` respected.
@@ -30,7 +41,7 @@ Changes from the skill's raw output and why:
 - Copy: sentence case, verbs on buttons ("Add user", "Deactivate user"), errors say what to do next.
 
 ## Sidebar (US-1201)
-- Expanded rail is 248px. Collapsed rail is 64px and icon-only; the brand shows the mark only and the user block shows only the sign-out button.
+- Expanded rail is 248px. Collapsed rail is 64px and icon-only; the brand shows the mark only and the user block shows only the avatar button that opens the user menu.
 - The collapse toggle is a `<button>` with `aria-expanded` and `aria-controls` pointing at the rail, labelled "Collapse sidebar" / "Expand sidebar", and at least 44px.
 - Collapsed nav links keep their text as the accessible name (visually hidden) and show it as a tooltip on hover and keyboard focus.
 - The state is stored in `localStorage` per browser, not on the user account.
@@ -39,8 +50,9 @@ Changes from the skill's raw output and why:
 - Width change animates only when `prefers-reduced-motion` allows it.
 
 ## Themes (US-1202)
+- Built in US-1202. The user menu is a disclosure button (`aria-expanded`) opening a panel with a native radio group, not an ARIA `menu`: native radios announce the current choice and give arrow-key selection for free. Escape, a click outside or tabbing out closes it; Escape returns focus to the button.
 - Three choices: **Light**, **Dark** and **System** (default, follows `prefers-color-scheme`). Shown as a labelled radio group in the user menu, never as a single cycling icon, so the current state is always visible.
-- Components use **semantic tokens** only (for example `--bg`, `--surface`, `--text`, `--text-2`, `--border`, `--rail-bg`, `--rail-text`, `--accent`, `--focus`). No hex values in `app.css`. Today the rail reuses `--ink` as a background; it gets its own `--rail-bg` token.
+- Components use **semantic tokens** only (for example `--bg`, `--surface`, `--text`, `--text-2`, `--border`, `--rail-bg`, `--rail-text`, `--accent`, `--focus`). No hex values in `app.css`. The rail and login story use their own `--rail-bg` token (they used `--ink` before US-1202).
 - Dark values are set under `[data-theme="dark"]` on `<html>`, and `color-scheme` is set to match so native inputs and scrollbars follow.
 - Every text pair meets 4.5:1 and non-text UI 3:1 in both themes; the dark hex values are added to the palette table in the build PR after contrast checks. Teal and amber are re-tuned for dark backgrounds rather than reused.
-- The choice is stored in `localStorage` per browser and applied before first paint by a small static script (the CSP allows no inline script), so there is no flash of the wrong theme, including on the login page.
+- The choice is stored in `localStorage` per browser and applied before first paint by a small static script (`frontend/public/theme-init.js`, logic mirrored in `src/theme.ts`; key `dmg.theme`, absent = System) (the CSP allows no inline script), so there is no flash of the wrong theme, including on the login page.

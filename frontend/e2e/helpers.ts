@@ -16,13 +16,26 @@ export async function submitLogin(page: Page, username: string, password: string
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-export async function signIn(page: Page, username: string, password: string) {
-  await submitLogin(page, username, password);
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+/** US-1202: the button at the bottom of the rail (name, username, role) that opens the user menu. */
+export const userMenuButton = (page: Page) => page.getByRole("button", { name: /user menu$/ });
+export const userMenu = (page: Page) => page.getByRole("group", { name: "User menu" });
+
+export async function openUserMenu(page: Page) {
+  const button = userMenuButton(page);
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  await expect(userMenu(page)).toBeVisible();
+  return userMenu(page);
 }
 
+export async function signIn(page: Page, username: string, password: string) {
+  await submitLogin(page, username, password);
+  await expect(userMenuButton(page)).toBeVisible();
+}
+
+/** Sign out lives in the user menu (US-1202). */
 export async function signOut(page: Page) {
-  await page.getByRole("button", { name: "Sign out" }).click();
+  const menu = await openUserMenu(page);
+  await menu.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 }
 
