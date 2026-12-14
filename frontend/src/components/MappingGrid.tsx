@@ -1,4 +1,4 @@
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, TriangleAlert, X } from "lucide-react";
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 import { errorText } from "../api/client";
@@ -13,6 +13,7 @@ import {
   type Hop,
   type HopField,
   type Mapping,
+  type MappingWarning,
   type RowValue,
   type TransformType,
 } from "../api/mappings";
@@ -29,6 +30,7 @@ const draft = (targetFieldId: string): Mapping => ({
   source_field_ids: [],
   transform_type: "direct",
   rule: null,
+  warnings: [],
   audit: { created_at: "", created_by: null, updated_at: "", updated_by: null },
 });
 
@@ -57,7 +59,12 @@ function applyEdit(current: RowValue, patch: Partial<RowValue>): RowValue {
   return next;
 }
 
-const typeLabel = (f: HopField) => (f.length !== null ? `${f.data_type}(${f.length})` : f.data_type);
+/** "varchar(50)": the size from its column, unless the type already says it. */
+const typeLabel = (f: HopField) => {
+  if (f.data_type.includes("(")) return f.data_type;
+  if (f.precision !== null) return `${f.data_type}(${f.precision},${f.scale ?? 0})`;
+  return f.length !== null ? `${f.data_type}(${f.length})` : f.data_type;
+};
 
 interface SectionProps {
   flow: Flow;
@@ -218,7 +225,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
       const next = new Map(old);
       for (const [id, v] of changed) {
         if (isUnmapped(v)) next.delete(id);
-        else next.set(id, { ...(old.get(id) ?? draft(id)), ...v });
+        else next.set(id, { ...(old.get(id) ?? draft(id)), ...v, warnings: [] });
       }
       return next;
     });
@@ -323,6 +330,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
   }
 
   const nested = rows.some((r) => r.depth > 0);
+  const warned = rows.filter((r) => !drafts.has(r.field.id) && (mappings.get(r.field.id)?.warnings.length ?? 0) > 0).length;
   const percent = completeness(mappedCount + notNeededCount, leaves.length);
   return (
     <div className="stack stack--tight">
@@ -333,6 +341,11 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
         {canWrite &&
           " Type in a source cell to pick fields; Tab takes the highlighted one and moves down, Shift+Tab reaches the row's transformation. Paste a column from Excel to fill rows."}
       </p>
+      {warned > 0 && (
+        <p className="mapping-warnings__summary">
+          <TriangleAlert aria-hidden size={16} /> {warned} {warned === 1 ? "row has" : "rows have"} a type or length warning. They are saved; check them before go-live.
+        </p>
+      )}
       <div role="status" aria-live="polite">
         {notice && <p className="alert alert--ok">{notice}</p>}
       </div>
@@ -409,6 +422,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
                       />
                     )}
                     {NO_SOURCE.has(value.transform_type) && rowErrors.get(f.id) && <span className="source-cell__error">{rowErrors.get(f.id)}</span>}
+                    {m && !drafts.has(f.id) && <Warnings target={f.path} warnings={m.warnings} sourceById={sourceById} />}
                   </td>
                 </tr>
               );
@@ -417,6 +431,26 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
         </table>
       </div>
     </div>
+  );
+}
+
+/** US-404: a row's type and length warnings, under its sources. Shown, never blocking. */
+function Warnings({ target, warnings, sourceById }: { target: string; warnings: MappingWarning[]; sourceById: Map<string, HopField> }) {
+  if (!warnings.length) return null;
+  return (
+    <ul className="mapping-warnings" aria-label={`Warnings for ${target}`}>
+      {warnings.map((w, i) => {
+        const source = w.source_field_id ? sourceById.get(w.source_field_id) : undefined;
+        return (
+          <li key={i} className="mapping-warning" data-kind={w.kind}>
+            <TriangleAlert aria-hidden size={14} />
+            <span>
+              <strong>{w.kind === "type" ? "Type" : "Length"}:</strong> {source && <code>{source.name}</code>} {w.message}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

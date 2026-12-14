@@ -4,6 +4,7 @@ from pydantic import Field
 
 from src.audit import AuditInfo
 from src.mappings.constants import MAX_ROWS_PER_SAVE, MAX_RULE_LENGTH, TransformType
+from src.mappings.fit import WarningKind
 from src.projects.schemas import NodeOut
 from src.schemas import CustomModel
 
@@ -18,6 +19,18 @@ class HopField(CustomModel):
     is_array: bool
     data_type: str
     length: int | None
+    precision: int | None
+    scale: int | None
+
+
+class MappingWarning(CustomModel):
+    """US-404: a source that may not fit its target. Shown, never blocks a save."""
+
+    kind: WarningKind
+    message: str
+    source_field_id: uuid.UUID | None = Field(
+        description="The source it is about; null when it is about all of them (a concat)"
+    )
 
 
 class MappingOut(CustomModel):
@@ -26,6 +39,9 @@ class MappingOut(CustomModel):
     source_field_ids: list[uuid.UUID] = Field(description="In the order they were picked")
     transform_type: TransformType
     rule: str | None
+    warnings: list[MappingWarning] = Field(
+        default_factory=list, description="US-404: type and length warnings"
+    )
     audit: AuditInfo
 
 

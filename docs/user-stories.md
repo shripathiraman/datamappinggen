@@ -41,11 +41,6 @@ As an **engineer**, I want every PR to run lint, unit/API tests and Playwright s
 - Given a PR, when CI runs, then ruff, pytest (with httpx), ESLint/TypeScript check and Playwright smoke run and must pass. [CI]
 - Given CI passes, then a test report and coverage summary are attached to the run. [CI]
 
-### US-106 Load sample data — P2
-As a **new user**, I want to load sample data covering all five scenarios so that I can learn the tool before entering real projects.
-- Given an empty instance, when an admin clicks "Load sample data", then the five [sample projects](sample-projects.md), one per scenario, are created. [UI]
-- Given sample data exists, when the admin clicks "Remove sample data", then only the sample records are removed. [API]
-
 ---
 
 ## E2 — System & dataset catalogue (MVP1)
@@ -153,6 +148,13 @@ As a **BA**, I want to add notes and flag a mapping as "open question" so that u
 As a **BA**, I want the tool to suggest source fields whose names match target fields so that obvious mappings take one click.
 - Given unmapped target `customer_id` and source `CustomerId`, then a suggestion appears (case, underscore and camelCase insensitive). [API]
 - Given I accept all suggestions, then direct mappings are created only for unmapped rows. [UI]
+
+### US-106 Load sample data — P2
+As a **new user**, I want to load sample data covering all five scenarios so that I can learn the tool before entering real projects.
+- Given an empty instance, when an admin clicks "Load sample data", then the five [sample projects](sample-projects.md), one per scenario, are created. [UI]
+- Given sample data exists, when the admin clicks "Remove sample data", then only the sample records are removed. [API]
+
+_Moved from E1 on 2026-12-14: sample data needs the catalogue, flow and mapping models, so it is built last in E4. It keeps its US-106 id and issue #8._
 
 ---
 

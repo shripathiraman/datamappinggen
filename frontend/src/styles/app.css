@@ -429,6 +429,11 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .source-cell__input:focus-visible { outline-offset: 0; border-color: var(--accent); }
 .source-cell__input[aria-invalid="true"] { border-color: var(--danger); }
 .source-cell__state { font-size: var(--step--1); color: var(--text-2); }
+/* US-404: type and length warnings under a row's sources, and the count above the grid. */
+.mapping-warnings { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.mapping-warning { display: flex; gap: var(--space-1); align-items: flex-start; padding: 2px var(--space-2); font-size: var(--step--1); color: var(--text); background: var(--warn-wash); border-inline-start: 3px solid var(--warn); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.mapping-warning svg, .mapping-warnings__summary svg { flex: none; margin-top: 2px; color: var(--warn); }
+.mapping-warnings__summary { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; }
 .source-cell__error { font-size: var(--step--1); color: var(--danger-text); }
 .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); font-size: var(--step--1); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }

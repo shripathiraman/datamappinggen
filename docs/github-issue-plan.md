@@ -15,10 +15,10 @@
 
 | Epic | Name | Milestone | Stories |
 |---|---|---|---|
-| E1 | Foundation & access | MVP1 | 6 |
+| E1 | Foundation & access | MVP1 | 5 |
 | E2 | System & dataset catalogue | MVP1 | 6 |
 | E3 | Projects & flows | MVP1 | 5 |
-| E4 | Field mapping & transformations | MVP1 | 6 |
+| E4 | Field mapping & transformations | MVP1 | 7 |
 | E5 | Bulk import from Excel/CSV | MVP1 | 4 |
 | E6 | Schema auto-discovery | MVP1 | 6 |
 | E7 | Search, lineage & impact | MVP1 | 3 |
@@ -37,7 +37,7 @@
 | US-103 Manage users | E1 Foundation & access | P0 | MVP1 |
 | US-104 Audit stamps on every record | E1 Foundation & access | P1 | MVP1 |
 | US-105 CI pipeline | E1 Foundation & access | P0 | MVP1 |
-| US-106 Load sample data | E1 Foundation & access | P2 | MVP1 |
+| US-106 Load sample data | E4 Field mapping & transformations | P2 | MVP1 |
 | US-201 Manage systems | E2 System & dataset catalogue | P0 | MVP1 |
 | US-202 Manage datasets | E2 System & dataset catalogue | P0 | MVP1 |
 | US-203 Manage fields | E2 System & dataset catalogue | P0 | MVP1 |

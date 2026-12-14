@@ -269,7 +269,7 @@ test("US-402: a direct mapping saved with two sources before types existed is fl
     const hop = await response.json();
     const name = hop.target_fields.find((f: { path: string }) => f.path === "customer.name");
     const sources = hop.source_fields.filter((f: { name: string }) => f.name.endsWith("_name")).map((f: { id: string }) => f.id);
-    hop.mappings.push({ id: "legacy", target_field_id: name.id, source_field_ids: sources, transform_type: "direct", rule: null, audit: { created_at: "", created_by: null, updated_at: "", updated_by: null } });
+    hop.mappings.push({ id: "legacy", target_field_id: name.id, source_field_ids: sources, transform_type: "direct", rule: null, warnings: [], audit: { created_at: "", created_by: null, updated_at: "", updated_by: null } });
     await route.fulfill({ response, json: hop });
   });
   await page.goto(`/flows/${flow.id}`);

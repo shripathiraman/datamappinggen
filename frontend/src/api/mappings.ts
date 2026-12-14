@@ -10,6 +10,16 @@ export interface HopField {
   is_array: boolean;
   data_type: string;
   length: number | null;
+  precision: number | null;
+  scale: number | null;
+}
+
+/** US-404: a source that may not fit its target (`mappings.fit` in the API). Never blocks a save. */
+export interface MappingWarning {
+  kind: "type" | "length";
+  message: string;
+  /** The source it is about; null when it is about all of them (a concat's total length). */
+  source_field_id: string | null;
 }
 
 export type TransformType = "direct" | "concat" | "lookup" | "constant" | "expression" | "not_needed";
@@ -60,6 +70,8 @@ export interface Mapping {
   source_field_ids: string[];
   transform_type: TransformType;
   rule: string | null;
+  /** US-404: computed by the API on every read and save. */
+  warnings: MappingWarning[];
   audit: AuditInfo;
 }
 
