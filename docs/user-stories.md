@@ -294,3 +294,30 @@ As a **BA**, I want to submit a flow for review and record approval so that sign
 
 ## E11 — AI assist (Later, not broken down)
 MCP server for catalogue and lineage, semantic search over fields with pgvector, AI mapping suggestions, possibly MCP-UI widgets. Stories will be written once MVP1 data exists.
+
+---
+
+## E12 — Tech improvement (MVP1)
+Epic issue [#62](https://github.com/shripathiraman/datamappinggen/issues/62). Usability improvements to the app shell that don't belong to a functional epic.
+
+### US-1201 Collapse and expand the sidebar — P2
+Issue [#64](https://github.com/shripathiraman/datamappinggen/issues/64).
+As a **BA or engineer** working on wide mapping tables, I want to collapse the sidebar into an icon-only rail so that the mapping grid gets more width.
+- Given I am signed in on a screen 900px or wider, when I press the collapse button, then the sidebar shrinks to an icon-only rail, the main area widens, and every nav link is still reachable. [UI]
+- Given the sidebar is collapsed, when I hover or keyboard-focus a nav icon, then its label shows as a tooltip and the link keeps its accessible name. [UI]
+- Given the toggle, then it is a button with `aria-expanded` and `aria-controls`, labelled "Collapse sidebar" / "Expand sidebar", operable with Enter/Space, with a visible focus ring. [UI]
+- Given I collapsed the sidebar, when I reload or sign in again on the same browser, then it is still collapsed (stored in localStorage, per browser). [UI]
+- Given the sidebar is collapsed, then the user block shows only the sign-out icon and sign-out still works. [UI]
+- Given a screen narrower than 900px, then the toggle is hidden and the existing top-bar layout is unchanged. [UI]
+- Given the user prefers reduced motion, then the width change is not animated. [UI]
+
+### US-1202 Choose light, dark or system theme — P2
+Issue [#66](https://github.com/shripathiraman/datamappinggen/issues/66). Build after US-1201, because both change the bottom of the sidebar.
+As a **BA or engineer** spending long sessions in the tool, I want to pick a light, dark or system theme so that the app is comfortable in my lighting and matches my OS.
+- Given the user menu at the bottom of the sidebar (opened from my name), then it has a "Theme" radio group (Light, Dark, System) and Sign out, and System is selected by default. [UI]
+- Given I pick Light or Dark, then every page, dialog, table, badge and the focus ring switch at once without a reload. [UI]
+- Given System is selected, when the OS switches between light and dark, then the app follows without a reload. [UI]
+- Given I chose a theme, when I reload or open the login page, then it is applied before first paint (no flash of the wrong theme), stored in localStorage per browser. [UI]
+- Given either theme, then every text pair meets 4.5:1 and non-text UI meets 3:1, checked by an axe run in Playwright for each theme. [UI]
+- Given either theme, then native controls (inputs, scrollbars) follow it through `color-scheme`. [UI]
+- Given the sidebar is collapsed (US-1201) or the screen is narrower than 900px, then the user menu, and with it the theme control, is still reachable by mouse and keyboard. [UI]
