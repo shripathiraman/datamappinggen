@@ -2,7 +2,7 @@ import unicodedata
 import uuid
 from typing import Annotated
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, Field, model_validator
 
 from src.audit import AuditInfo
 from src.catalogue.constants import DatasetKind, SystemKind
@@ -75,9 +75,15 @@ FieldName = Annotated[Name, Field(min_length=1, max_length=256), AfterValidator(
 
 
 class FieldCreate(CustomModel):
-    name: FieldName
-    # Nest under an existing field of the same dataset (ADR-0002). Entering a full path
-    # such as `order.items[].sku` arrives with US-204.
+    """Give either ``name`` (optionally under ``parent_field_id``) or a full ``path``.
+
+    A path such as ``order.items[].sku`` creates any missing ancestors (US-204, ADR-0002);
+    the array flag of the new field then comes from the path's last segment.
+    """
+
+    name: FieldName | None = None
+    path: str | None = Field(default=None, min_length=1, max_length=2048)
+    # Nest under an existing field of the same dataset (ADR-0002).
     parent_field_id: uuid.UUID | None = None
     is_array: bool = False
     data_type: DataType
@@ -88,6 +94,19 @@ class FieldCreate(CustomModel):
     is_key: bool = False
     description: OptionalText = Field(default=None, max_length=4000)
     example: OptionalText = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _name_or_path(self) -> "FieldCreate":
+        if (self.name is None) == (self.path is None):
+            raise ValueError("Give either a name or a full path, not both")
+        if self.path is not None:
+            if self.parent_field_id is not None:
+                raise ValueError(
+                    "A full path already says where the field goes; leave out the parent"
+                )
+            if "is_array" in self.model_fields_set:
+                raise ValueError("With a full path, end it with [] to mark an array")
+        return self
 
 
 class FieldUpdate(CustomModel):

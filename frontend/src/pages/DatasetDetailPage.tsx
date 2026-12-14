@@ -1,8 +1,9 @@
-import { Plus } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, errorText } from "../api/client";
-import type { CatalogueField, Dataset, System } from "../api/types";
+import { looksLikePath, parsePath, prefixes } from "../api/fieldPaths";
+import type { CatalogueField, Dataset, DatasetKind, System } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
@@ -45,7 +46,37 @@ function typeLabel(f: Pick<CatalogueField, "data_type" | "length" | "precision" 
   return sizes.length ? `${f.data_type}(${sizes.join("; ")})` : f.data_type;
 }
 
-/** US-203: one dataset and its fields. */
+/** Tables and views refuse names that differ only in case (decided 2026-12-14). */
+const CASE_INSENSITIVE: DatasetKind[] = ["table", "view"];
+
+interface TreeRow {
+  field: CatalogueField;
+  depth: number;
+  hasChildren: boolean;
+}
+
+/** Depth-first rows from parent links; siblings keep the server's order (as entered). */
+function treeRows(fields: CatalogueField[], collapsed: Set<string>): TreeRow[] {
+  const ids = new Set(fields.map((f) => f.id));
+  const children = new Map<string | null, CatalogueField[]>();
+  for (const f of fields) {
+    // A parent missing from the list can't happen today; show such a field at top level anyway.
+    const key = f.parent_field_id && ids.has(f.parent_field_id) ? f.parent_field_id : null;
+    children.set(key, [...(children.get(key) ?? []), f]);
+  }
+  const rows: TreeRow[] = [];
+  const walk = (parent: string | null, depth: number) => {
+    for (const f of children.get(parent) ?? []) {
+      const hasChildren = children.has(f.id);
+      rows.push({ field: f, depth, hasChildren });
+      if (hasChildren && !collapsed.has(f.id)) walk(f.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return rows;
+}
+
+/** US-203/US-204: one dataset and its fields, nested fields shown as a tree. */
 export function DatasetDetailPage() {
   const { datasetId = "" } = useParams();
   // Keyed so moving to another dataset starts from a clean slate, never showing the old one.
@@ -61,6 +92,16 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<CatalogueField | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const rows = useMemo(() => treeRows(fields ?? [], collapsed), [fields, collapsed]);
+
+  function toggle(id: string) {
+    setCollapsed((c) => {
+      const next = new Set(c);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
 
   useEffect(() => {
     let current = true; // ignore a slow answer after unmount
@@ -169,10 +210,31 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {fields.map((f) => (
+                  {rows.map(({ field: f, depth, hasChildren }) => (
                     <tr key={f.id}>
                       <td>
-                        <code>{f.path}</code> {f.is_key && <span className="tag">Key</span>}
+                        <span className="tree-name" style={{ paddingInlineStart: `calc(${depth} * var(--space-5))` }}>
+                          {hasChildren ? (
+                            <button
+                              type="button"
+                              className="tree-toggle"
+                              aria-expanded={!collapsed.has(f.id)}
+                              aria-label={`${collapsed.has(f.id) ? "Expand" : "Collapse"} ${f.path}`}
+                              onClick={() => toggle(f.id)}
+                            >
+                              {collapsed.has(f.id) ? <ChevronRight aria-hidden size={16} /> : <ChevronDown aria-hidden size={16} />}
+                            </button>
+                          ) : (
+                            <span className="tree-toggle" aria-hidden />
+                          )}
+                          <code title={f.path}>{f.name}</code>
+                          {f.is_array && (
+                            <span className="tag tag--array" title="Array">
+                              []<span className="sr-only"> array</span>
+                            </span>
+                          )}
+                          {f.is_key && <span className="tag">Key</span>}
+                        </span>
                       </td>
                       <td>
                         <code>{typeLabel(f)}</code>
@@ -202,12 +264,16 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         {creating && (
           <FieldForm
             existing={fields ?? []}
+            kind={dataset?.kind}
+            allowPath
             submitLabel="Add field"
             busyLabel="Adding…"
             onSubmit={(body) => api<CatalogueField>(`/datasets/${datasetId}/fields`, { method: "POST", body })}
             onDone={(f) => {
               setCreating(false);
               saved(f, `Added ${f.path}.`);
+              // A full path may have created parent fields too.
+              if (f.parent_field_id) void reload();
             }}
           />
         )}
@@ -221,6 +287,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                 key={selected.audit.updated_at}
                 field={selected}
                 existing={(fields ?? []).filter((f) => f.id !== selected.id)}
+                kind={dataset?.kind}
                 submitLabel="Save changes"
                 busyLabel="Saving…"
                 onSubmit={(body) => api<CatalogueField>(`/fields/${selected.id}`, { method: "PATCH", body })}
@@ -241,8 +308,10 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
 }
 
 interface FieldBody {
-  name: string;
-  is_array: boolean;
+  /** Either a name (a field's own name; edits always use this) or, on create, a full path. */
+  name?: string;
+  path?: string;
+  is_array?: boolean;
   data_type: string;
   length: number | null;
   precision: number | null;
@@ -255,11 +324,15 @@ interface FieldBody {
 
 /**
  * Add or edit a field. While the name is typed, similar fields already in the dataset are shown
- * (US-203 AC2), so people reuse a field instead of entering a look-alike.
+ * (US-203 AC2), so people reuse a field instead of entering a look-alike. When adding, a full
+ * path such as `order.items[].sku` is accepted too, and the parents it will create are previewed
+ * (US-204).
  */
 function FieldForm({
   field,
   existing,
+  kind,
+  allowPath = false,
   submitLabel,
   busyLabel,
   onSubmit,
@@ -267,6 +340,8 @@ function FieldForm({
 }: {
   field?: CatalogueField;
   existing: CatalogueField[];
+  kind?: DatasetKind;
+  allowPath?: boolean;
   submitLabel: string;
   busyLabel: string;
   onSubmit: (body: FieldBody) => Promise<CatalogueField>;
@@ -278,13 +353,32 @@ function FieldForm({
   const [isArray, setIsArray] = useState(field?.is_array ?? false);
   const typesId = useId();
 
+  const strictCase = kind !== undefined && CASE_INSENSITIVE.includes(kind);
   const typed = name.trim().toLowerCase();
+  const pathMode = allowPath && looksLikePath(name);
+  const parsed = pathMode ? parsePath(name) : null;
+  // Canonical path of the new field and of each ancestor, as the server will store them.
+  const planned = parsed?.ok ? prefixes(parsed.segments) : null;
+  const byPath = new Map(existing.map((f) => [f.path, f]));
+  const newParents = planned ? planned.slice(0, -1).filter((p) => !byPath.has(p)) : [];
+  const effectiveArray = parsed?.ok ? (parsed.segments.at(-1)?.isArray ?? false) : isArray;
+
   const similar = typed ? existing.filter((f) => f.name.toLowerCase().includes(typed) || f.path.toLowerCase().includes(typed)).slice(0, 8) : [];
-  // Siblings only: the same name under another parent is a different field.
-  const siblings = existing.filter((f) => f.parent_field_id === (field?.parent_field_id ?? null));
   // The server's key is the path, so `items` and `items[]` are different fields.
-  const duplicate = siblings.find((f) => f.name === name.trim() && f.is_array === isArray);
-  const caseTwin = duplicate ? undefined : siblings.find((f) => typed && f.name.toLowerCase() === typed && f.is_array === isArray);
+  let duplicate: CatalogueField | undefined;
+  let caseTwin: CatalogueField | undefined;
+  if (planned) {
+    duplicate = byPath.get(planned.at(-1) ?? "");
+    if (!duplicate) {
+      const lowered = planned.map((p) => p.toLowerCase());
+      caseTwin = existing.find((f) => lowered.includes(f.path.toLowerCase()) && !planned.includes(f.path));
+    }
+  } else if (!pathMode) {
+    // Siblings only: the same name under another parent is a different field.
+    const siblings = existing.filter((f) => f.parent_field_id === (field?.parent_field_id ?? null));
+    duplicate = siblings.find((f) => f.name === name.trim() && f.is_array === isArray);
+    caseTwin = duplicate ? undefined : siblings.find((f) => typed && f.name.toLowerCase() === typed && f.is_array === isArray);
+  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -299,8 +393,8 @@ function FieldForm({
     try {
       onDone(
         await onSubmit({
-          name: name.trim(),
-          is_array: isArray,
+          // A full path carries its own array marker, so is_array is left out.
+          ...(pathMode ? { path: name.trim() } : { name: name.trim(), is_array: isArray }),
           data_type: text("data_type") ?? "",
           length: num("length"),
           precision: num("precision"),
@@ -327,18 +421,26 @@ function FieldForm({
       )}
       <div className="stack stack--tight">
         <TextField
-          label="Name"
+          label={allowPath ? "Name or path" : "Name"}
           name="name"
           required
-          maxLength={256}
+          maxLength={allowPath ? 2048 : 256}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          hint="Column, attribute or JSON property name. Case-sensitive."
+          hint={
+            allowPath
+              ? `Column or property name, or a full path like order.items[].sku (missing parents are added). Put names with spaces or dots in double quotes. ${strictCase ? "Names can't differ only in case in a table or view." : "Case-sensitive."}`
+              : `Column, attribute or JSON property name. ${strictCase ? "Can't differ only in case from another column." : "Case-sensitive."}`
+          }
           autoComplete="off"
           spellCheck={false}
         />
         <div aria-live="polite">
-          {duplicate ? (
+          {parsed && !parsed.ok ? (
+            <p className="suggest suggest--dup">
+              <span>Path problem: {parsed.error}</span>
+            </p>
+          ) : duplicate ? (
             <p className="suggest suggest--dup">
               <span>
                 <code>{duplicate.path}</code> already exists in this dataset. Edit that field instead of adding a copy.
@@ -347,7 +449,28 @@ function FieldForm({
           ) : caseTwin ? (
             <p className="suggest suggest--dup">
               <span>
-                <code>{caseTwin.path}</code> differs only in case. Most databases treat these as the same column.
+                {strictCase ? (
+                  <>
+                    <code>{caseTwin.path}</code> differs only in case. A table or view can't hold both; edit that field instead.
+                  </>
+                ) : (
+                  <>
+                    <code>{caseTwin.path}</code> differs only in case. Most databases treat these as the same column.
+                  </>
+                )}
+              </span>
+            </p>
+          ) : newParents.length > 0 ? (
+            <p className="suggest">
+              <span>
+                Also adds {newParents.length === 1 ? "parent" : "parents"}{" "}
+                {newParents.map((p, k) => (
+                  <span key={p}>
+                    {k > 0 && ", "}
+                    <code>{p}</code>
+                  </span>
+                ))}
+                .
               </span>
             </p>
           ) : (
@@ -392,7 +515,14 @@ function FieldForm({
         <CheckboxField label="Nullable" name="nullable" defaultChecked={field?.nullable ?? true} />
         <CheckboxField label="Key" name="is_key" defaultChecked={field?.is_key ?? false} hint="Part of the primary or business key." />
       </div>
-      <CheckboxField label="Array" name="is_array" checked={isArray} onChange={(e) => setIsArray(e.target.checked)} hint="A JSON list; shown as name[] in paths." />
+      <CheckboxField
+        label="Array"
+        name="is_array"
+        checked={effectiveArray}
+        disabled={pathMode}
+        onChange={(e) => setIsArray(e.target.checked)}
+        hint={pathMode ? "Set by the path: end it with [] for a list." : "A JSON list; shown as name[] in paths."}
+      />
       <TextArea label="Description" name="description" maxLength={4000} defaultValue={field?.description ?? ""} />
       <TextField label="Example" name="example" maxLength={1000} defaultValue={field?.example ?? ""} placeholder="e.g. 129.95" autoComplete="off" />
       <div className="actions">

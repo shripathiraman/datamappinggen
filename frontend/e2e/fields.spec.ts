@@ -21,7 +21,7 @@ async function addField(
 ) {
   await page.getByRole("button", { name: "Add field" }).click();
   const dialog = page.getByRole("dialog", { name: "Add field" });
-  await dialog.getByLabel("Name", { exact: true }).fill(f.name);
+  await dialog.getByLabel("Name or path").fill(f.name);
   await dialog.getByLabel("Data type").fill(f.type);
   if (f.length) await dialog.getByLabel("Length").fill(f.length);
   if (f.precision) await dialog.getByLabel("Precision").fill(f.precision);
@@ -70,7 +70,7 @@ test("US-203: typing a field name suggests existing fields so duplicates are avo
 
   await page.getByRole("button", { name: "Add field" }).click();
   const dialog = page.getByRole("dialog", { name: "Add field" });
-  const name = dialog.getByLabel("Name", { exact: true });
+  const name = dialog.getByLabel("Name or path");
 
   await name.fill("cust");
   const similar = dialog.getByRole("list", { name: "Existing fields like this" });

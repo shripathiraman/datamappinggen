@@ -80,8 +80,11 @@ async def test_duplicate_path_in_dataset_is_rejected(admin: AsyncClient) -> None
     )
     assert r.status_code == 409
     assert r.json()["detail"] == "This dataset already has a field at status"
-    # JSON keys are case-sensitive (ADR-0002), so `Status` is a different field.
-    await add(admin, orders["id"], name="Status", data_type="VARCHAR")
+    # Case-only twins: refused on tables (decided 2026-12-14), see test_nested_paths.py.
+    r = await admin.post(
+        f"/api/datasets/{orders['id']}/fields", json={"name": "Status", "data_type": "INT"}
+    )
+    assert r.status_code == 409
 
 
 async def test_rename_onto_existing_field_is_rejected(admin: AsyncClient) -> None:
