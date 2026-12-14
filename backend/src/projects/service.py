@@ -84,30 +84,29 @@ async def update_project(db: AsyncSession, project_id: uuid.UUID, data: ProjectU
     return project
 
 
-async def delete_project(db: AsyncSession, project_id: uuid.UUID, *, confirm: bool) -> None:
-    """US-301 AC2. A project with flows is deleted only when the caller confirms; its flows go
-    with it (and, via ON DELETE CASCADE on flow children, their nodes and mappings). Catalogue
-    systems, datasets and fields are only referenced, so they stay."""
+async def delete_project(db: AsyncSession, project_id: uuid.UUID, *, confirm: int | None) -> None:
+    """US-301 AC2. A project with flows is deleted only when the caller confirms how many flows
+    it saw (``confirm``); its flows go with it (and, via ON DELETE CASCADE on flow children,
+    their nodes and mappings). Catalogue systems, datasets and fields are only referenced, so
+    they stay. A count that no longer matches is refused, so nobody deletes a flow unseen."""
     # Lock the row: a flow insert needs a key-share lock on its project, so no flow can be
-    # added between the count below and the delete, and an unconfirmed delete can't take
-    # a flow the user never saw.
+    # added between the count below and the delete.
     project = await db.scalar(select(Project).where(Project.id == project_id).with_for_update())
     if project is None:
         raise ProjectNotFound()
-    if not confirm:
-        count = await db.scalar(select(func.count()).where(Flow.project_id == project.id)) or 0
-        if count:
-            flows = await db.scalars(
-                select(Flow)
-                .where(Flow.project_id == project.id)
-                .order_by(func.lower(Flow.name))
-                .limit(BLOCKER_LIMIT)
-            )
-            refs = [
-                FlowRef(id=f.id, name=f.name, project_id=project.id, project_name=project.name)
-                for f in flows
-            ]
-            await db.rollback()
-            raise ProjectHasFlows(count, refs)
+    count = await db.scalar(select(func.count()).where(Flow.project_id == project.id)) or 0
+    if count and confirm != count:
+        flows = await db.scalars(
+            select(Flow)
+            .where(Flow.project_id == project.id)
+            .order_by(func.lower(Flow.name))
+            .limit(BLOCKER_LIMIT)
+        )
+        refs = [
+            FlowRef(id=f.id, name=f.name, project_id=project.id, project_name=project.name)
+            for f in flows
+        ]
+        await db.rollback()
+        raise ProjectHasFlows(count, refs)
     await db.execute(delete(Project).where(Project.id == project.id))
     await db.commit()

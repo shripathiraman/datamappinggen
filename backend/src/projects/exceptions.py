@@ -12,7 +12,7 @@ class ProjectNameTaken(Conflict):
 
 
 class ProjectHasFlows(Conflict):
-    """US-301 AC2: deleting a project with flows must be confirmed (``?confirm=true``)."""
+    """US-301 AC2: deleting a project with flows must confirm their count (``?confirm=<n>``)."""
 
     def __init__(self, count: int, flows: list[Any]) -> None:
         super().__init__()

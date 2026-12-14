@@ -61,7 +61,6 @@ export interface System {
   audit: AuditInfo;
 }
 
-/** A flow that uses a catalogue entry; returned when a delete is blocked. */
 /** US-301: a group of flows for one initiative. */
 export interface Project {
   id: string;
@@ -71,6 +70,7 @@ export interface Project {
   audit: AuditInfo;
 }
 
+/** A flow that uses a catalogue entry; returned when a delete is blocked. */
 export interface FlowRef {
   id: string;
   name: string;

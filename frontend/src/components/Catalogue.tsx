@@ -25,7 +25,7 @@ export function DeleteSection({
   name,
   onDeleted,
   warning,
-  onBlocked,
+  onRefused,
 }: {
   path: string;
   noun: string;
@@ -33,8 +33,8 @@ export function DeleteSection({
   onDeleted: () => void;
   /** Extra line in the confirm step, e.g. what else the delete takes with it. */
   warning?: string;
-  /** Called when the API refuses, so the caller can reload counts that went stale. */
-  onBlocked?: () => void;
+  /** Called on a 409 or 404, so the caller can reload data that went stale. */
+  onRefused?: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,7 +62,7 @@ export function DeleteSection({
       if (detail.datasets?.length) setChildren({ label: `Datasets of this ${noun}`, items: detail.datasets });
       else if (detail.fields?.length) setChildren({ label: noun === "field" ? "Nested fields" : `Fields of this ${noun}`, items: detail.fields });
       setConfirming(false);
-      if (err instanceof ApiError && err.status === 409) onBlocked?.();
+      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) onRefused?.();
     } finally {
       setBusy(false);
     }

@@ -36,15 +36,22 @@ async def update_project(
 @router.delete(
     "/{project_id}",
     status_code=204,
-    responses={409: {"description": "Project has flows and confirm wasn't set; detail lists them"}},
+    responses={
+        409: {"description": "Project has flows and confirm isn't their count; detail lists them"}
+    },
 )
 async def delete_project(
     project_id: uuid.UUID,
     _: Writer,
     db: DbSession,
     confirm: Annotated[
-        bool, Query(description="Also delete the project's flows and their mappings")
-    ] = False,
+        int | None,
+        Query(
+            ge=0,
+            description="How many flows the user agreed to delete with the project "
+            "(and their mappings). Must match the current count.",
+        ),
+    ] = None,
 ) -> Response:
     await service.delete_project(db, project_id, confirm=confirm)
     return Response(status_code=204)

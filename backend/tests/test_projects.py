@@ -57,6 +57,19 @@ async def test_deleting_project_with_flows_needs_confirmation(admin: AsyncClient
     assert (await admin.get(f"/api/projects/{project['id']}")).json()["flow_count"] == 1
 
 
+async def test_confirmation_must_match_current_flow_count(admin: AsyncClient) -> None:
+    """A flow added after the user saw the count is never deleted unseen."""
+    project = await create(admin)
+    await add_flows(project["id"], "Orders to DWH")
+    await add_flows(project["id"], "Added meanwhile")
+    url = f"/api/projects/{project['id']}"
+    r = await admin.delete(url, params={"confirm": 1})
+    assert r.status_code == 409
+    assert r.json()["detail"]["flow_count"] == 2
+    assert (await admin.delete(url, params={"confirm": "yes"})).status_code == 422
+    assert (await admin.delete(url, params={"confirm": 2})).status_code == 204
+
+
 async def test_confirmed_delete_removes_flows_and_keeps_catalogue(admin: AsyncClient) -> None:
     """AC2: confirmed delete takes the project's flows with it; catalogue entries stay."""
     system = (await admin.post("/api/systems", json={"name": "ERP", "kind": "database"})).json()
@@ -65,7 +78,7 @@ async def test_confirmed_delete_removes_flows_and_keeps_catalogue(admin: AsyncCl
     await add_flows(project["id"], "Orders to DWH", "Stock to DWH")
     await add_flows(other["id"], "Ledger to DWH")
 
-    r = await admin.delete(f"/api/projects/{project['id']}", params={"confirm": "true"})
+    r = await admin.delete(f"/api/projects/{project['id']}", params={"confirm": 2})
     assert r.status_code == 204
     assert (await admin.get(f"/api/projects/{project['id']}")).status_code == 404
     async with SessionFactory() as db:
@@ -90,7 +103,7 @@ async def test_viewer_can_read_but_not_write(admin: AsyncClient, login_as: Login
     assert (
         await viewer.patch(f"/api/projects/{project['id']}", json={"name": "Y"})
     ).status_code == 403
-    r = await viewer.delete(f"/api/projects/{project['id']}", params={"confirm": "true"})
+    r = await viewer.delete(f"/api/projects/{project['id']}", params={"confirm": 0})
     assert r.status_code == 403
 
 

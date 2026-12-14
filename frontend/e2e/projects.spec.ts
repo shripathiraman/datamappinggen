@@ -39,7 +39,7 @@ test("US-301: a duplicate name (any case) shows a validation error", async ({ pa
   await expect(dialog.getByRole("alert")).toHaveText("A project with that name already exists");
 });
 
-test("US-301 AC2: deleting a project with flows warns and sends the confirmation", async ({ page }) => {
+test("US-301 AC2: deleting a project with flows warns and confirms the count", async ({ page }) => {
   // Flows can't be created in the UI until US-302, so the list is faked to show two.
   const name = unique("Legacy");
   await signIn(page, ADMIN.username, ADMIN.password);
@@ -59,7 +59,7 @@ test("US-301 AC2: deleting a project with flows warns and sends the confirmation
   await expect(dialog).toContainText("Its 2 flows and their mappings are deleted too.");
   const del = page.waitForRequest((r) => r.method() === "DELETE" && r.url().includes("/api/projects/"));
   await dialog.getByRole("button", { name: "Yes, delete project" }).click();
-  expect(new URL((await del).url()).searchParams.get("confirm")).toBe("true");
+  expect(new URL((await del).url()).searchParams.get("confirm")).toBe("2");
   await expect(page.getByRole("status").getByText(`Deleted ${name} and its 2 flows.`)).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
 });

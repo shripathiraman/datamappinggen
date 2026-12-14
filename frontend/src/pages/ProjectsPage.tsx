@@ -25,6 +25,7 @@ export function ProjectsPage() {
   const load = useCallback(() => {
     api<Project[]>("/projects").then(
       (list) => {
+        setLoadError(null);
         setProjects(list);
         // Keep an open dialog in step with fresh counts.
         setSelected((s) => (s ? (list.find((p) => p.id === s.id) ?? null) : s));
@@ -147,15 +148,15 @@ export function ProjectsPage() {
                 onDone={(p) => saved(p, `Saved ${p.name}.`)}
               />
               <DeleteSection
-                key={selected.flow_count}
-                // A project with flows is deleted only when confirmed (US-301); the confirm step
-                // below says what goes with it. If flows were added meanwhile the API refuses
+                key={selected.id}
+                // A project with flows is deleted only when the user confirms the count shown
+                // in the confirm step (US-301). If flows were added meanwhile the API refuses
                 // and the list reloads, so the next confirm shows the right count.
-                path={`/projects/${selected.id}${selected.flow_count ? "?confirm=true" : ""}`}
+                path={`/projects/${selected.id}?confirm=${selected.flow_count}`}
                 noun="project"
                 name={selected.name}
                 warning={selected.flow_count ? `Its ${flows(selected.flow_count)} and their mappings are deleted too. Systems, datasets and fields stay in the catalogue.` : undefined}
-                onBlocked={load}
+                onRefused={load}
                 onDeleted={() => deleted(selected)}
               />
             </div>
