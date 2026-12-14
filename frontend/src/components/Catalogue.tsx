@@ -19,7 +19,23 @@ export function KindBadge({ icon: Icon, label }: { icon: LucideIcon; label: stri
  * using it, FR-7; a system's datasets; a dataset's or field's fields), so the user sees what to
  * change first.
  */
-export function DeleteSection({ path, noun, name, onDeleted }: { path: string; noun: string; name: string; onDeleted: () => void }) {
+export function DeleteSection({
+  path,
+  noun,
+  name,
+  onDeleted,
+  warning,
+  onBlocked,
+}: {
+  path: string;
+  noun: string;
+  name: string;
+  onDeleted: () => void;
+  /** Extra line in the confirm step, e.g. what else the delete takes with it. */
+  warning?: string;
+  /** Called when the API refuses, so the caller can reload counts that went stale. */
+  onBlocked?: () => void;
+}) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +62,7 @@ export function DeleteSection({ path, noun, name, onDeleted }: { path: string; n
       if (detail.datasets?.length) setChildren({ label: `Datasets of this ${noun}`, items: detail.datasets });
       else if (detail.fields?.length) setChildren({ label: noun === "field" ? "Nested fields" : `Fields of this ${noun}`, items: detail.fields });
       setConfirming(false);
+      if (err instanceof ApiError && err.status === 409) onBlocked?.();
     } finally {
       setBusy(false);
     }
@@ -86,7 +103,7 @@ export function DeleteSection({ path, noun, name, onDeleted }: { path: string; n
       {confirming ? (
         <>
           <p>
-            Delete {name}? This can't be undone.
+            Delete {name}? {warning && <strong>{warning} </strong>}This can't be undone.
           </p>
           <div className="actions">
             <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => setConfirming(false)}>
