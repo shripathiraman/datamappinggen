@@ -1,10 +1,12 @@
 import { AppWindow, Database, FileText, Plus, Plug, Warehouse, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, ApiError } from "../api/client";
-import { SYSTEM_KIND_LABEL, SYSTEM_KINDS, type FlowRef, type System, type SystemKind } from "../api/types";
+import { Link } from "react-router";
+import { api, errorText } from "../api/client";
+import { SYSTEM_KIND_LABEL, SYSTEM_KINDS, type System, type SystemKind } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
+import { DeleteSection, KindBadge } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 
@@ -19,18 +21,8 @@ const KIND_ICON: Record<SystemKind, LucideIcon> = {
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const byName = (a: System, b: System) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
-function errorText(err: unknown) {
-  return err instanceof ApiError ? err.message : "Something went wrong. Try again.";
-}
-
-function KindBadge({ kind }: { kind: SystemKind }) {
-  const Icon = KIND_ICON[kind];
-  return (
-    <span className="kind">
-      <Icon aria-hidden size={16} />
-      {SYSTEM_KIND_LABEL[kind]}
-    </span>
-  );
+export function SystemKindBadge({ kind }: { kind: SystemKind }) {
+  return <KindBadge icon={KIND_ICON[kind]} label={SYSTEM_KIND_LABEL[kind]} />;
 }
 
 /** US-201: the shared list of systems every flow points at. */
@@ -108,10 +100,12 @@ export function SystemsPage() {
               {systems.map((s) => (
                 <tr key={s.id}>
                   <td>
-                    <strong>{s.name}</strong>
+                    <Link to={`/systems/${s.id}`} className="table__link">
+                      {s.name}
+                    </Link>
                   </td>
                   <td>
-                    <KindBadge kind={s.kind} />
+                    <SystemKindBadge kind={s.kind} />
                   </td>
                   <td>{s.owner ?? <span className="muted">Not set</span>}</td>
                   <td className="muted">
@@ -224,7 +218,7 @@ function SystemDetails({ system }: { system: System }) {
         <div>
           <dt>Kind</dt>
           <dd>
-            <KindBadge kind={system.kind} />
+            <SystemKindBadge kind={system.kind} />
           </dd>
         </div>
         <div>
@@ -242,28 +236,6 @@ function SystemDetails({ system }: { system: System }) {
 }
 
 function EditSystem({ system, onSaved, onDeleted }: { system: System; onSaved: (s: System, msg: string) => void; onDeleted: (s: System) => void }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [blockers, setBlockers] = useState<FlowRef[]>([]);
-
-  async function remove() {
-    setBusy(true);
-    setError(null);
-    setBlockers([]);
-    try {
-      await api(`/systems/${system.id}`, { method: "DELETE" });
-      onDeleted(system);
-    } catch (err) {
-      setError(errorText(err));
-      const detail = err instanceof ApiError ? (err.body as { detail?: { flows?: FlowRef[] } } | null)?.detail : undefined;
-      setBlockers(detail?.flows ?? []);
-      setConfirming(false);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div className="stack">
       <AuditStamp audit={system.audit} />
@@ -275,39 +247,7 @@ function EditSystem({ system, onSaved, onDeleted }: { system: System; onSaved: (
         onSubmit={(body) => api<System>(`/systems/${system.id}`, { method: "PATCH", body })}
         onDone={(s) => onSaved(s, `Saved ${s.name}.`)}
       />
-      <section className="danger" aria-label="Delete system">
-        {error && (
-          <div className="alert alert--error" role="alert">
-            <p>{error}</p>
-            {blockers.length > 0 && (
-              <ul className="blockers" aria-label="Flows using this system">
-                {blockers.map((f) => (
-                  <li key={f.id}>
-                    {f.project_name} › <strong>{f.name}</strong>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-        {confirming ? (
-          <>
-            <p>Delete {system.name}? This can't be undone.</p>
-            <div className="actions">
-              <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => setConfirming(false)}>
-                Cancel
-              </button>
-              <button type="button" className="btn btn--danger" disabled={busy} onClick={remove}>
-                {busy ? "Deleting…" : "Yes, delete system"}
-              </button>
-            </div>
-          </>
-        ) : (
-          <button type="button" className="btn btn--danger" onClick={() => setConfirming(true)}>
-            Delete system
-          </button>
-        )}
-      </section>
+      <DeleteSection path={`/systems/${system.id}`} noun="system" name={system.name} onDeleted={() => onDeleted(system)} />
     </div>
   );
 }

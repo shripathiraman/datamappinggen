@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from src.audit import current_actor_id
 from src.auth.router import router as auth_router
 from src.auth.service import bootstrap_admin
+from src.catalogue.router import datasets_router
 from src.catalogue.router import router as catalogue_router
 from src.config import settings
 from src.database import SessionFactory
@@ -48,5 +49,5 @@ async def _reset_audit_actor(request: Request, call_next):  # type: ignore[no-un
 
 
 # Everything lives under /api so nginx can route it; public routes are login and health only.
-for r in (health_router, auth_router, users_router, catalogue_router):
+for r in (health_router, auth_router, users_router, catalogue_router, datasets_router):
     app.include_router(r, prefix="/api")
