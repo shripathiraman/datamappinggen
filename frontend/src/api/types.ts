@@ -193,12 +193,31 @@ export interface FlowTemplate {
   node_types: NodeType[];
 }
 
+export const NODE_TYPES: NodeType[] = ["UI", "API", "DB", "File"];
+
+/** The catalogue dataset a node is linked to, with its system. */
+export interface NodeDataset {
+  id: string;
+  name: string;
+  kind: DatasetKind;
+  system_id: string;
+  system_name: string;
+}
+
 export interface FlowNode {
   id: string;
   position: number;
   node_type: NodeType;
   dataset_id: string | null;
+  dataset: NodeDataset | null;
   label: string | null;
+}
+
+/** US-303: a node change that would delete mappings comes back as 409 with this detail. */
+export interface MappingDropDetail {
+  message: string;
+  mapping_count: number;
+  mappings: MappingRef[];
 }
 
 export interface FlowSummary {
