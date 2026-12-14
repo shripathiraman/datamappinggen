@@ -98,6 +98,18 @@ async def test_array_twin_ancestor_is_refused(admin: AsyncClient) -> None:
     assert "order.items already exists" in r.json()["detail"]
     assert set(await fields_by_path(admin, ds["id"])) == {"order", "order.items", "order.items.sku"}
 
+    # The same goes for the new field itself, by path, by name, or by a rename.
+    r = await post(admin, ds["id"], path="order.items[]", data_type="string")
+    assert r.status_code == 422
+    order = (await fields_by_path(admin, ds["id"]))["order"]
+    r = await post(
+        admin, ds["id"], name="items", is_array=True, parent_field_id=order["id"], data_type="x"
+    )
+    assert r.status_code == 422
+    other = (await post(admin, ds["id"], path="order.lines[]", data_type="object")).json()
+    r = await admin.patch(f"/api/fields/{other['id']}", json={"name": "items"})
+    assert r.status_code == 422
+
 
 @pytest.mark.parametrize(
     ("path", "message"),
@@ -114,6 +126,8 @@ async def test_array_twin_ancestor_is_refused(admin: AsyncClient) -> None:
         ("[].a", "'[' at position 1 needs a name before it"),
         ("a.b[]x", "'x' at position 6 isn't allowed in a plain name"),
         ("   ", "Path is empty"),
+        ("  a..b", "Empty name at position 5"),  # counted from what was typed
+        ('a." sku"', "Quoted name at position 3 starts or ends with a space"),
     ],
 )
 async def test_invalid_path_names_the_problem(admin: AsyncClient, path: str, message: str) -> None:
@@ -142,6 +156,8 @@ async def test_name_and_path_are_exclusive(admin: AsyncClient, body: dict) -> No
     ds = await make_dataset(admin)
     r = await post(admin, ds["id"], **body)
     assert r.status_code == 422, r.text
+    if "name" not in body and "path" not in body:
+        assert r.json()["detail"][0]["msg"] == "Value error, Give a name or a full path"
 
 
 async def test_renaming_a_parent_updates_child_paths(admin: AsyncClient) -> None:

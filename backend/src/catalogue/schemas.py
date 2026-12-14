@@ -97,7 +97,9 @@ class FieldCreate(CustomModel):
 
     @model_validator(mode="after")
     def _name_or_path(self) -> "FieldCreate":
-        if (self.name is None) == (self.path is None):
+        if self.name is None and self.path is None:
+            raise ValueError("Give a name or a full path")
+        if self.name is not None and self.path is not None:
             raise ValueError("Give either a name or a full path, not both")
         if self.path is not None:
             if self.parent_field_id is not None:

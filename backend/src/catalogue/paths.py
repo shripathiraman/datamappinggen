@@ -32,6 +32,7 @@ def parse_path(text: str) -> list[Segment]:
     path = text.strip()
     if not path:
         raise PathError("Path is empty")
+    lead = len(text) - len(text.lstrip())  # positions count from what the user typed
     segments: list[Segment] = []
     i, n = 0, len(path)
     while True:
@@ -41,12 +42,12 @@ def parse_path(text: str) -> list[Segment]:
             chars: list[str] = []
             while True:
                 if i >= n:
-                    raise PathError(f"Quote opened at position {start + 1} is never closed")
+                    raise PathError(f"Quote opened at position {start + 1 + lead} is never closed")
                 c = path[i]
                 if c == "\\":
                     if i + 1 >= n or path[i + 1] not in '"\\':
                         raise PathError(
-                            f'Backslash at position {i + 1} must be followed by " or \\'
+                            f'Backslash at position {i + 1 + lead} must be followed by " or \\'
                         )
                     chars.append(path[i + 1])
                     i += 2
@@ -56,13 +57,17 @@ def parse_path(text: str) -> list[Segment]:
                 else:
                     if _bad_char(c):
                         raise PathError(
-                            f"Position {i + 1} has a line break, tab or control character"
+                            f"Position {i + 1 + lead} has a line break, tab or control character"
                         )
                     chars.append(c)
                     i += 1
             name = "".join(chars)
             if not name.strip():
-                raise PathError(f"Quoted name at position {start + 1} is empty")
+                raise PathError(f"Quoted name at position {start + 1 + lead} is empty")
+            if name != name.strip():
+                raise PathError(
+                    f"Quoted name at position {start + 1 + lead} starts or ends with a space"
+                )
         else:
             while i < n and _BARE_CHAR.fullmatch(path[i]):
                 i += 1
@@ -73,24 +78,27 @@ def parse_path(text: str) -> list[Segment]:
                 c = path[i]
                 if c == ".":
                     raise PathError(
-                        f"Empty name at position {i + 1}: "
+                        f"Empty name at position {i + 1 + lead}: "
                         + ("path starts with a dot" if i == 0 else "two dots in a row")
                     )
                 if c == "[":
-                    raise PathError(f"'[' at position {i + 1} needs a name before it")
-                raise PathError(_unexpected(c, i))
+                    raise PathError(f"'[' at position {i + 1 + lead} needs a name before it")
+                raise PathError(_unexpected(c, i + lead))
         if len(name) > NAME_MAX:
-            raise PathError(f"Name at position {start + 1} is longer than {NAME_MAX} characters")
+            raise PathError(
+                f"Name at position {start + 1 + lead} is longer than {NAME_MAX} characters"
+            )
 
         is_array = False
         if i < n and path[i] == "[":
             if path[i : i + 2] != "[]":
                 if i + 1 < n and "]" in path[i + 1 :]:
                     raise PathError(
-                        f"Position {i + 1}: write arrays as name[] with nothing inside the brackets"
+                        f"Position {i + 1 + lead}: write arrays as name[] "
+                        "with nothing inside the brackets"
                     )
                 raise PathError(
-                    f"'[' at position {i + 1} isn't closed; arrays are written as name[]"
+                    f"'[' at position {i + 1 + lead} isn't closed; arrays are written as name[]"
                 )
             is_array = True
             i += 2
@@ -99,7 +107,7 @@ def parse_path(text: str) -> list[Segment]:
         if i >= n:
             return segments
         if path[i] != ".":
-            raise PathError(_unexpected(path[i], i))
+            raise PathError(_unexpected(path[i], i + lead))
         i += 1
         if i >= n:
             raise PathError("Path ends with a dot; add the last name after it")

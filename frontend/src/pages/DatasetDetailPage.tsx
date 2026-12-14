@@ -94,6 +94,8 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const rows = useMemo(() => treeRows(fields ?? [], collapsed), [fields, collapsed]);
+  // A flat table needs no toggle column; only reserve the space once something is nested.
+  const nested = (fields ?? []).some((f) => f.parent_field_id !== null);
 
   function toggle(id: string) {
     setCollapsed((c) => {
@@ -119,11 +121,13 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
     };
   }, [datasetId]);
 
+  /** Refresh after a change that touched other fields too (new parents, renamed paths). */
   async function reload() {
     try {
       setFields(await api<CatalogueField[]>(`/datasets/${datasetId}/fields`));
-    } catch (e) {
-      setLoadError(errorText(e));
+    } catch {
+      // The change itself was saved; only the refresh failed, so say that instead of a load error.
+      setNotice("Saved, but the field list couldn't refresh. Reload the page to see every change.");
     }
   }
 
@@ -225,7 +229,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                               {collapsed.has(f.id) ? <ChevronRight aria-hidden size={16} /> : <ChevronDown aria-hidden size={16} />}
                             </button>
                           ) : (
-                            <span className="tree-toggle" aria-hidden />
+                            nested && <span className="tree-toggle" aria-hidden />
                           )}
                           <code title={f.path}>{f.name}</code>
                           {f.is_array && (

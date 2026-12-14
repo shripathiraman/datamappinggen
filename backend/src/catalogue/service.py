@@ -337,15 +337,19 @@ async def _commit_field(db: AsyncSession, path: str) -> None:
     try:
         await db.commit()
     except IntegrityError as e:
-        await db.rollback()
-        orig = str(e.orig)
-        if "field_dataset_path_key" in orig:  # same path written concurrently
-            raise FieldPathTaken(path) from e
-        if "field_dataset_id_fkey" in orig:  # dataset deleted meanwhile
-            raise DatasetNotFound() from e
-        if "field_parent_field_id_fkey" in orig:  # parent deleted meanwhile
-            raise ParentFieldNotFound() from e
-        raise
+        await _raise_for_integrity(db, e, path)
+
+
+async def _raise_for_integrity(db: AsyncSession, e: IntegrityError, path: str) -> None:
+    await db.rollback()
+    orig = str(e.orig)
+    if "field_dataset_path_key" in orig:  # same path written concurrently
+        raise FieldPathTaken(path) from e
+    if "field_dataset_id_fkey" in orig:  # dataset deleted meanwhile
+        raise DatasetNotFound() from e
+    if "field_parent_field_id_fkey" in orig:  # parent deleted meanwhile
+        raise ParentFieldNotFound() from e
+    raise e
 
 
 async def _case_twin(
@@ -354,7 +358,8 @@ async def _case_twin(
     """An existing path that equals ``path`` ignoring case but not exactly, if any."""
     stmt = select(Field.path).where(
         Field.dataset_id == dataset_id,
-        func.lower(Field.path) == path.lower(),
+        # Lowercase both sides in SQL so Python's and Postgres's case rules can't disagree.
+        func.lower(Field.path) == func.lower(literal(path, String)),
         Field.path != path,
     )
     if exclude is not None:
@@ -391,6 +396,26 @@ async def _field_at(db: AsyncSession, dataset_id: uuid.UUID, path: str) -> Field
     return await db.scalar(select(Field).where(Field.dataset_id == dataset_id, Field.path == path))
 
 
+async def _check_array_twin(
+    db: AsyncSession,
+    dataset_id: uuid.UUID,
+    parent: Field | None,
+    name: str,
+    is_array: bool,
+    exclude: uuid.UUID | None = None,
+) -> None:
+    """`order.items` and `order.items[]` are different paths, but a JSON key is either a list
+    or not. Allowing both would split the tree into two branches, so refuse it."""
+    path = build_path(parent, name, is_array)
+    twin_path = build_path(parent, name, not is_array)
+    twin = await _field_at(db, dataset_id, twin_path)
+    if twin is not None and twin.id != exclude:
+        raise InvalidField(
+            f"{twin_path} already exists, so {path} would start a second branch. "
+            f"Use {twin_path}, or change that field's array flag."
+        )
+
+
 async def _ensure_ancestors(
     db: AsyncSession, dataset: Dataset, segments: list[Segment]
 ) -> Field | None:
@@ -404,14 +429,7 @@ async def _ensure_ancestors(
         path = build_path(parent, seg.name, seg.is_array)
         found = await _field_at(db, dataset.id, path)
         if found is None:
-            # `order.items` and `order.items[]` are different paths. Silently starting a
-            # second branch next to an existing one would split the tree, so say so.
-            twin_path = build_path(parent, seg.name, not seg.is_array)
-            if await _field_at(db, dataset.id, twin_path) is not None:
-                raise InvalidField(
-                    f"{twin_path} already exists, so {path} would start a second branch. "
-                    f"Use {twin_path} in the path, or change that field's array flag."
-                )
+            await _check_array_twin(db, dataset.id, parent, seg.name, seg.is_array)
             await _check_case(db, dataset, path)
             found = Field(
                 dataset_id=dataset.id,
@@ -445,9 +463,10 @@ async def create_field(db: AsyncSession, dataset_id: uuid.UUID, data: FieldCreat
         await _check_case(db, dataset, path)
         try:
             parent = await _ensure_ancestors(db, dataset, ancestors)
-        except IntegrityError as e:  # an ancestor was added meanwhile
-            await db.rollback()
-            raise FieldPathTaken(path) from e
+            await _check_array_twin(db, dataset_id, parent, leaf.name, leaf.is_array)
+        except IntegrityError as e:  # e.g. an ancestor or the dataset changed meanwhile
+            await _raise_for_integrity(db, e, path)
+            raise
     else:
         parent = None
         if data.parent_field_id is not None:
@@ -458,6 +477,7 @@ async def create_field(db: AsyncSession, dataset_id: uuid.UUID, data: FieldCreat
         _check_path_length(len(path))
         if await _path_taken(db, dataset_id, path):
             raise FieldPathTaken(path)
+        await _check_array_twin(db, dataset_id, parent, data.name or "", data.is_array)
         await _check_case(db, dataset, path)
     field = Field(
         dataset_id=dataset_id,
@@ -493,6 +513,14 @@ async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate)
         _check_path_length(max(len(new_path), (longest or 0) + len(new_path) - len(old_path)))
         if await _path_taken(db, field.dataset_id, new_path, exclude=field.id):
             raise FieldPathTaken(new_path)
+        await _check_array_twin(
+            db,
+            field.dataset_id,
+            parent,
+            changes.get("name", field.name),
+            changes.get("is_array", field.is_array),
+            exclude=field.id,
+        )
         # Descendants move with the field, so the field's own path is the only new prefix.
         await _check_case(db, await get_dataset(db, field.dataset_id), new_path, field.id)
         # ADR-0002: a rename rewrites every descendant's path in the same transaction.
