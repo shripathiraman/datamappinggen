@@ -8,9 +8,7 @@ Rules every change here keeps:
 * Mappings join two ADJACENT nodes (PRD: Flow → Nodes → Fields → Mappings between adjacent
   nodes). Any change that ends an adjacency (move, remove, insert between two nodes) or that
   swaps a node's dataset breaks the mappings of those pairs. The caller sees them in a 409 and
-  repeats the call with ``?confirm=<count>`` to go ahead (AC2). Mappings arrive with E4, so
-  :func:`mappings_between` returns none until then; the pair arithmetic and the confirm
-  handshake are real and tested now.
+  repeats the call with ``?confirm=<count>`` to go ahead (AC2).
 """
 
 import uuid
@@ -24,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.catalogue.exceptions import DatasetNotFound
 from src.catalogue.models import Dataset, System
 from src.catalogue.schemas import MappingRef
+from src.mappings import queries
 from src.projects.exceptions import (
     FlowNotFound,
     InvalidNodeChange,
@@ -57,17 +56,13 @@ def broken_pairs(
 
 
 async def mappings_between(db: AsyncSession, pairs: set[Pair]) -> list[MappingRef]:
-    """Mappings whose source and target node form one of ``pairs``.
-
-    Mappings don't exist yet (E4), so there are none. E4 replaces this body with the real
-    query and makes :func:`delete_mappings_between` delete them.
-    """
-    return []
+    """Mappings whose source and target node form one of ``pairs`` (E4)."""
+    return await queries.mappings_between(db, pairs)
 
 
 async def delete_mappings_between(db: AsyncSession, pairs: set[Pair]) -> None:
-    """Deletes the mappings of ``pairs`` inside the caller's transaction. No-op until E4."""
-    return None
+    """Deletes the mappings of ``pairs`` inside the caller's transaction."""
+    await queries.delete_mappings_between(db, pairs)
 
 
 async def node_outs(db: AsyncSession, flow_id: uuid.UUID) -> list[NodeOut]:

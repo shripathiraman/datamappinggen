@@ -141,7 +141,7 @@ async def update_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowUpdate) ->
 
 
 async def delete_flow(db: AsyncSession, flow_id: uuid.UUID) -> None:
-    """Deletes the flow with its nodes (and, from E4, its mappings) via ON DELETE CASCADE.
+    """Deletes the flow with its nodes and mappings via ON DELETE CASCADE.
     Catalogue datasets the nodes point at are only referenced, so they stay."""
     result = await db.execute(delete(Flow).where(Flow.id == flow_id))
     if result.rowcount == 0:  # type: ignore[attr-defined]

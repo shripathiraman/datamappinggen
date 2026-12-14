@@ -40,7 +40,8 @@ async def _clean_db() -> AsyncIterator[None]:
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "TRUNCATE app_user, user_session, system, dataset, field, project, flow, flow_node"
+                "TRUNCATE app_user, user_session, system, dataset, field, project, flow, flow_node,"
+                " mapping, mapping_source"
                 " CASCADE"
             )
         )

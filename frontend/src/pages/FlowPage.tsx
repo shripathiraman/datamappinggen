@@ -7,13 +7,14 @@ import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
+import { MappingSection } from "../components/MappingGrid";
 import { NodeChain } from "../components/NodeChain";
 import { nodeApi } from "../api/nodes";
 import { MappingWarning, NodeForm, RemoveNode } from "../components/NodeEditor";
 import { useNodeCalls } from "../components/useNodeCalls";
 import { scenarioLabel } from "../api/flows";
 
-/** US-302: one flow and its node chain; US-303: add, edit, move and remove its nodes. */
+/** US-302: one flow and its node chain; US-303: add, edit, move and remove its nodes; US-401: map each hop. */
 export function FlowPage() {
   const { flowId = "" } = useParams();
   return <FlowDetail key={flowId} flowId={flowId} />;
@@ -139,6 +140,8 @@ function FlowDetail({ flowId }: { flowId: string }) {
           )}
         </section>
       )}
+
+      {flow && <MappingSection flow={flow} canWrite={canWrite} />}
 
       <Dialog
         open={flow !== null && (nodeDialog === "new" || editingNode !== null)}

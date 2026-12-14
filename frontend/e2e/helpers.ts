@@ -126,3 +126,21 @@ export async function newFlow(page: Page, name: string, template: RegExp | strin
 
 /** The node cards of the open flow, in position order. */
 export const flowNodes = (page: Page) => page.getByRole("list", { name: "Nodes in order" }).getByRole("listitem");
+
+/** Calls the API from the signed-in page (session cookie + CSRF header), for fast test setup. */
+export async function apiCall<T>(page: Page, method: string, path: string, body?: unknown): Promise<T> {
+  const res = await page.evaluate(
+    async ({ method, path, body }) => {
+      const csrf = document.cookie.split("; ").find((c) => c.startsWith("dmg_csrf="))?.split("=")[1] ?? "";
+      const r = await fetch(`/api${path}`, {
+        method,
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": decodeURIComponent(csrf) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: r.status, text: await r.text() };
+    },
+    { method, path, body },
+  );
+  if (res.status >= 400) throw new Error(`${method} ${path} -> ${res.status}: ${res.text}`);
+  return (res.text ? JSON.parse(res.text) : undefined) as T;
+}

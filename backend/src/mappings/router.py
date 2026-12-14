@@ -1,0 +1,44 @@
+import uuid
+
+from fastapi import APIRouter
+
+from src.auth.dependencies import CurrentUser, DbSession, Writer
+from src.mappings import service
+from src.mappings.schemas import HopOut, HopSave
+
+router = APIRouter(tags=["mappings"])
+
+_HOP = "/flows/{flow_id}/hops/{source_node_id}/{target_node_id}"
+_INVALID = {
+    422: {
+        "description": "Nodes aren't adjacent, a node has no dataset, or a field "
+        "belongs to another dataset"
+    }
+}
+
+
+@router.get(_HOP, response_model=HopOut, responses=_INVALID)
+async def get_hop(
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    _: CurrentUser,
+    db: DbSession,
+) -> HopOut:
+    """US-401: both datasets' fields and the mappings of one hop (node N → node N+1)."""
+    return await service.get_hop(db, flow_id, source_node_id, target_node_id)
+
+
+@router.put(f"{_HOP}/mappings", response_model=HopOut, responses=_INVALID)
+async def save_hop(
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    body: HopSave,
+    _: Writer,
+    db: DbSession,
+) -> HopOut:
+    """Sets the source fields of the given target rows in one transaction; an empty list
+    removes that row's mapping. Rows not in the body stay as they are."""
+    await service.save_hop(db, flow_id, source_node_id, target_node_id, body)
+    return await service.get_hop(db, flow_id, source_node_id, target_node_id)

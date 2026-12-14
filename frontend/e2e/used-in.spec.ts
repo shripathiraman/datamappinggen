@@ -2,10 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, addDataset, addSystem, openSystem, signIn, unique } from "./helpers";
 
 /**
- * US-205 "Used in". Flows and mappings arrive in E3/E4, so the real API answers [] today. The
- * usage calls are answered from a fixture shaped like the API contract (backend
- * tests/test_field_usage.py pins the same shape), and the rest of the app runs for real.
- * When E4 lands, replace the fixture with a real flow built through the UI.
+ * US-205 "Used in". These pin the screen's layout and order with a fixture shaped like the API
+ * contract (backend tests/test_field_usage.py checks the real API with real mappings).
+ * The real round trip, a mapping made in the grid then opened from "Used in", is in
+ * mappings.spec.ts.
  */
 
 const flow = (name: string) => ({ id: crypto.randomUUID(), name, project_id: crypto.randomUUID(), project_name: "Retail" });
@@ -75,8 +75,11 @@ test("US-205: a field's Used in tab lists each flow, node pair and mapping, with
   await expect(dwh).toContainText("Staging");
   await expect(dwh).toContainText("Source");
   await expect(dwh.getByRole("link", { name: "Orders to DWH", exact: true })).toHaveAttribute("href", `/flows/${toDwh.id}`);
-  const mappingId = served.find((u) => u.flow.id === toDwh.id)?.mapping_id;
-  await expect(dwh.getByRole("link", { name: /^Open mapping in Orders to DWH/ })).toHaveAttribute("href", `/flows/${toDwh.id}/mappings/${mappingId}`);
+  const used = served.find((u) => u.flow.id === toDwh.id);
+  await expect(dwh.getByRole("link", { name: /^Open mapping in Orders to DWH/ })).toHaveAttribute(
+    "href",
+    `/flows/${toDwh.id}?hop=${used?.target_node.id}&mapping=${used?.mapping_id}`,
+  );
   await expect(rows.filter({ hasText: "Billing feed" })).toContainText("Target");
 
   // Arrow keys move between tabs (WAI-ARIA tabs pattern); Details keeps the edit form.

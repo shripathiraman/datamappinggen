@@ -145,7 +145,7 @@ class FieldOut(CustomModel):
 
 
 class FlowRef(CustomModel):
-    """A flow that uses a catalogue entry. Filled in once flows and mappings exist (E3/E4)."""
+    """A flow that uses a catalogue entry (blocked deletes, "Used in")."""
 
     id: uuid.UUID
     name: str
@@ -154,7 +154,7 @@ class FlowRef(CustomModel):
 
 
 class MappingRef(CustomModel):
-    """A mapping that uses a field. Filled in once mappings exist (E4)."""
+    """A mapping that uses a field, named by its target path (FR-7 delete guard)."""
 
     id: uuid.UUID
     flow: FlowRef

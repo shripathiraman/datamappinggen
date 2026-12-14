@@ -5,10 +5,10 @@ import uuid
 import pytest
 from httpx import AsyncClient
 
-from src.catalogue.schemas import FlowRef, MappingRef
 from src.projects import nodes
 from src.projects.nodes import adjacent_pairs, broken_pairs
 from tests.conftest import LoginAs
+from tests.mapping_fixtures import chain, map_both_hops
 
 
 async def make_flow(client: AsyncClient, scenario: int | None = 1) -> dict:
@@ -221,87 +221,72 @@ def test_broken_pairs() -> None:
     assert broken_pairs([a, b, c], [a, b, c], relinked=[c]) == {(b, c)}
 
 
-def _fake_mappings(monkeypatch: pytest.MonkeyPatch, n: int) -> list[set]:
-    """Mappings don't exist until E4: pretend every broken pair holds ``n`` of them."""
-    seen: list[set] = []
-    deleted: list[set] = []
-
-    async def between(_db: object, pairs: set) -> list[MappingRef]:
-        seen.append(pairs)
-        flow = FlowRef(id=uuid.uuid4(), name="Orders", project_id=uuid.uuid4(), project_name="P")
-        return [MappingRef(id=uuid.uuid4(), flow=flow, target_path=f"col_{i}") for i in range(n)]
-
-    async def delete(_db: object, pairs: set) -> None:
-        deleted.append(pairs)
-
-    monkeypatch.setattr(nodes, "mappings_between", between)
-    monkeypatch.setattr(nodes, "delete_mappings_between", delete)
-    return deleted
-
-
-async def test_remove_with_mappings_needs_confirm(
-    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    deleted = _fake_mappings(monkeypatch, 2)
-    flow = await make_flow(admin)
-    ui, api, db = (n["id"] for n in flow["nodes"])
-    r = await admin.delete(f"/api/nodes/{api}")
+async def test_remove_with_mappings_needs_confirm(admin: AsyncClient) -> None:
+    c = await chain(admin)
+    await map_both_hops(admin, c)  # 2 on UI→API, 3 on API→DB
+    r = await admin.delete(f"/api/nodes/{c.nodes[1]}")
     assert r.status_code == 409
     detail = r.json()["detail"]
-    assert detail["mapping_count"] == 2 and len(detail["mappings"]) == 2
-    assert "deletes 2 mappings" in detail["message"]
-    assert deleted == []
-    assert len((await admin.get(f"/api/flows/{flow['id']}")).json()["nodes"]) == 3
+    assert detail["mapping_count"] == 5 and len(detail["mappings"]) == 5
+    assert "deletes 5 mappings" in detail["message"]
+    assert {m["target_path"] for m in detail["mappings"]} == {
+        "order.email",
+        "order.amount",
+        "email",
+        "full_name",
+        "amount",
+    }
+    assert len((await admin.get(c.hop(1))).json()["mappings"]) == 3
     # A stale count is refused too.
-    assert (await admin.delete(f"/api/nodes/{api}?confirm=1")).status_code == 409
-    r = await admin.delete(f"/api/nodes/{api}?confirm=2")
+    assert (await admin.delete(f"/api/nodes/{c.nodes[1]}?confirm=4")).status_code == 409
+    r = await admin.delete(f"/api/nodes/{c.nodes[1]}?confirm=5")
     assert r.status_code == 200 and types(r.json()) == ["UI", "DB"]
-    assert deleted == [{(uuid.UUID(ui), uuid.UUID(api)), (uuid.UUID(api), uuid.UUID(db))}]
+    # The mapped fields are free again.
+    usage = await admin.get(f"/api/datasets/{c.datasets[1]['id']}/usage")
+    assert usage.json() == []
 
 
-async def test_move_with_mappings_needs_confirm(
-    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _fake_mappings(monkeypatch, 1)
-    flow = await make_flow(admin)
-    ids = [n["id"] for n in flow["nodes"]]
-    url = f"/api/flows/{flow['id']}/node-order"
-    r = await admin.put(url, json={"node_ids": [ids[1], ids[0], ids[2]]})
-    assert r.status_code == 409 and r.json()["detail"]["mapping_count"] == 1
-    r = await admin.put(f"{url}?confirm=1", json={"node_ids": [ids[1], ids[0], ids[2]]})
-    assert r.status_code == 200 and types(r.json()) == ["API", "UI", "DB"]
+async def test_move_with_mappings_needs_confirm(admin: AsyncClient) -> None:
+    c = await chain(admin)
+    await map_both_hops(admin, c)
+    url = f"/api/flows/{c.flow['id']}/node-order"
+    order = {"node_ids": [c.nodes[0], c.nodes[2], c.nodes[1]]}  # swap API and DB: both hops end
+    r = await admin.put(url, json=order)
+    assert r.status_code == 409 and r.json()["detail"]["mapping_count"] == 5
+    r = await admin.put(f"{url}?confirm=5", json=order)
+    assert r.status_code == 200 and types(r.json()) == ["UI", "DB", "API"]
 
 
-async def test_insert_between_and_relink_need_confirm(
-    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _fake_mappings(monkeypatch, 1)
-    flow = await make_flow(admin)
+async def test_insert_between_and_relink_need_confirm(admin: AsyncClient) -> None:
+    c = await chain(admin)
+    await map_both_hops(admin, c)
+    url = f"/api/flows/{c.flow['id']}/nodes"
+    r = await admin.post(url, json={"node_type": "File", "position": 2})  # breaks UI→API only
+    assert r.status_code == 409 and r.json()["detail"]["mapping_count"] == 2
+    r = await admin.post(f"{url}?confirm=2", json={"node_type": "File", "position": 2})
+    assert r.status_code == 201
+    assert len((await admin.get(c.hop(1))).json()["mappings"]) == 3
     ds = await make_dataset(admin)
-    url = f"/api/flows/{flow['id']}/nodes"
-    assert (await admin.post(url, json={"node_type": "File", "position": 2})).status_code == 409
+    node = f"/api/nodes/{c.nodes[2]}"  # relinking DB drops API→DB
+    r = await admin.patch(node, json={"dataset_id": ds["id"]})
+    assert r.status_code == 409 and r.json()["detail"]["mapping_count"] == 3
     assert (
-        await admin.post(f"{url}?confirm=1", json={"node_type": "File", "position": 2})
-    ).status_code == 201
-    node = f"/api/nodes/{flow['nodes'][0]['id']}"
-    assert (await admin.patch(node, json={"dataset_id": ds["id"]})).status_code == 409
-    assert (
-        await admin.patch(f"{node}?confirm=1", json={"dataset_id": ds["id"]})
+        await admin.patch(f"{node}?confirm=3", json={"dataset_id": ds["id"]})
     ).status_code == 200
+    assert (await admin.get(c.hop(1))).json()["mappings"] == []
     # Label and type changes keep mappings, so they never ask.
-    assert (await admin.patch(node, json={"label": "Checkout"})).status_code == 200
+    assert (await admin.patch(node, json={"label": "Warehouse"})).status_code == 200
 
 
-async def test_changes_that_keep_adjacency_never_ask(
-    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _fake_mappings(monkeypatch, 3)
-    flow = await make_flow(admin)
-    r = await admin.post(f"/api/flows/{flow['id']}/nodes", json={"node_type": "DB"})  # append
+async def test_changes_that_keep_adjacency_never_ask(admin: AsyncClient) -> None:
+    c = await chain(admin)
+    await map_both_hops(admin, c)
+    r = await admin.post(f"/api/flows/{c.flow['id']}/nodes", json={"node_type": "DB"})  # append
     assert r.status_code == 201
     ids = [n["id"] for n in r.json()["nodes"]]
-    r = await admin.put(f"/api/flows/{flow['id']}/node-order", json={"node_ids": ids})
+    r = await admin.put(f"/api/flows/{c.flow['id']}/node-order", json={"node_ids": ids})
     assert r.status_code == 200
+    assert len((await admin.get(c.hop(1))).json()["mappings"]) == 3
 
 
 # --- Catalogue: a dataset linked to a node can't be deleted -------------------------------

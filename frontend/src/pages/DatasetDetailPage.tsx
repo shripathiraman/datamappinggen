@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
+import { treeRows } from "../api/fieldTree";
 import { looksLikePath, parsePath, prefixes } from "../api/fieldPaths";
 import type { CatalogueField, Dataset, DatasetKind, System } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -50,33 +51,6 @@ function typeLabel(f: Pick<CatalogueField, "data_type" | "length" | "precision" 
 
 /** Tables and views refuse names that differ only in case (decided 2026-12-14). */
 const CASE_INSENSITIVE: DatasetKind[] = ["table", "view"];
-
-interface TreeRow {
-  field: CatalogueField;
-  depth: number;
-  hasChildren: boolean;
-}
-
-/** Depth-first rows from parent links; siblings keep the server's order (as entered). */
-function treeRows(fields: CatalogueField[], collapsed: Set<string>): TreeRow[] {
-  const ids = new Set(fields.map((f) => f.id));
-  const children = new Map<string | null, CatalogueField[]>();
-  for (const f of fields) {
-    // A parent missing from the list can't happen today; show such a field at top level anyway.
-    const key = f.parent_field_id && ids.has(f.parent_field_id) ? f.parent_field_id : null;
-    children.set(key, [...(children.get(key) ?? []), f]);
-  }
-  const rows: TreeRow[] = [];
-  const walk = (parent: string | null, depth: number) => {
-    for (const f of children.get(parent) ?? []) {
-      const hasChildren = children.has(f.id);
-      rows.push({ field: f, depth, hasChildren });
-      if (hasChildren && !collapsed.has(f.id)) walk(f.id, depth + 1);
-    }
-  };
-  walk(null, 0);
-  return rows;
-}
 
 /** US-203/US-204/US-205: one dataset, its fields as a tree, and where they are used. */
 export function DatasetDetailPage() {
