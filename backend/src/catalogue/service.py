@@ -9,16 +9,19 @@ from src.audit import current_actor_id, load_audit_info
 from src.catalogue.constants import (
     ARRAY_MARKER,
     BARE_SEGMENT,
+    CASE_INSENSITIVE_KINDS,
     PATH_SEPARATOR,
     DatasetKind,
     SystemKind,
 )
 from src.catalogue.exceptions import (
     BLOCKER_LIMIT,
+    DatasetHasCaseTwins,
     DatasetHasFields,
     DatasetInUse,
     DatasetNameTaken,
     DatasetNotFound,
+    FieldCaseClash,
     FieldHasChildren,
     FieldInUse,
     FieldNotFound,
@@ -31,6 +34,7 @@ from src.catalogue.exceptions import (
     SystemNotFound,
 )
 from src.catalogue.models import Dataset, Field, System
+from src.catalogue.paths import PathError, Segment, parse_path
 from src.catalogue.schemas import (
     DatasetCreate,
     DatasetOut,
@@ -214,6 +218,11 @@ async def update_dataset(db: AsyncSession, dataset_id: uuid.UUID, data: DatasetU
         db, dataset.system_id, changes["name"], exclude=dataset.id
     ):
         raise DatasetNameTaken()
+    new_kind = changes.get("kind", dataset.kind)
+    if new_kind in CASE_INSENSITIVE_KINDS and dataset.kind not in CASE_INSENSITIVE_KINDS:
+        twins = await _case_twin_pairs(db, dataset.id)
+        if twins:
+            raise DatasetHasCaseTwins(twins)
     for key, value in changes.items():
         setattr(dataset, key, value)
     await _commit_dataset(db)
@@ -328,30 +337,154 @@ async def _commit_field(db: AsyncSession, path: str) -> None:
     try:
         await db.commit()
     except IntegrityError as e:
-        await db.rollback()
-        orig = str(e.orig)
-        if "field_dataset_path_key" in orig:  # same path written concurrently
-            raise FieldPathTaken(path) from e
-        if "field_dataset_id_fkey" in orig:  # dataset deleted meanwhile
-            raise DatasetNotFound() from e
-        if "field_parent_field_id_fkey" in orig:  # parent deleted meanwhile
-            raise ParentFieldNotFound() from e
-        raise
+        await _raise_for_integrity(db, e, path)
+
+
+async def _raise_for_integrity(db: AsyncSession, e: IntegrityError, path: str) -> None:
+    await db.rollback()
+    orig = str(e.orig)
+    if "field_dataset_path_key" in orig:  # same path written concurrently
+        raise FieldPathTaken(path) from e
+    if "field_dataset_id_fkey" in orig:  # dataset deleted meanwhile
+        raise DatasetNotFound() from e
+    if "field_parent_field_id_fkey" in orig:  # parent deleted meanwhile
+        raise ParentFieldNotFound() from e
+    raise e
+
+
+async def _case_twin(
+    db: AsyncSession, dataset_id: uuid.UUID, path: str, exclude: uuid.UUID | None = None
+) -> str | None:
+    """An existing path that equals ``path`` ignoring case but not exactly, if any."""
+    stmt = select(Field.path).where(
+        Field.dataset_id == dataset_id,
+        # Lowercase both sides in SQL so Python's and Postgres's case rules can't disagree.
+        func.lower(Field.path) == func.lower(literal(path, String)),
+        Field.path != path,
+    )
+    if exclude is not None:
+        stmt = stmt.where(Field.id != exclude)
+    return await db.scalar(stmt.limit(1))
+
+
+async def _check_case(
+    db: AsyncSession, dataset: Dataset, path: str, exclude: uuid.UUID | None = None
+) -> None:
+    if dataset.kind in CASE_INSENSITIVE_KINDS:
+        twin = await _case_twin(db, dataset.id, path, exclude)
+        if twin is not None:
+            raise FieldCaseClash(path, twin)
+
+
+async def _case_twin_pairs(db: AsyncSession, dataset_id: uuid.UUID) -> list[tuple[str, str]]:
+    a, b = Field.__table__.alias("a"), Field.__table__.alias("b")
+    rows = await db.execute(
+        select(a.c.path, b.c.path)
+        .where(
+            a.c.dataset_id == dataset_id,
+            b.c.dataset_id == dataset_id,
+            func.lower(a.c.path) == func.lower(b.c.path),
+            a.c.path < b.c.path,
+        )
+        .order_by(a.c.path)
+        .limit(BLOCKER_LIMIT)
+    )
+    return [(x, y) for x, y in rows.all()]
+
+
+async def _field_at(db: AsyncSession, dataset_id: uuid.UUID, path: str) -> Field | None:
+    return await db.scalar(select(Field).where(Field.dataset_id == dataset_id, Field.path == path))
+
+
+async def _check_array_twin(
+    db: AsyncSession,
+    dataset_id: uuid.UUID,
+    parent: Field | None,
+    name: str,
+    is_array: bool,
+    exclude: uuid.UUID | None = None,
+) -> None:
+    """`order.items` and `order.items[]` are different paths, but a JSON key is either a list
+    or not. Allowing both would split the tree into two branches, so refuse it."""
+    path = build_path(parent, name, is_array)
+    twin_path = build_path(parent, name, not is_array)
+    twin = await _field_at(db, dataset_id, twin_path)
+    if twin is not None and twin.id != exclude:
+        raise InvalidField(
+            f"{twin_path} already exists, so {path} would start a second branch. "
+            f"Use {twin_path}, or change that field's array flag."
+        )
+
+
+async def _ensure_ancestors(
+    db: AsyncSession, dataset: Dataset, segments: list[Segment]
+) -> Field | None:
+    """Find or create every ancestor in ``segments`` (US-204 AC1); return the last one.
+
+    New ancestors are plain containers (`object`; `[]` marks an array of them). They are
+    flushed, not committed, so the caller's commit saves the whole chain or none of it.
+    """
+    parent: Field | None = None
+    for seg in segments:
+        path = build_path(parent, seg.name, seg.is_array)
+        found = await _field_at(db, dataset.id, path)
+        if found is None:
+            await _check_array_twin(db, dataset.id, parent, seg.name, seg.is_array)
+            await _check_case(db, dataset, path)
+            found = Field(
+                dataset_id=dataset.id,
+                parent_field_id=parent.id if parent else None,
+                name=seg.name,
+                path=path,
+                is_array=seg.is_array,
+                data_type="object",
+            )
+            db.add(found)
+            await db.flush()
+        parent = found
+    return parent
 
 
 async def create_field(db: AsyncSession, dataset_id: uuid.UUID, data: FieldCreate) -> Field:
-    await get_dataset(db, dataset_id)
-    parent = None
-    if data.parent_field_id is not None:
-        parent = await db.get(Field, data.parent_field_id)
-        if parent is None or parent.dataset_id != dataset_id:
-            raise ParentFieldNotFound()
+    dataset = await get_dataset(db, dataset_id)
     _check_sizes(data.precision, data.scale)
-    path = build_path(parent, data.name, data.is_array)
-    _check_path_length(len(path))
-    if await _path_taken(db, dataset_id, path):
-        raise FieldPathTaken(path)
-    field = Field(dataset_id=dataset_id, path=path, **data.model_dump())
+    values = data.model_dump(exclude={"path", "parent_field_id"})
+    if data.path is not None:
+        try:
+            *ancestors, leaf = parse_path(data.path)
+        except PathError as e:
+            raise InvalidField(str(e)) from e
+        values.update(name=leaf.name, is_array=leaf.is_array)
+        # Canonical form: `"sku"` is stored as `sku`, `"a b"` stays quoted.
+        path = PATH_SEPARATOR.join(path_segment(s.name, s.is_array) for s in [*ancestors, leaf])
+        _check_path_length(len(path))  # ancestors' paths are prefixes, so shorter
+        if await _path_taken(db, dataset_id, path):
+            raise FieldPathTaken(path)
+        await _check_case(db, dataset, path)
+        try:
+            parent = await _ensure_ancestors(db, dataset, ancestors)
+            await _check_array_twin(db, dataset_id, parent, leaf.name, leaf.is_array)
+        except IntegrityError as e:  # e.g. an ancestor or the dataset changed meanwhile
+            await _raise_for_integrity(db, e, path)
+            raise
+    else:
+        parent = None
+        if data.parent_field_id is not None:
+            parent = await db.get(Field, data.parent_field_id)
+            if parent is None or parent.dataset_id != dataset_id:
+                raise ParentFieldNotFound()
+        path = build_path(parent, data.name or "", data.is_array)
+        _check_path_length(len(path))
+        if await _path_taken(db, dataset_id, path):
+            raise FieldPathTaken(path)
+        await _check_array_twin(db, dataset_id, parent, data.name or "", data.is_array)
+        await _check_case(db, dataset, path)
+    field = Field(
+        dataset_id=dataset_id,
+        parent_field_id=parent.id if parent else None,
+        path=path,
+        **values,
+    )
     db.add(field)
     await _commit_field(db, path)
     await db.refresh(field)
@@ -380,6 +513,16 @@ async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate)
         _check_path_length(max(len(new_path), (longest or 0) + len(new_path) - len(old_path)))
         if await _path_taken(db, field.dataset_id, new_path, exclude=field.id):
             raise FieldPathTaken(new_path)
+        await _check_array_twin(
+            db,
+            field.dataset_id,
+            parent,
+            changes.get("name", field.name),
+            changes.get("is_array", field.is_array),
+            exclude=field.id,
+        )
+        # Descendants move with the field, so the field's own path is the only new prefix.
+        await _check_case(db, await get_dataset(db, field.dataset_id), new_path, field.id)
         # ADR-0002: a rename rewrites every descendant's path in the same transaction.
         # A Core update skips the audit flush hook, so stamp the rows here.
         await db.execute(

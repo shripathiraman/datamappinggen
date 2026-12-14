@@ -241,3 +241,10 @@ a { color: var(--signal); }
 .suggest--dup { background: var(--amber-wash); color: var(--amber); }
 .tag { display: inline-block; padding: 0 var(--space-2); font-size: var(--step--1); font-weight: 500; border: 1px solid currentColor; border-radius: var(--radius-sm); color: var(--signal-ink); background: var(--signal-wash); }
 @media (max-width: 560px) { .row-3, .row-2 { grid-template-columns: 1fr; } }
+
+/* US-204 field tree: indent per depth, a fixed-width toggle so names line up, `[]` array marker. */
+.tree-name { display: inline-flex; align-items: center; gap: var(--space-2); }
+.tree-toggle { display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; flex: none; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-2); cursor: pointer; }
+button.tree-toggle:hover { background: var(--paper); color: var(--ink); }
+button.tree-toggle:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+.tag--array { font-family: var(--font-mono, monospace); color: var(--ink-2); background: var(--paper); }

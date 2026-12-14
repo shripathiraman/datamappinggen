@@ -115,3 +115,26 @@ class InvalidField(DetailedHTTPException):
     """A field that passes the schema but breaks a rule across attributes or rows."""
 
     STATUS_CODE = 422
+
+
+class FieldCaseClash(Conflict):
+    """Tables and views can't hold two fields whose paths differ only in case (US-204)."""
+
+    def __init__(self, path: str, existing: str) -> None:
+        super().__init__(
+            f"{path} differs only in case from {existing}, which already exists. "
+            "Table and view columns can't differ only in case."
+        )
+
+
+class DatasetHasCaseTwins(Conflict):
+    """A dataset can't become a table or view while it holds case-only twins."""
+
+    def __init__(self, pairs: list[tuple[str, str]]) -> None:
+        super().__init__()
+        shown = ", ".join(f"{a} / {b}" for a, b in pairs[:5])
+        self.detail = {
+            "message": "Tables and views can't have fields that differ only in case. "
+            f"Rename one of each pair first: {shown}.",
+            "pairs": [list(p) for p in pairs],
+        }
