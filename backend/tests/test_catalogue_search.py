@@ -106,6 +106,14 @@ async def test_text_is_case_insensitive_and_literal(admin: AsyncClient, catalogu
     ]
 
 
+async def test_name_with_quote_is_found_as_typed(admin: AsyncClient, catalogue: dict) -> None:
+    """The stored path escapes the quote (``"a\\"b"``); the name holds it as typed."""
+    f = await field(admin, catalogue["orders"], '"size \\"XL\\""', "string")
+    assert f["name"] == 'size "XL"'
+    hits = (await search(admin, q='"XL"'))["hits"]
+    assert [h["id"] for h in hits] == [f["id"]]
+
+
 async def test_exact_name_ranks_first(admin: AsyncClient, catalogue: dict) -> None:
     result = await search(admin, q="orders")
     assert full_paths(result)[:2] == ["Shop DB › Orders", "Orders API"]

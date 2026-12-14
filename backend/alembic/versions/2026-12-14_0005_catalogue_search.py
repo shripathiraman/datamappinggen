@@ -18,7 +18,7 @@ depends_on: str | Sequence[str] | None = None
 INDEXES = {
     "system": ("name", "description"),
     "dataset": ("name", "physical_name", "description"),
-    "field": ("path", "description"),
+    "field": ("name", "path", "description"),
 }
 
 

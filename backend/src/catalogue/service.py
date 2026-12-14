@@ -744,8 +744,9 @@ async def search_catalogue(
             .join(System, System.id == Dataset.system_id)
         )
         if pattern:
-            # The path holds the name, so a path match covers the name as well.
-            f = f.where(_any_contains(pattern, Field.path, Field.description))
+            # The name too: a quoted segment escapes " and \ in the path, so `a"b` is only
+            # found verbatim in the name.
+            f = f.where(_any_contains(pattern, Field.name, Field.path, Field.description))
         if system_kinds:
             f = f.where(System.kind.in_(system_kinds))
         if dataset_kinds:
