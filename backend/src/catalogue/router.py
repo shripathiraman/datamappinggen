@@ -1,9 +1,11 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.catalogue import service
+from src.catalogue.constants import DatasetKind, SystemKind
 from src.catalogue.schemas import (
     DatasetCreate,
     DatasetOut,
@@ -12,6 +14,8 @@ from src.catalogue.schemas import (
     FieldOut,
     FieldUpdate,
     FieldUsage,
+    SearchEntity,
+    SearchResult,
     SystemCreate,
     SystemOut,
     SystemUpdate,
@@ -140,3 +144,41 @@ async def update_field(
 async def delete_field(field_id: uuid.UUID, _: Writer, db: DbSession) -> Response:
     await service.delete_field(db, field_id)
     return Response(status_code=204)
+
+
+search_router = APIRouter(prefix="/catalogue", tags=["catalogue"])
+
+
+@search_router.get("/search", response_model=SearchResult)
+async def search_catalogue(
+    _: CurrentUser,
+    db: DbSession,
+    q: Annotated[
+        str | None, Query(max_length=200, description="Text in name, path or description")
+    ] = None,
+    entity: Annotated[
+        list[SearchEntity] | None, Query(description="Which levels to return")
+    ] = None,
+    system_kind: Annotated[list[SystemKind] | None, Query()] = None,
+    dataset_kind: Annotated[list[DatasetKind] | None, Query()] = None,
+    data_type: Annotated[
+        str | None, Query(max_length=64, description="Starts with, any case")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=service.SEARCH_LIMIT_MAX)] = 100,
+) -> SearchResult:
+    """US-206: filter systems, datasets and fields; each hit carries its full path."""
+    return await service.search_catalogue(
+        db,
+        q=q,
+        entities=set(entity or ("system", "dataset", "field")),
+        system_kinds=set(system_kind or ()),
+        dataset_kinds=set(dataset_kind or ()),
+        data_type=data_type,
+        limit=limit,
+    )
+
+
+@search_router.get("/data-types", response_model=list[str])
+async def data_types(_: CurrentUser, db: DbSession) -> list[str]:
+    """Data types already used by fields, for the filter's suggestions."""
+    return await service.field_data_types(db)

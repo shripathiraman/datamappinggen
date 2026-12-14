@@ -182,3 +182,34 @@ class FieldUsage(CustomModel):
     side: Literal["source", "target"]
     field_id: uuid.UUID
     field_path: str
+
+
+SearchEntity = Literal["system", "dataset", "field"]
+
+
+class SearchHit(CustomModel):
+    """US-206: one system, dataset or field that matches a catalogue filter.
+
+    Every hit carries its system (and dataset, for fields) so the screen can show the full
+    path (system, dataset, field path) without another request.
+    """
+
+    entity: SearchEntity
+    id: uuid.UUID
+    name: str
+    system_id: uuid.UUID
+    system_name: str
+    system_kind: SystemKind
+    dataset_id: uuid.UUID | None
+    dataset_name: str | None
+    dataset_kind: DatasetKind | None
+    # Fields only: the full field path (``order.items[].sku``) and its data type.
+    path: str | None
+    data_type: str | None
+    description: str | None
+
+
+class SearchResult(CustomModel):
+    hits: list[SearchHit]
+    # More hits exist than ``limit``; the screen asks the user to narrow the filter.
+    truncated: bool

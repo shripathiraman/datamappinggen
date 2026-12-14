@@ -256,3 +256,18 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--signal); outline-off
 .tabs [role="tab"][aria-selected="true"] { color: var(--signal-ink); border-bottom-color: var(--signal); }
 .hop { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 .hop svg { color: var(--ink-2); flex: none; }
+
+/* Catalogue search (US-206) */
+.filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: var(--space-3); align-items: end; }
+@media (max-width: 1000px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters__text { grid-column: 1 / -1; } }
+.filters__text { position: relative; }
+.filters__text input { padding-left: 36px; }
+.filters__icon { position: absolute; left: 12px; bottom: 13px; color: var(--ink-2); pointer-events: none; }
+.hit__path { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 2px; }
+.hit__sep { color: var(--ink-2); }
+.hit__parent { color: var(--ink-2); }
+.hit__parent:hover { color: var(--signal-ink); }
+.hit__desc { max-width: 36ch; color: var(--ink-2); font-size: var(--step--1); }
+.level { font-size: var(--step--1); font-weight: 500; padding: 2px 8px; border-radius: 999px; background: var(--paper); color: var(--ink-2); }
+.level--system { background: var(--signal-wash); color: var(--signal-ink); }
+.level--dataset { background: var(--amber-wash); color: var(--amber); }

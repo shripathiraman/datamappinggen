@@ -142,3 +142,28 @@ export interface FieldUsage {
   field_id: string;
   field_path: string;
 }
+
+export type SearchEntity = "system" | "dataset" | "field";
+
+/** US-206: one system, dataset or field that matches a catalogue filter, with its full path. */
+export interface SearchHit {
+  entity: SearchEntity;
+  id: string;
+  name: string;
+  system_id: string;
+  system_name: string;
+  system_kind: SystemKind;
+  dataset_id: string | null;
+  dataset_name: string | null;
+  dataset_kind: DatasetKind | null;
+  /** Fields only. */
+  path: string | null;
+  data_type: string | null;
+  description: string | null;
+}
+
+export interface SearchResult {
+  hits: SearchHit[];
+  /** More hits exist than were returned; narrow the filter. */
+  truncated: boolean;
+}

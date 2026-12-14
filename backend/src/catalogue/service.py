@@ -1,7 +1,7 @@
 import re
 import uuid
 
-from sqlalchemy import String, func, literal, select, update
+from sqlalchemy import String, Uuid, case, func, literal, or_, select, union_all, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,6 +45,8 @@ from src.catalogue.schemas import (
     FieldUsage,
     FlowRef,
     MappingRef,
+    SearchHit,
+    SearchResult,
     SystemCreate,
     SystemOut,
     SystemUpdate,
@@ -612,3 +614,181 @@ async def delete_field(db: AsyncSession, field_id: uuid.UUID) -> None:
         await db.rollback()
         await _raise_if_field_has_children(db, field_id)
         raise
+
+
+# --- US-206 browse and filter ---------------------------------------------------------------
+
+SEARCH_LIMIT_MAX = 500
+_ENTITY_ORDER = {"system": 0, "dataset": 1, "field": 2}
+
+
+def _escape_like(text: str) -> str:
+    """Escape LIKE wildcards so the user's ``%`` and ``_`` match themselves."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _contains(text: str) -> str:
+    return f"%{_escape_like(text)}%"
+
+
+def _any_contains(pattern: str, *columns):
+    return or_(*(c.ilike(pattern, escape="\\") for c in columns))
+
+
+def _rank(name_col, q: str | None):
+    """Exact name first, then names starting with the text, then names containing it, then
+    matches on path or description only."""
+    if not q:
+        return literal(0)
+    lq = q.lower()
+    starts = _escape_like(lq) + "%"
+    lname = func.lower(name_col)
+    return case(
+        (lname == lq, 0),
+        (lname.like(starts, escape="\\"), 1),
+        (lname.like(_contains(lq), escape="\\"), 2),
+        else_=3,
+    )
+
+
+async def search_catalogue(
+    db: AsyncSession,
+    *,
+    q: str | None,
+    entities: set[str],
+    system_kinds: set[SystemKind],
+    dataset_kinds: set[DatasetKind],
+    data_type: str | None,
+    limit: int,
+) -> SearchResult:
+    """US-206: systems, datasets and fields whose name, path or description contain ``q``.
+
+    Kind filters narrow every level below them: a dataset-kind filter drops systems, a data
+    type filter keeps fields only. Trigram indexes keep ``contains`` fast on large catalogues.
+    """
+    q = (q or "").strip() or None
+    data_type = (data_type or "").strip() or None
+    pattern = _contains(q) if q else None
+    null_uuid = literal(None, type_=Uuid)
+    null_text = literal(None, type_=String)
+    parts = []
+
+    want_systems = "system" in entities and not dataset_kinds and not data_type
+    want_datasets = "dataset" in entities and not data_type
+    if want_systems:
+        s = select(
+            literal("system").label("entity"),
+            System.id.label("id"),
+            System.name.label("name"),
+            System.id.label("system_id"),
+            System.name.label("system_name"),
+            System.kind.label("system_kind"),
+            null_uuid.label("dataset_id"),
+            null_text.label("dataset_name"),
+            null_text.label("dataset_kind"),
+            null_text.label("path"),
+            null_text.label("data_type"),
+            System.description.label("description"),
+            _rank(System.name, q).label("rank"),
+        )
+        if pattern:
+            s = s.where(_any_contains(pattern, System.name, System.description))
+        if system_kinds:
+            s = s.where(System.kind.in_(system_kinds))
+        parts.append(s)
+
+    if want_datasets:
+        d = select(
+            literal("dataset").label("entity"),
+            Dataset.id.label("id"),
+            Dataset.name.label("name"),
+            System.id.label("system_id"),
+            System.name.label("system_name"),
+            System.kind.label("system_kind"),
+            Dataset.id.label("dataset_id"),
+            Dataset.name.label("dataset_name"),
+            Dataset.kind.label("dataset_kind"),
+            null_text.label("path"),
+            null_text.label("data_type"),
+            Dataset.description.label("description"),
+            _rank(Dataset.name, q).label("rank"),
+        ).join(System, System.id == Dataset.system_id)
+        if pattern:
+            d = d.where(
+                _any_contains(pattern, Dataset.name, Dataset.physical_name, Dataset.description)
+            )
+        if system_kinds:
+            d = d.where(System.kind.in_(system_kinds))
+        if dataset_kinds:
+            d = d.where(Dataset.kind.in_(dataset_kinds))
+        parts.append(d)
+
+    if "field" in entities:
+        f = (
+            select(
+                literal("field").label("entity"),
+                Field.id.label("id"),
+                Field.name.label("name"),
+                System.id.label("system_id"),
+                System.name.label("system_name"),
+                System.kind.label("system_kind"),
+                Dataset.id.label("dataset_id"),
+                Dataset.name.label("dataset_name"),
+                Dataset.kind.label("dataset_kind"),
+                Field.path.label("path"),
+                Field.data_type.label("data_type"),
+                Field.description.label("description"),
+                _rank(Field.name, q).label("rank"),
+            )
+            .join(Dataset, Dataset.id == Field.dataset_id)
+            .join(System, System.id == Dataset.system_id)
+        )
+        if pattern:
+            # The name too: a quoted segment escapes " and \ in the path, so `a"b` is only
+            # found verbatim in the name.
+            f = f.where(_any_contains(pattern, Field.name, Field.path, Field.description))
+        if system_kinds:
+            f = f.where(System.kind.in_(system_kinds))
+        if dataset_kinds:
+            f = f.where(Dataset.kind.in_(dataset_kinds))
+        if data_type:
+            # Prefix, so "varchar" finds VARCHAR(255) and VARCHAR(40).
+            prefix = _escape_like(data_type.lower()) + "%"
+            f = f.where(func.lower(Field.data_type).like(prefix, escape="\\"))
+        parts.append(f)
+
+    if not parts:
+        return SearchResult(hits=[], truncated=False)
+
+    u = union_all(*parts).subquery()
+    entity_order = case(
+        *((u.c.entity == e, n) for e, n in _ENTITY_ORDER.items()), else_=len(_ENTITY_ORDER)
+    )
+    stmt = (
+        select(u)
+        .order_by(
+            u.c.rank,
+            entity_order,
+            func.lower(u.c.system_name),
+            func.lower(u.c.dataset_name).nulls_first(),
+            u.c.path,
+            u.c.id,
+        )
+        .limit(limit + 1)
+    )
+    rows = (await db.execute(stmt)).mappings().all()
+    hits = [
+        SearchHit.model_validate({k: v for k, v in r.items() if k != "rank"}) for r in rows[:limit]
+    ]
+    return SearchResult(hits=hits, truncated=len(rows) > limit)
+
+
+async def field_data_types(db: AsyncSession) -> list[str]:
+    """The data types already in the catalogue, for the filter's suggestion list."""
+    types = select(Field.data_type).distinct().subquery()
+    rows = await db.scalars(
+        select(types.c.data_type)
+        .order_by(func.lower(types.c.data_type), types.c.data_type)
+        .limit(SEARCH_LIMIT_MAX)
+    )
+    return list(rows)
