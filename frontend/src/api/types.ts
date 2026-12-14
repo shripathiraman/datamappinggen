@@ -176,3 +176,44 @@ export interface SearchResult {
   /** More hits exist than were returned; narrow the filter. */
   truncated: boolean;
 }
+
+/** US-302: what a step of a flow is. */
+export type NodeType = "UI" | "API" | "DB" | "File";
+export type FlowStatus = "draft" | "done";
+
+export const FLOW_STATUS_LABEL: Record<FlowStatus, string> = {
+  draft: "Draft",
+  done: "Done",
+};
+
+/** A scenario template: the node chain a new flow starts with. */
+export interface FlowTemplate {
+  scenario: number;
+  name: string;
+  node_types: NodeType[];
+}
+
+export interface FlowNode {
+  id: string;
+  position: number;
+  node_type: NodeType;
+  dataset_id: string | null;
+  label: string | null;
+}
+
+export interface FlowSummary {
+  id: string;
+  project_id: string;
+  name: string;
+  /** 1-5 = scenario template; null = blank. */
+  scenario: number | null;
+  description: string | null;
+  status: FlowStatus;
+  node_count: number;
+  audit: AuditInfo;
+}
+
+export interface Flow extends FlowSummary {
+  project_name: string;
+  nodes: FlowNode[];
+}

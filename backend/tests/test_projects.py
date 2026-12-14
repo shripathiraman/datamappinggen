@@ -20,7 +20,7 @@ async def create(client: AsyncClient, **overrides: object) -> dict:
 
 
 async def add_flows(project_id: str, *names: str) -> None:
-    """Flows get their own API in US-302; until then tests insert them directly."""
+    """Insert bare flows directly, so these tests don't depend on the flow API (US-302)."""
     async with SessionFactory() as db:
         db.add_all(Flow(project_id=uuid.UUID(project_id), name=n) for n in names)
         await db.commit()

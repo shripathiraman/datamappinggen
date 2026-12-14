@@ -1,0 +1,199 @@
+import { Plus } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { api, errorText } from "../api/client";
+import { FLOW_STATUS_LABEL, type Flow, type FlowSummary, type FlowTemplate, type Project } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
+import { CanWrite } from "../auth/guards";
+import { Dialog } from "../components/Dialog";
+import { TextArea, TextField } from "../components/Field";
+import { ChainPreview } from "../components/NodeChain";
+import { flowUrl } from "../routes";
+import { scenarioLabel } from "../api/flows";
+
+const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+
+/** US-302: one project and its flows. New flows start blank or from a scenario template. */
+export function ProjectDetailPage() {
+  const { projectId = "" } = useParams();
+  return <ProjectDetail key={projectId} projectId={projectId} />;
+}
+
+function ProjectDetail({ projectId }: { projectId: string }) {
+  const { canWrite } = useAuth();
+  const [project, setProject] = useState<Project | null>(null);
+  const [flows, setFlows] = useState<FlowSummary[] | null>(null);
+  const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let current = true;
+    Promise.all([
+      api<Project>(`/projects/${projectId}`),
+      api<FlowSummary[]>(`/projects/${projectId}/flows`),
+      api<FlowTemplate[]>("/flows/templates"),
+    ]).then(
+      ([p, f, t]) => {
+        if (!current) return;
+        setProject(p);
+        setFlows(f);
+        setTemplates(t);
+      },
+      (e) => current && setLoadError(errorText(e)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [projectId]);
+
+  return (
+    <div className="page">
+      <nav aria-label="Breadcrumb" className="crumbs">
+        <Link to="/projects">Projects</Link>
+        <span aria-hidden>›</span>
+        <span aria-current="page">{project?.name ?? "…"}</span>
+      </nav>
+
+      {loadError && (
+        <p className="alert alert--error" role="alert">
+          {loadError}
+        </p>
+      )}
+
+      {project && (
+        <header className="page__head page__head--row">
+          <div>
+            <h1>{project.name}</h1>
+            {project.description && <p className="page__lede">{project.description}</p>}
+          </div>
+          <CanWrite>
+            <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+              <Plus aria-hidden size={18} />
+              New flow
+            </button>
+          </CanWrite>
+        </header>
+      )}
+
+      {project && flows && (
+        <section aria-labelledby="flows-heading" className="stack stack--tight">
+          <h2 id="flows-heading" className="section-title">
+            Flows
+          </h2>
+          {flows.length === 0 ? (
+            <div className="empty">
+              <p>No flows yet.{canWrite ? " Start one from a scenario template or blank." : " An editor needs to add them."}</p>
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <caption className="sr-only">Flows of {project.name}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Scenario</th>
+                    <th scope="col">Nodes</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Last changed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {flows.map((f) => (
+                    <tr key={f.id}>
+                      <td>
+                        <Link to={flowUrl(f.id)} className="table__link">
+                          {f.name}
+                        </Link>
+                      </td>
+                      <td>{scenarioLabel(f.scenario, templates)}</td>
+                      <td className="table__num">{f.node_count}</td>
+                      <td>{FLOW_STATUS_LABEL[f.status]}</td>
+                      <td className="muted">
+                        {fmt.format(new Date(f.audit.updated_at))}
+                        {f.audit.updated_by && (
+                          <>
+                            {" "}
+                            by <code>{f.audit.updated_by.username}</code>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      <Dialog open={creating} title="New flow" onClose={() => setCreating(false)}>
+        {templates && <NewFlowForm projectId={projectId} templates={templates} onDone={(f) => navigate(flowUrl(f.id), { state: { created: true } })} />}
+      </Dialog>
+    </div>
+  );
+}
+
+function NewFlowForm({ projectId, templates, onDone }: { projectId: string; templates: FlowTemplate[]; onDone: (f: Flow) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const text = (k: string) => String(f.get(k) ?? "").trim() || null;
+    const template = String(f.get("template") ?? "blank");
+    setBusy(true);
+    setError(null);
+    try {
+      const flow = await api<Flow>(`/projects/${projectId}/flows`, {
+        method: "POST",
+        body: { name: text("name") ?? "", description: text("description"), scenario: template === "blank" ? null : Number(template) },
+      });
+      onDone(flow);
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={submit}>
+      {error && (
+        <p className="alert alert--error" role="alert">
+          {error}
+        </p>
+      )}
+      <TextField label="Name" name="name" required maxLength={128} hint="Unique within this project. Not case-sensitive." autoComplete="off" />
+      <TextArea label="Description" name="description" maxLength={4000} />
+      <fieldset className="choice templates">
+        <legend>Start from</legend>
+        {templates.map((t, i) => (
+          <label key={t.scenario} className="choice__opt">
+            <input type="radio" name="template" value={t.scenario} defaultChecked={i === 0} />
+            <span>
+              <strong>
+                {t.scenario}. {t.name}
+              </strong>
+              <ChainPreview types={t.node_types} />
+            </span>
+          </label>
+        ))}
+        <label className="choice__opt">
+          <input type="radio" name="template" value="blank" />
+          <span>
+            <strong>Blank</strong>
+            <span>No nodes. Add them yourself.</span>
+          </span>
+        </label>
+      </fieldset>
+      <div className="actions">
+        <button type="submit" className="btn btn--primary" disabled={busy}>
+          {busy ? "Creating…" : "Create flow"}
+        </button>
+      </div>
+    </form>
+  );
+}

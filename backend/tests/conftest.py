@@ -39,7 +39,10 @@ async def _migrated_db() -> AsyncIterator[None]:
 async def _clean_db() -> AsyncIterator[None]:
     async with engine.begin() as conn:
         await conn.execute(
-            text("TRUNCATE app_user, user_session, system, dataset, field, project, flow CASCADE")
+            text(
+                "TRUNCATE app_user, user_session, system, dataset, field, project, flow, flow_node"
+                " CASCADE"
+            )
         )
     async with SessionFactory() as db:
         await bootstrap_admin(db)

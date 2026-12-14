@@ -1,18 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import type { Project } from "../src/api/types";
-import { ADMIN, createUser, signIn, signOut, unique } from "./helpers";
+import { addProject, ADMIN, createUser, signIn, signOut, unique } from "./helpers";
 
 const PASSWORD = "correct-horse-battery";
-
-async function addProject(page: Page, opts: { name: string; description?: string }) {
-  await page.goto("/projects");
-  await page.getByRole("button", { name: "Add project" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add project" });
-  await dialog.getByLabel("Name").fill(opts.name);
-  if (opts.description) await dialog.getByLabel("Description").fill(opts.description);
-  await dialog.getByRole("button", { name: "Add project" }).click();
-  return dialog;
-}
 
 test("US-301 AC1: a created project appears in the list with its flow count", async ({ page }) => {
   const name = unique("Retail");
