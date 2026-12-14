@@ -18,8 +18,16 @@ from src.audit import load_audit_info
 from src.catalogue.models import Field
 from src.mappings.constants import NEEDS_RULE, NEEDS_SOURCE, NO_SOURCE, TransformType
 from src.mappings.exceptions import InvalidMapping, NotAdjacent
+from src.mappings.fit import FieldType, mapping_warnings, read_type
 from src.mappings.models import Mapping, MappingSource
-from src.mappings.schemas import HopField, HopOut, HopSave, MappingOut, MappingRow
+from src.mappings.schemas import (
+    HopField,
+    HopOut,
+    HopSave,
+    MappingOut,
+    MappingRow,
+    MappingWarning,
+)
 from src.projects.exceptions import FlowNotFound, NodeNotFound
 from src.projects.models import Flow, FlowNode
 from src.projects.nodes import node_outs
@@ -62,7 +70,16 @@ async def _fields(db: AsyncSession, dataset_id: uuid.UUID | None) -> list[HopFie
     return [HopField.model_validate(f, from_attributes=True) for f in rows]
 
 
-async def _mapping_outs(db: AsyncSession, mappings: list[Mapping]) -> list[MappingOut]:
+def _field_type(f: HopField) -> FieldType:
+    return read_type(f.data_type, f.length, f.precision, f.scale)
+
+
+async def _mapping_outs(
+    db: AsyncSession,
+    mappings: list[Mapping],
+    source_fields: list[HopField],
+    target_fields: list[HopField],
+) -> list[MappingOut]:
     sources: dict[uuid.UUID, list[uuid.UUID]] = {}
     if mappings:
         rows = await db.execute(
@@ -73,6 +90,19 @@ async def _mapping_outs(db: AsyncSession, mappings: list[Mapping]) -> list[Mappi
         for mid, group in groupby(rows.all(), key=lambda r: r[0]):
             sources[mid] = [r[1] for r in group]
     audits = await load_audit_info(db, mappings)
+    source_types = {f.id: _field_type(f) for f in source_fields}
+    target_types = {f.id: _field_type(f) for f in target_fields}
+
+    def warnings(m: Mapping) -> list[MappingWarning]:
+        target = target_types.get(m.target_field_id)
+        if target is None:
+            return []
+        picked = [(f, source_types[f]) for f in sources.get(m.id, []) if f in source_types]
+        return [
+            MappingWarning(kind=w.kind, message=w.message, source_field_id=w.source_field_id)
+            for w in mapping_warnings(TransformType(m.transform_type), target, picked)
+        ]
+
     return [
         MappingOut(
             id=m.id,
@@ -80,6 +110,7 @@ async def _mapping_outs(db: AsyncSession, mappings: list[Mapping]) -> list[Mappi
             source_field_ids=sources.get(m.id, []),
             transform_type=m.transform_type,  # type: ignore[arg-type]
             rule=m.rule,
+            warnings=warnings(m),
             audit=audits[id(m)],
         )
         for m in mappings
@@ -101,13 +132,16 @@ async def get_hop(
 ) -> HopOut:
     source, target = await _hop_nodes(db, flow_id, source_id, target_id)
     nodes = {n.id: n for n in await node_outs(db, flow_id)}
+    source_fields = await _fields(db, source.dataset_id)
+    target_fields = await _fields(db, target.dataset_id)
+    mappings = await _hop_mappings(db, source, target)
     return HopOut(
         flow_id=flow_id,
         source_node=nodes[source.id],
         target_node=nodes[target.id],
-        source_fields=await _fields(db, source.dataset_id),
-        target_fields=await _fields(db, target.dataset_id),
-        mappings=await _mapping_outs(db, await _hop_mappings(db, source, target)),
+        source_fields=source_fields,
+        target_fields=target_fields,
+        mappings=await _mapping_outs(db, mappings, source_fields, target_fields),
     )
 
 
