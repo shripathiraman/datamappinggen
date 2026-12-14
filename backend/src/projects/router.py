@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Response
 from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.projects import flows, nodes, service
 from src.projects.schemas import (
+    FlowClone,
     FlowCreate,
     FlowOut,
     FlowSummary,
@@ -99,6 +100,18 @@ async def get_flow(flow_id: uuid.UUID, _: CurrentUser, db: DbSession) -> FlowOut
 @flows_router.patch("/flows/{flow_id}", response_model=FlowOut)
 async def update_flow(flow_id: uuid.UUID, body: FlowUpdate, _: Writer, db: DbSession) -> FlowOut:
     return await flows.flow_out(db, await flows.update_flow(db, flow_id, body))
+
+
+@flows_router.post(
+    "/flows/{flow_id}/clone",
+    response_model=FlowOut,
+    status_code=201,
+    responses={409: {"description": "The given name is taken in the target project"}},
+)
+async def clone_flow(flow_id: uuid.UUID, body: FlowClone, _: Writer, db: DbSession) -> FlowOut:
+    """US-305: copies the flow, its nodes (same datasets) and its mappings (same catalogue
+    fields, transform type and rule) into ``project_id`` (default: the same project)."""
+    return await flows.flow_out(db, await flows.clone_flow(db, flow_id, body))
 
 
 @flows_router.delete("/flows/{flow_id}", status_code=204)

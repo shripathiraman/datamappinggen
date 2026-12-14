@@ -1,7 +1,26 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { api, errorText } from "../api/client";
-import { FLOW_STATUS_LABEL, type Flow, type FlowNode, type FlowStatus, type FlowTemplate } from "../api/types";
+import {
+  FLOW_STATUS_LABEL,
+  type Flow,
+  type FlowNode,
+  type FlowStatus,
+  type FlowTemplate,
+  type Project,
+} from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
@@ -16,7 +35,8 @@ import { scenarioLabel, selectedHop } from "../api/flows";
 
 /**
  * US-302: one flow and its node chain; US-303: add, edit, move and remove its nodes;
- * US-304: the chain is a diagram with each hop's completeness; US-401: map each hop.
+ * US-304: the chain is a diagram with each hop's completeness; US-401: map each hop;
+ * US-305: clone the flow into this or another project.
  */
 export function FlowPage() {
   const { flowId = "" } = useParams();
@@ -26,8 +46,13 @@ export function FlowPage() {
 function FlowDetail({ flowId }: { flowId: string }) {
   const { canWrite } = useAuth();
   const location = useLocation();
-  // Arrived from "New flow": say so once, then forget it.
-  const [justCreated] = useState(() => Boolean((location.state as { created?: boolean } | null)?.created));
+  // Arrived from "New flow" or "Clone flow": say so once, then forget it.
+  const [arrival] = useState(
+    () =>
+      (location.state as { created?: boolean; clonedFrom?: string } | null) ??
+      null,
+  );
+  const [cloning, setCloning] = useState(false);
   const navigate = useNavigate();
   const [flow, setFlow] = useState<Flow | null>(null);
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
@@ -50,7 +75,10 @@ function FlowDetail({ flowId }: { flowId: string }) {
     const i = ids.indexOf(node.id);
     ids.splice(i, 1);
     ids.splice(i + by, 0, node.id);
-    void moves.run(nodeApi.reorder(flow.id, ids), `Moved node ${node.position} to position ${node.position + by}.`);
+    void moves.run(
+      nodeApi.reorder(flow.id, ids),
+      `Moved node ${node.position} to position ${node.position + by}.`,
+    );
   }
 
   function openNode(target: FlowNode | "new") {
@@ -66,26 +94,42 @@ function FlowDetail({ flowId }: { flowId: string }) {
     mappingsHeading.current?.scrollIntoView({ block: "start" });
     mappingsHeading.current?.focus({ preventScroll: true });
   };
-  const onCounts = useCallback((targetNodeId: string, mapped: number, total: number) => {
-    setFlow((f) => {
-      if (!f) return f;
-      const hop = f.hops.find((h) => h.target_node_id === targetNodeId);
-      if (!hop || (hop.mapped === mapped && hop.total === total)) return f;
-      return { ...f, hops: f.hops.map((h) => (h === hop ? { ...h, mapped, total } : h)) };
-    });
-  }, []);
+  const onCounts = useCallback(
+    (targetNodeId: string, mapped: number, total: number) => {
+      setFlow((f) => {
+        if (!f) return f;
+        const hop = f.hops.find((h) => h.target_node_id === targetNodeId);
+        if (!hop || (hop.mapped === mapped && hop.total === total)) return f;
+        return {
+          ...f,
+          hops: f.hops.map((h) => (h === hop ? { ...h, mapped, total } : h)),
+        };
+      });
+    },
+    [],
+  );
 
-  const editingNode = nodeDialog === "new" || nodeDialog === null ? null : flow?.nodes.find((n) => n.id === nodeDialog.id) ?? null;
+  const editingNode =
+    nodeDialog === "new" || nodeDialog === null
+      ? null
+      : (flow?.nodes.find((n) => n.id === nodeDialog.id) ?? null);
 
   useEffect(() => {
     let current = true;
-    Promise.all([api<Flow>(`/flows/${flowId}`), api<FlowTemplate[]>("/flows/templates")]).then(
+    Promise.all([
+      api<Flow>(`/flows/${flowId}`),
+      api<FlowTemplate[]>("/flows/templates"),
+    ]).then(
       ([f, t]) => {
         if (!current) return;
         setFlow(f);
         setTemplates(t);
-        if (justCreated) {
-          setNotice(`Created ${f.name}.`);
+        if (arrival?.created || arrival?.clonedFrom) {
+          setNotice(
+            arrival.clonedFrom
+              ? `Cloned ${arrival.clonedFrom} as ${f.name} in ${f.project_name}.`
+              : `Created ${f.name}.`,
+          );
           // Drop the flag from history so a reload doesn't announce it again.
           navigate(".", { replace: true, state: null });
         }
@@ -95,14 +139,18 @@ function FlowDetail({ flowId }: { flowId: string }) {
     return () => {
       current = false;
     };
-  }, [flowId, justCreated, navigate]);
+  }, [flowId, arrival, navigate]);
 
   return (
     <div className="page">
       <nav aria-label="Breadcrumb" className="crumbs">
         <Link to="/projects">Projects</Link>
         <span aria-hidden>›</span>
-        {flow ? <Link to={`/projects/${flow.project_id}`}>{flow.project_name}</Link> : <span>…</span>}
+        {flow ? (
+          <Link to={`/projects/${flow.project_id}`}>{flow.project_name}</Link>
+        ) : (
+          <span>…</span>
+        )}
         <span aria-hidden>›</span>
         <span aria-current="page">{flow?.name ?? "…"}</span>
       </nav>
@@ -121,11 +169,28 @@ function FlowDetail({ flowId }: { flowId: string }) {
               <span>Scenario: {scenarioLabel(flow.scenario, templates)}</span>
               <span className="tag">{FLOW_STATUS_LABEL[flow.status]}</span>
             </p>
-            {flow.description && <p className="page__lede">{flow.description}</p>}
+            {flow.description && (
+              <p className="page__lede">{flow.description}</p>
+            )}
           </div>
-          <button type="button" className="btn btn--secondary" onClick={() => setEditing(true)}>
-            {canWrite ? "Edit flow" : "Flow details"}
-          </button>
+          <div className="actions">
+            {canWrite && (
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => setCloning(true)}
+              >
+                Clone flow
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn--secondary"
+              onClick={() => setEditing(true)}
+            >
+              {canWrite ? "Edit flow" : "Flow details"}
+            </button>
+          </div>
         </header>
       )}
 
@@ -140,7 +205,11 @@ function FlowDetail({ flowId }: { flowId: string }) {
               Nodes
             </h2>
             {canWrite && (
-              <button type="button" className="btn btn--primary" onClick={() => openNode("new")}>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => openNode("new")}
+              >
                 Add node
               </button>
             )}
@@ -150,7 +219,14 @@ function FlowDetail({ flowId }: { flowId: string }) {
               {moves.error}
             </p>
           )}
-          {moves.pending && <MappingWarning detail={moves.pending.detail} busy={moves.busy} onConfirm={() => void moves.confirm()} onCancel={moves.cancel} />}
+          {moves.pending && (
+            <MappingWarning
+              detail={moves.pending.detail}
+              busy={moves.busy}
+              onConfirm={() => void moves.confirm()}
+              onCancel={moves.cancel}
+            />
+          )}
           {flow.nodes.length === 0 ? (
             <div className="empty">
               <p>This flow has no nodes yet.</p>
@@ -158,29 +234,86 @@ function FlowDetail({ flowId }: { flowId: string }) {
           ) : (
             <NodeChain
               nodes={flow.nodes}
-              edit={canWrite ? { onEdit: openNode, onMove: move, busy: moves.busy || moves.pending !== null } : undefined}
-              hops={{ counts: flow.hops, selected: selectedHop(flow.nodes, params.get("hop"))?.[1].id, onOpen: openHop }}
+              edit={
+                canWrite
+                  ? {
+                      onEdit: openNode,
+                      onMove: move,
+                      busy: moves.busy || moves.pending !== null,
+                    }
+                  : undefined
+              }
+              hops={{
+                counts: flow.hops,
+                selected: selectedHop(flow.nodes, params.get("hop"))?.[1].id,
+                onOpen: openHop,
+              }}
             />
           )}
         </section>
       )}
 
-      {flow && <MappingSection ref={mappingsHeading} flow={flow} canWrite={canWrite} onCounts={onCounts} />}
+      {flow && (
+        <MappingSection
+          ref={mappingsHeading}
+          flow={flow}
+          canWrite={canWrite}
+          onCounts={onCounts}
+        />
+      )}
 
       <Dialog
         open={flow !== null && (nodeDialog === "new" || editingNode !== null)}
-        title={nodeDialog === "new" ? "Add node" : `Node ${editingNode?.position ?? ""}`}
+        title={
+          nodeDialog === "new"
+            ? "Add node"
+            : `Node ${editingNode?.position ?? ""}`
+        }
         onClose={() => setNodeDialog(null)}
       >
         {flow && (nodeDialog === "new" || editingNode) && (
           <div className="stack">
-            <NodeForm key={editingNode?.id ?? "new"} flow={flow} node={editingNode} calls={dialogCalls} onDone={() => setNodeDialog(null)} />
-            {editingNode && <RemoveNode node={editingNode} calls={dialogCalls} onDone={() => setNodeDialog(null)} />}
+            <NodeForm
+              key={editingNode?.id ?? "new"}
+              flow={flow}
+              node={editingNode}
+              calls={dialogCalls}
+              onDone={() => setNodeDialog(null)}
+            />
+            {editingNode && (
+              <RemoveNode
+                node={editingNode}
+                calls={dialogCalls}
+                onDone={() => setNodeDialog(null)}
+              />
+            )}
           </div>
         )}
       </Dialog>
 
-      <Dialog open={editing && flow !== null} title={flow?.name ?? ""} onClose={() => setEditing(false)}>
+      <Dialog
+        open={cloning && flow !== null}
+        title={`Clone ${flow?.name ?? ""}`}
+        onClose={() => setCloning(false)}
+      >
+        {flow && (
+          <CloneForm
+            flow={flow}
+            onDone={(copy) => {
+              setCloning(false);
+              navigate(`/flows/${copy.id}`, {
+                state: { clonedFrom: flow.name },
+              });
+            }}
+          />
+        )}
+      </Dialog>
+
+      <Dialog
+        open={editing && flow !== null}
+        title={flow?.name ?? ""}
+        onClose={() => setEditing(false)}
+      >
         {flow && (
           <div className="stack">
             <AuditStamp audit={flow.audit} />
@@ -198,7 +331,11 @@ function FlowDetail({ flowId }: { flowId: string }) {
                   path={`/flows/${flow.id}`}
                   noun="flow"
                   name={flow.name}
-                  warning={flow.nodes.length ? "Its nodes and their mappings are deleted too. Datasets and fields stay in the catalogue." : undefined}
+                  warning={
+                    flow.nodes.length
+                      ? "Its nodes and their mappings are deleted too. Datasets and fields stay in the catalogue."
+                      : undefined
+                  }
                   onDeleted={() => navigate(`/projects/${flow.project_id}`)}
                 />
               </>
@@ -235,7 +372,11 @@ function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
       onDone(
         await api<Flow>(`/flows/${flow.id}`, {
           method: "PATCH",
-          body: { name: text("name") ?? "", description: text("description"), status: String(f.get("status")) as FlowStatus },
+          body: {
+            name: text("name") ?? "",
+            description: text("description"),
+            status: String(f.get("status")) as FlowStatus,
+          },
         }),
       );
     } catch (err) {
@@ -252,9 +393,26 @@ function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
           {error}
         </p>
       )}
-      <TextField label="Name" name="name" required maxLength={128} defaultValue={flow.name} autoComplete="off" />
-      <TextArea label="Description" name="description" maxLength={4000} defaultValue={flow.description ?? ""} />
-      <SelectField label="Status" name="status" defaultValue={flow.status} hint="Done is a label for the team, not an approval.">
+      <TextField
+        label="Name"
+        name="name"
+        required
+        maxLength={128}
+        defaultValue={flow.name}
+        autoComplete="off"
+      />
+      <TextArea
+        label="Description"
+        name="description"
+        maxLength={4000}
+        defaultValue={flow.description ?? ""}
+      />
+      <SelectField
+        label="Status"
+        name="status"
+        defaultValue={flow.status}
+        hint="Done is a label for the team, not an approval."
+      >
         {(Object.keys(FLOW_STATUS_LABEL) as FlowStatus[]).map((s) => (
           <option key={s} value={s}>
             {FLOW_STATUS_LABEL[s]}
@@ -264,6 +422,96 @@ function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
       <div className="actions">
         <button type="submit" className="btn btn--primary" disabled={busy}>
           {busy ? "Saving…" : "Save changes"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** US-305: copy the flow (nodes, dataset links, mappings) into this or another project. */
+function CloneForm({
+  flow,
+  onDone,
+}: {
+  flow: Flow;
+  onDone: (copy: Flow) => void;
+}) {
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    api<Project[]>("/projects").then(
+      (p) => current && setProjects(p),
+      (e) => current && setError(errorText(e)),
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const name = String(f.get("name") ?? "").trim() || null;
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(
+        await api<Flow>(`/flows/${flow.id}/clone`, {
+          method: "POST",
+          body: { project_id: String(f.get("project")), name },
+        }),
+      );
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  const mappings = flow.hops.reduce((n, h) => n + h.mapped, 0);
+  return (
+    <form className="stack" onSubmit={submit}>
+      <p>
+        Copies {flow.nodes.length} node{flow.nodes.length === 1 ? "" : "s"} with
+        their datasets and {mappings} mapping{mappings === 1 ? "" : "s"}, with
+        their transformations. The copy uses the same catalogue fields and
+        starts as a draft.
+      </p>
+      {error && (
+        <p className="alert alert--error" role="alert">
+          {error}
+        </p>
+      )}
+      <SelectField
+        label="Project"
+        name="project"
+        defaultValue={flow.project_id}
+        disabled={projects === null}
+      >
+        {(projects ?? [{ id: flow.project_id, name: flow.project_name }]).map(
+          (p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ),
+        )}
+      </SelectField>
+      <TextField
+        label="Name"
+        name="name"
+        maxLength={128}
+        autoComplete="off"
+        hint={`Leave empty to use "${flow.name}", or "${flow.name} (copy)" if that name is taken in the project.`}
+      />
+      <div className="actions">
+        <button
+          type="submit"
+          className="btn btn--primary"
+          disabled={busy || projects === null}
+        >
+          {busy ? "Cloning…" : "Clone flow"}
         </button>
       </div>
     </form>
