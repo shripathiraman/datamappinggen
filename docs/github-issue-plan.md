@@ -1,6 +1,6 @@
 # GitHub issue plan
 
-**Status (2026-12-12):** approved by Shripathi with the option "MVP1 stories + all epics". Created: 11 epic issues (#2, #9, #16, #22, #29, #35, #41, #45, #49, #50, #51) and 39 MVP1 story issues (#3–#48 except #33, plus #55 for US-606), each attached to its epic as a sub-issue. Added 2026-12-14: epic #62 E12 Tech improvement (created by Shripathi) with story #64 US-1201. MVP2 stories are listed in the E9 and E10 epic bodies and become issues when MVP2 starts.
+**Status (2026-12-12):** approved by Shripathi with the option "MVP1 stories + all epics". Created: 11 epic issues (#2, #9, #16, #22, #29, #35, #41, #45, #49, #50, #51) and 39 MVP1 story issues (#3–#48 except #33, plus #55 for US-606), each attached to its epic as a sub-issue. Added 2026-12-14: epic #62 E12 Tech improvement (created by Shripathi) with stories #64 US-1201 and #66 US-1202. MVP2 stories are listed in the E9 and E10 epic bodies and become issues when MVP2 starts.
 
 ## Structure
 
@@ -26,7 +26,7 @@
 | E9 | Shared deployment & SSO | MVP2 | 4 |
 | E10 | Change control: versioning & approvals | MVP2 | 2 |
 | E11 | AI assist | Later | 0 |
-| E12 | Tech improvement | MVP1 | 1 |
+| E12 | Tech improvement | MVP1 | 2 |
 
 ## Story issues
 
@@ -78,5 +78,6 @@
 | US-1001 Mapping history | E10 Change control: versioning & approvals | P1 | MVP2 |
 | US-1002 Review and sign-off | E10 Change control: versioning & approvals | P2 | MVP2 |
 | US-1201 Collapse and expand the sidebar | E12 Tech improvement | P2 | MVP1 |
+| US-1202 Choose light, dark or system theme | E12 Tech improvement | P2 | MVP1 |
 
-**Totals:** 12 epic issues, 46 stories (40 MVP1 created as issues, 6 MVP2 listed in epics).
+**Totals:** 12 epic issues, 47 stories (41 MVP1 created as issues, 6 MVP2 listed in epics).

@@ -310,3 +310,14 @@ As a **BA or engineer** working on wide mapping tables, I want to collapse the s
 - Given the sidebar is collapsed, then the user block shows only the sign-out icon and sign-out still works. [UI]
 - Given a screen narrower than 900px, then the toggle is hidden and the existing top-bar layout is unchanged. [UI]
 - Given the user prefers reduced motion, then the width change is not animated. [UI]
+
+### US-1202 Choose light, dark or system theme — P2
+Issue [#66](https://github.com/shripathiraman/datamappinggen/issues/66). Build after US-1201, because both change the bottom of the sidebar.
+As a **BA or engineer** spending long sessions in the tool, I want to pick a light, dark or system theme so that the app is comfortable in my lighting and matches my OS.
+- Given the user menu at the bottom of the sidebar (opened from my name), then it has a "Theme" radio group (Light, Dark, System) and Sign out, and System is selected by default. [UI]
+- Given I pick Light or Dark, then every page, dialog, table, badge and the focus ring switch at once without a reload. [UI]
+- Given System is selected, when the OS switches between light and dark, then the app follows without a reload. [UI]
+- Given I chose a theme, when I reload or open the login page, then it is applied before first paint (no flash of the wrong theme), stored in localStorage per browser. [UI]
+- Given either theme, then every text pair meets 4.5:1 and non-text UI meets 3:1, checked by an axe run in Playwright for each theme. [UI]
+- Given either theme, then native controls (inputs, scrollbars) follow it through `color-scheme`. [UI]
+- Given the sidebar is collapsed (US-1201) or the screen is narrower than 900px, then the user menu, and with it the theme control, is still reachable by mouse and keyboard. [UI]

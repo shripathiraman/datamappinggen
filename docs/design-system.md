@@ -14,7 +14,7 @@ Changes from the skill's raw output and why:
 ## Palette
 | Token | Hex | Use |
 |-------|-----|-----|
-| `--ink` | #172033 | Text, nav rail |
+| `--ink` | #172033 | Text, nav rail (light theme) |
 | `--paper` | #F6F7F9 | App background |
 | `--surface` | #FFFFFF | Tables, dialogs |
 | `--signal` | #0F766E | Primary action, focus ring, active nav |
@@ -35,4 +35,12 @@ Changes from the skill's raw output and why:
 - Collapsed nav links keep their text as the accessible name (visually hidden) and show it as a tooltip on hover and keyboard focus.
 - The state is stored in `localStorage` per browser, not on the user account.
 - Below 900px the rail is already a top bar, so the toggle is hidden there.
+- The bottom of the rail is a **user menu** button (name, username, role). It opens a menu with the Theme choice and Sign out, so later preferences have one home instead of more rail buttons. In the collapsed rail the button shows an avatar icon only.
 - Width change animates only when `prefers-reduced-motion` allows it.
+
+## Themes (US-1202)
+- Three choices: **Light**, **Dark** and **System** (default, follows `prefers-color-scheme`). Shown as a labelled radio group in the user menu, never as a single cycling icon, so the current state is always visible.
+- Components use **semantic tokens** only (for example `--bg`, `--surface`, `--text`, `--text-2`, `--border`, `--rail-bg`, `--rail-text`, `--accent`, `--focus`). No hex values in `app.css`. Today the rail reuses `--ink` as a background; it gets its own `--rail-bg` token.
+- Dark values are set under `[data-theme="dark"]` on `<html>`, and `color-scheme` is set to match so native inputs and scrollbars follow.
+- Every text pair meets 4.5:1 and non-text UI 3:1 in both themes; the dark hex values are added to the palette table in the build PR after contrast checks. Teal and amber are re-tuned for dark backgrounds rather than reused.
+- The choice is stored in `localStorage` per browser and applied before first paint by a small static script (the CSP allows no inline script), so there is no flash of the wrong theme, including on the login page.
