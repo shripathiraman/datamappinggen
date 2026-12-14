@@ -10,6 +10,17 @@ from src.audit import AuditMixin
 from src.catalogue.constants import DatasetKind, SystemKind
 from src.database import Base
 
+
+def trigram_indexes(table: str, *columns: str) -> list[Index]:
+    """GIN trigram indexes so US-206's "contains" filter (ILIKE '%q%') stays fast at 100k+ rows."""
+    return [
+        Index(
+            f"{table}_{c}_trgm_idx", c, postgresql_using="gin", postgresql_ops={c: "gin_trgm_ops"}
+        )
+        for c in columns
+    ]
+
+
 _KINDS = ", ".join(f"'{k.value}'" for k in SystemKind)
 _DATASET_KINDS = ", ".join(f"'{k.value}'" for k in DatasetKind)
 
@@ -26,6 +37,7 @@ class System(AuditMixin, Base):
     __table_args__ = (
         # "CRM" and "crm" are the same system (US-201).
         Index("system_name_lower_key", func.lower(name), unique=True),
+        *trigram_indexes("system", "name", "description"),
         CheckConstraint(f"kind IN ({_KINDS})", name="kind"),
     )
 
@@ -46,6 +58,7 @@ class Dataset(AuditMixin, Base):
     __table_args__ = (
         # Names are unique per system, ignoring case, like system names (US-202).
         Index("dataset_system_name_lower_key", system_id, func.lower(name), unique=True),
+        *trigram_indexes("dataset", "name", "physical_name", "description"),
         CheckConstraint(f"kind IN ({_DATASET_KINDS})", name="kind"),
     )
 
@@ -82,6 +95,7 @@ class Field(AuditMixin, Base):
         # One field per path in a dataset (ADR-0002). Case-sensitive: JSON keys are.
         Index("field_dataset_path_key", dataset_id, path, unique=True),
         Index("field_parent_field_id_idx", parent_field_id),
+        *trigram_indexes("field", "path", "description"),
         CheckConstraint(
             "(length IS NULL OR length >= 0) AND (precision IS NULL OR precision >= 0)"
             " AND (scale IS NULL OR scale >= 0)",

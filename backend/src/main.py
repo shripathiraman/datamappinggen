@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from src.audit import current_actor_id
 from src.auth.router import router as auth_router
 from src.auth.service import bootstrap_admin
-from src.catalogue.router import datasets_router, fields_router
+from src.catalogue.router import datasets_router, fields_router, search_router
 from src.catalogue.router import router as catalogue_router
 from src.config import settings
 from src.database import SessionFactory
@@ -56,5 +56,6 @@ for r in (
     catalogue_router,
     datasets_router,
     fields_router,
+    search_router,
 ):
     app.include_router(r, prefix="/api")

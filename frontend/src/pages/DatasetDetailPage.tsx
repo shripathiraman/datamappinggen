@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import { looksLikePath, parsePath, prefixes } from "../api/fieldPaths";
 import type { CatalogueField, Dataset, DatasetKind, System } from "../api/types";
@@ -95,6 +95,9 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const [selected, setSelected] = useState<CatalogueField | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // `?field=<id>` (from catalogue search, US-206) opens that field once the list has loaded.
+  const [params, setParams] = useSearchParams();
+  const linkedField = params.get("field");
   const rows = useMemo(() => treeRows(fields ?? [], collapsed), [fields, collapsed]);
   // A flat table needs no toggle column; only reserve the space once something is nested.
   const nested = (fields ?? []).some((f) => f.parent_field_id !== null);
@@ -116,12 +119,20 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         setDataset(d);
         setFields(f);
         setSystem(s);
+        const linked = f.find((x) => x.id === linkedField);
+        if (linked) setSelected(linked);
       })
       .catch((e) => current && setLoadError(errorText(e)));
     return () => {
       current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the link is read once, on load
   }, [datasetId]);
+
+  function closeField() {
+    setSelected(null);
+    if (linkedField) setParams({}, { replace: true });
+  }
 
   /** Refresh after a change that touched other fields too (new parents, renamed paths). */
   async function reload() {
@@ -294,7 +305,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
           />
         )}
       </Dialog>
-      <Dialog open={selected !== null} title={selected ? selected.path : ""} onClose={() => setSelected(null)}>
+      <Dialog open={selected !== null} title={selected ? selected.path : ""} onClose={closeField}>
         {selected && (
           <Tabs
             key={selected.id}
