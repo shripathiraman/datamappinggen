@@ -47,6 +47,10 @@ test("US-303 AC1: add a node, choose its type and search-select an existing data
   await dialog.getByLabel("Position").selectOption({ label: "Before 3. DB" });
   await dialog.getByLabel("Label (optional)").fill("Nightly export");
   await dialog.getByLabel("Search datasets").fill(dataset);
+  // Enter in the search box searches; it must not submit the node form.
+  await dialog.getByLabel("Search datasets").press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(nodes(page)).toHaveCount(3);
   await dialog.getByRole("list", { name: "Matching datasets" }).getByRole("button", { name: new RegExp(dataset) }).click();
   await expect(dialog.getByText(`Linked to ${system} › ${dataset}`)).toBeVisible();
   await dialog.getByRole("button", { name: "Add node" }).click();

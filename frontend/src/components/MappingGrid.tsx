@@ -45,9 +45,27 @@ const sameValue = (a: RowValue, b: RowValue) =>
  * US-402: applies one edit to a row. A second source on a direct row turns it into a concat (the
  * BA then writes the rule, or picks expression); a constant drops its sources. US-403: sources
  * pasted onto a "not needed" row mean it is mapped after all: it becomes direct, reason dropped.
+ * Removing the last source of a concat or lookup clears the row (as on a direct row). Switching
+ * to "not needed" never reuses the old transformation rule as the reason: the BA types one.
  */
 function applyEdit(current: RowValue, patch: Partial<RowValue>): RowValue {
   const next = { ...current, ...patch };
+  if (
+    patch.transform_type === "not_needed" &&
+    current.transform_type !== "not_needed" &&
+    current.rule &&
+    (next.rule ?? "").trim() === current.rule.trim()
+  ) {
+    next.rule = null;
+  }
+  if (
+    patch.source_field_ids?.length === 0 &&
+    !patch.transform_type &&
+    (current.transform_type === "concat" || current.transform_type === "lookup")
+  ) {
+    next.transform_type = "direct";
+    next.rule = null;
+  }
   if (patch.source_field_ids?.length && !patch.transform_type && current.transform_type === "not_needed") {
     next.transform_type = "direct";
     next.rule = null;
@@ -135,6 +153,10 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
   const [notice, setNotice] = useState<string | null>(null);
   const [pasteProblems, setPasteProblems] = useState<string[]>([]);
   const highlighted = useRef<HTMLTableRowElement>(null);
+  /** Latest save number per row: an older save's answer or rollback must not undo a newer save. */
+  const saveSeq = useRef(new Map<string, number>());
+  /** What the server last confirmed per row: a failed save goes back to this. */
+  const confirmed = useRef(new Map<string, Mapping>());
 
   useEffect(() => {
     let current = true;
@@ -142,7 +164,9 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
       (h) => {
         if (!current) return;
         setHop(h);
-        setMappings(new Map(h.mappings.map((m) => [m.target_field_id, m])));
+        const loaded = new Map(h.mappings.map((m) => [m.target_field_id, m]));
+        confirmed.current = new Map(loaded);
+        setMappings(loaded);
       },
       (e) => current && setLoadError(errorText(e)),
     );
@@ -220,7 +244,9 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
    */
   async function save(changed: Map<string, RowValue>, done: string): Promise<void> {
     const ids = [...changed.keys()];
-    const before = new Map(ids.map((id) => [id, mappings.get(id)]));
+    const tokens = new Map(ids.map((id) => [id, (saveSeq.current.get(id) ?? 0) + 1]));
+    tokens.forEach((n, id) => saveSeq.current.set(id, n));
+    const latest = (id: string) => saveSeq.current.get(id) === tokens.get(id);
     setMappings((old) => {
       const next = new Map(old);
       for (const [id, v] of changed) {
@@ -239,31 +265,40 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
       const rows = [...changed].map(([target_field_id, v]) => ({ target_field_id, ...v }));
       const fresh = await hopApi.save(flowId, source.id, target.id, rows);
       const byTarget = new Map(fresh.mappings.map((m) => [m.target_field_id, m]));
+      for (const id of ids) {
+        const m = byTarget.get(id);
+        if (m) confirmed.current.set(id, m);
+        else confirmed.current.delete(id);
+      }
       // Only the saved rows take the server's answer, so overlapping saves can't undo each other.
       setMappings((old) => {
         const next = new Map(old);
-        for (const id of ids) {
+        for (const id of ids.filter(latest)) {
           const m = byTarget.get(id);
           if (m) next.set(id, m);
           else next.delete(id);
         }
         return next;
       });
-      setNotice(done);
+      if (ids.some(latest)) setNotice(done);
     } catch (err) {
+      const current = ids.filter(latest);
       setMappings((old) => {
         const next = new Map(old);
-        for (const [id, m] of before) {
+        for (const id of current) {
+          const m = confirmed.current.get(id);
           if (m) next.set(id, m);
           else next.delete(id);
         }
         return next;
       });
       const message = errorText(err);
-      setRowErrors((errs) => new Map([...errs, ...ids.map((id) => [id, message] as const)]));
-      setNotice(null);
+      setRowErrors((errs) => new Map([...errs, ...current.map((id) => [id, message] as const)]));
+      if (current.length) setNotice(null);
     } finally {
-      setSaving((s) => new Set([...s].filter((id) => !ids.includes(id))));
+      // A row stays busy while a newer save of it is still running.
+      const current = ids.filter(latest);
+      setSaving((s) => new Set([...s].filter((id) => !current.includes(id))));
     }
   }
 
@@ -281,6 +316,11 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
       }
       if (!cell) return; // a blank cell leaves the row as it is
       const { ids, unknown } = resolveSources(cell, hop?.source_fields ?? []);
+      if (!ids.length && !unknown.length) return; // only separators (",", ";"): treat as blank
+      if (valueFor(row.field.id).transform_type === "constant") {
+        problems.push(`${row.field.path}: a constant takes no source fields, so this row was skipped`);
+        return;
+      }
       if (unknown.length) {
         problems.push(`${row.field.path}: no source field ${unknown.map((u) => `"${u}"`).join(", ")}`);
         return;
@@ -402,6 +442,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
                       pending={pending}
                       legacy={legacy}
                       onChange={(patch) => edit(f, patch)}
+                      savedRule={mappings.get(f.id)?.rule ?? null}
                       onDiscard={() => setDraft(f.id, null)}
                     />
                   </td>
@@ -644,13 +685,16 @@ interface TransformProps {
   pending: string | null;
   legacy: boolean;
   onChange: (patch: Partial<RowValue>) => void;
+  /** The rule as saved on the server, which Undo puts back in the box. */
+  savedRule: string | null;
   onDiscard: () => void;
 }
 
 /** US-402: the transformation type and its rule. The rule is saved on Enter or when it loses focus. */
-function TransformCell({ field, value, readOnly, pending, legacy, onChange, onDiscard }: TransformProps) {
+function TransformCell({ field, value, readOnly, pending, legacy, onChange, savedRule, onDiscard }: TransformProps) {
   const id = useId();
   const ruleRef = useRef<HTMLInputElement>(null);
+  const undoRef = useRef<HTMLButtonElement>(null);
   const [text, setText] = useState(value.rule ?? "");
   // A saved or reverted rule replaces what's in the box (React's "adjust state on prop change").
   const [shown, setShown] = useState(value.rule);
@@ -681,7 +725,7 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, onDi
         onChange={(e) => {
           const type = e.target.value as TransformType;
           onChange({ transform_type: type, rule: text.trim() || null });
-          if (type !== "direct" && !text.trim()) ruleRef.current?.focus();
+          if (type !== "direct" && (!text.trim() || (type === "not_needed" && value.transform_type !== "not_needed"))) ruleRef.current?.focus();
         }}
       >
         {TRANSFORM_TYPES.map((t) => (
@@ -702,7 +746,10 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, onDi
         value={text}
         title={text || undefined}
         onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
+        onBlur={(e) => {
+          // Tabbing to Undo must not save the text Undo is about to drop.
+          if (e.relatedTarget !== undoRef.current) commit();
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
@@ -715,7 +762,17 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, onDi
       {pending && (
         <span id={hintId} className="transform-cell__hint">
           Not saved: {pending}.{" "}
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onDiscard}>
+          <button
+            ref={undoRef}
+            type="button"
+            className="btn btn--ghost btn--sm"
+            // Keeps focus in the rule box, so its blur doesn't save the text Undo is meant to drop.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setText(savedRule ?? "");
+              onDiscard();
+            }}
+          >
             Undo
           </button>
         </span>

@@ -189,7 +189,18 @@ def _type_warning(src: FieldType, dst: FieldType) -> str | None:
     return f"{src.label} → {dst.label}: the types differ, so a direct copy may fail"
 
 
+# Whole digits of the largest signed value of an integer type of N bytes.
+_INT_DIGITS = {1: 3, 2: 5, 3: 7, 4: 10, 8: 19}
+
+
 def _size_warning(src: FieldType, dst: FieldType) -> str | None:
+    if src.family == Family.INTEGER and dst.family == Family.DECIMAL:
+        # An integer fits a decimal only if the decimal has room for all its whole digits.
+        size = _INT_SIZE.get(src.base)
+        if size and dst.precision is not None:
+            if _INT_DIGITS[size] > dst.precision - (dst.scale or 0):
+                return f"{src.label} → {dst.label}: large values overflow"
+        return None
     if src.family != dst.family:
         # Numbers and dates written as text have no length we can compare.
         return None
