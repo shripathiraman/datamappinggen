@@ -8,14 +8,24 @@ them, while catalogue rows stay (they are only referenced, never owned).
 
 import uuid
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.audit import AuditMixin
 from src.database import Base
-from src.projects.constants import SCENARIOS, FlowStatus
+from src.projects.constants import SCENARIOS, FlowStatus, NodeType
 
 _STATUSES = ", ".join(f"'{s.value}'" for s in FlowStatus)
+_NODE_TYPES = ", ".join(f"'{t.value}'" for t in NodeType)
 _SCENARIOS = ", ".join(str(s) for s in SCENARIOS)
 
 
@@ -49,4 +59,36 @@ class Flow(AuditMixin, Base):
         Index("flow_project_name_lower_key", project_id, func.lower(name), unique=True),
         CheckConstraint(f"status IN ({_STATUSES})", name="status"),
         CheckConstraint(f"scenario IS NULL OR scenario IN ({_SCENARIOS})", name="scenario"),
+    )
+
+
+class FlowNode(AuditMixin, Base):
+    """One step of a flow (US-302 creates them from a template, US-303 edits them).
+
+    ``position`` runs 1..n inside a flow. The unique key is deferred so US-303 can renumber
+    nodes in one transaction. ``dataset_id`` is empty until someone links the node to a catalogue
+    dataset; the catalogue row is only referenced, so deleting a flow never deletes it.
+    """
+
+    __tablename__ = "flow_node"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    flow_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("flow.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    node_type: Mapped[str] = mapped_column(String(8))
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("dataset.id", ondelete="RESTRICT"), index=True
+    )
+    label: Mapped[str | None] = mapped_column(String(128))
+
+    __table_args__ = (
+        UniqueConstraint(
+            "flow_id",
+            "position",
+            name="flow_node_position_key",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        CheckConstraint("position >= 1", name="position"),
+        CheckConstraint(f"node_type IN ({_NODE_TYPES})", name="node_type"),
     )

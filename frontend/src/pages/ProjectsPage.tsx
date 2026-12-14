@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { api, errorText } from "../api/client";
 import type { Project } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -96,7 +97,9 @@ export function ProjectsPage() {
               {projects.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <strong>{p.name}</strong>
+                    <Link to={`/projects/${p.id}`} className="table__link">
+                      {p.name}
+                    </Link>
                   </td>
                   <td className="table__num">
                     {p.flow_count}

@@ -4,9 +4,11 @@ import { RequireAdmin, RequireAuth } from "./auth/guards";
 import { AppShell } from "./components/AppShell";
 import { CataloguePage } from "./pages/CataloguePage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
+import { FlowPage } from "./pages/FlowPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { SystemDetailPage } from "./pages/SystemDetailPage";
 import { SystemsPage } from "./pages/SystemsPage";
@@ -27,6 +29,8 @@ export function App() {
           >
             <Route index element={<HomePage />} />
             <Route path="projects" element={<ProjectsPage />} />
+            <Route path="projects/:projectId" element={<ProjectDetailPage />} />
+            <Route path="flows/:flowId" element={<FlowPage />} />
             <Route path="catalogue" element={<CataloguePage />} />
             <Route path="systems" element={<SystemsPage />} />
             <Route path="systems/:systemId" element={<SystemDetailPage />} />

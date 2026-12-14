@@ -12,6 +12,7 @@ from src.catalogue.router import router as catalogue_router
 from src.config import settings
 from src.database import SessionFactory
 from src.health.router import router as health_router
+from src.projects.router import flows_router
 from src.projects.router import router as projects_router
 from src.users.router import router as users_router
 
@@ -59,5 +60,6 @@ for r in (
     fields_router,
     search_router,
     projects_router,
+    flows_router,
 ):
     app.include_router(r, prefix="/api")
