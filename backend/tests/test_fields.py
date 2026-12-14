@@ -193,6 +193,9 @@ async def test_parent_must_be_in_the_same_dataset(admin: AsyncClient) -> None:
         {"name": "", "data_type": "INT"},
         {"name": "   ", "data_type": "INT"},
         {"name": "a\nb", "data_type": "INT"},
+        {"name": "a\u2028b", "data_type": "INT"},
+        {"name": "a\x7fb", "data_type": "INT"},
+        {"name": "x", "data_type": "DECIMAL", "precision": 2, "scale": 18},
         {"name": "x" * 257, "data_type": "INT"},
         {"name": "x"},
         {"name": "x", "data_type": ""},
@@ -304,3 +307,51 @@ async def test_database_restricts_deletes_that_skip_the_service(admin: AsyncClie
         with pytest.raises(Exception, match="violates foreign key constraint"):
             async with engine.begin() as conn:
                 await conn.execute(text(sql), {"id": row_id})
+
+
+async def test_scale_larger_than_precision_is_rejected_on_update(admin: AsyncClient) -> None:
+    orders = await make_dataset(admin)
+    field = await add(admin, orders["id"], **AMOUNT)  # DECIMAL(18,2)
+    r = await admin.patch(f"/api/fields/{field['id']}", json={"precision": 1})
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Scale can't be larger than precision"
+
+
+async def test_path_longer_than_the_column_is_a_clear_error(admin: AsyncClient) -> None:
+    """Paths are capped at 2048 chars; overflow is a 422, not a database error."""
+    orders = await make_dataset(admin)
+    ids: list[str] = []
+    for i in range(7):  # 7 levels of 256-char names: path is 7 * 256 + 6 dots = 1798 chars
+        body = {"name": f"{i}" + "n" * 255, "data_type": "object"}
+        ids.append(
+            (await add(admin, orders["id"], **body, parent_field_id=ids[-1] if ids else None))["id"]
+        )
+    leaf = await add(
+        admin, orders["id"], name="x" * 249, data_type="string", parent_field_id=ids[-1]
+    )
+    assert len(leaf["path"]) == 2048  # exactly at the limit is fine
+
+    r = await admin.post(
+        f"/api/datasets/{orders['id']}/fields",
+        json={"name": "y" * 250, "data_type": "string", "parent_field_id": ids[-1]},
+    )
+    assert r.status_code == 422
+    assert r.json()["detail"] == "The full path would be longer than 2048 characters"
+
+    # A rename that needs quotes adds 2 chars to every descendant: the leaf would overflow.
+    r = await admin.patch(f"/api/fields/{ids[0]}", json={"name": "a b" + "n" * 253})
+    assert r.status_code == 422
+    assert (await admin.get(f"/api/fields/{leaf['id']}")).json()["path"] == leaf["path"]
+
+
+async def test_rename_stamps_descendants(admin: AsyncClient, login_as: LoginAs) -> None:
+    payload = await make_dataset(admin)
+    order = await add(admin, payload["id"], name="order", data_type="object")
+    child = await add(
+        admin, payload["id"], name="id", data_type="string", parent_field_id=order["id"]
+    )
+    editor = await login_as("editor")
+    assert (await editor.patch(f"/api/fields/{order['id']}", json={"name": "o"})).status_code == 200
+    stored = (await editor.get(f"/api/fields/{child['id']}")).json()
+    assert stored["path"] == "o.id"
+    assert stored["audit"]["updated_by"]["username"] == "editor-0"

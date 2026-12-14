@@ -5,7 +5,7 @@ from sqlalchemy import String, func, literal, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.audit import load_audit_info
+from src.audit import current_actor_id, load_audit_info
 from src.catalogue.constants import (
     ARRAY_MARKER,
     BARE_SEGMENT,
@@ -23,6 +23,7 @@ from src.catalogue.exceptions import (
     FieldInUse,
     FieldNotFound,
     FieldPathTaken,
+    InvalidField,
     ParentFieldNotFound,
     SystemHasDatasets,
     SystemInUse,
@@ -271,9 +272,22 @@ def path_segment(name: str, is_array: bool) -> str:
     return seg + ARRAY_MARKER if is_array else seg
 
 
+PATH_MAX = Field.__table__.c.path.type.length
+
+
 def build_path(parent: Field | None, name: str, is_array: bool) -> str:
     seg = path_segment(name, is_array)
     return f"{parent.path}{PATH_SEPARATOR}{seg}" if parent else seg
+
+
+def _check_path_length(longest: int) -> None:
+    if longest > PATH_MAX:
+        raise InvalidField(f"The full path would be longer than {PATH_MAX} characters")
+
+
+def _check_sizes(precision: int | None, scale: int | None) -> None:
+    if precision is not None and scale is not None and scale > precision:
+        raise InvalidField("Scale can't be larger than precision")
 
 
 async def fields_to_out(db: AsyncSession, fields: list[Field]) -> list[FieldOut]:
@@ -332,7 +346,9 @@ async def create_field(db: AsyncSession, dataset_id: uuid.UUID, data: FieldCreat
         parent = await db.get(Field, data.parent_field_id)
         if parent is None or parent.dataset_id != dataset_id:
             raise ParentFieldNotFound()
+    _check_sizes(data.precision, data.scale)
     path = build_path(parent, data.name, data.is_array)
+    _check_path_length(len(path))
     if await _path_taken(db, dataset_id, path):
         raise FieldPathTaken(path)
     field = Field(dataset_id=dataset_id, path=path, **data.model_dump())
@@ -349,22 +365,31 @@ async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate)
         if changes.get(required, ...) is None:  # can't be cleared, only changed
             changes.pop(required)
 
+    _check_sizes(changes.get("precision", field.precision), changes.get("scale", field.scale))
     old_path = field.path
     parent = await db.get(Field, field.parent_field_id) if field.parent_field_id else None
     new_path = build_path(
         parent, changes.get("name", field.name), changes.get("is_array", field.is_array)
     )
     if new_path != old_path:
+        descendants = (
+            Field.dataset_id == field.dataset_id,
+            Field.path.startswith(old_path + PATH_SEPARATOR, autoescape=True),
+        )
+        longest = await db.scalar(select(func.max(func.length(Field.path))).where(*descendants))
+        _check_path_length(max(len(new_path), (longest or 0) + len(new_path) - len(old_path)))
         if await _path_taken(db, field.dataset_id, new_path, exclude=field.id):
             raise FieldPathTaken(new_path)
         # ADR-0002: a rename rewrites every descendant's path in the same transaction.
+        # A Core update skips the audit flush hook, so stamp the rows here.
         await db.execute(
             update(Field)
-            .where(
-                Field.dataset_id == field.dataset_id,
-                Field.path.startswith(old_path + PATH_SEPARATOR, autoescape=True),
+            .where(*descendants)
+            .values(
+                path=literal(new_path, String) + func.substr(Field.path, len(old_path) + 1),
+                updated_at=func.now(),
+                updated_by_id=current_actor_id.get(),
             )
-            .values(path=literal(new_path, String) + func.substr(Field.path, len(old_path) + 1))
             .execution_options(synchronize_session=False)
         )
         field.path = new_path

@@ -37,11 +37,12 @@ const COMMON_TYPES = [
   "array",
 ];
 
-/** `VARCHAR(20)`, `DECIMAL(18,2)` or just `DATE`. */
+/** `VARCHAR(20)`, `DECIMAL(18,2)` or just `DATE`. Every size entered is shown. */
 function typeLabel(f: Pick<CatalogueField, "data_type" | "length" | "precision" | "scale">): string {
-  if (f.length !== null) return `${f.data_type}(${f.length})`;
-  if (f.precision !== null) return `${f.data_type}(${f.precision}${f.scale !== null ? `,${f.scale}` : ""})`;
-  return f.data_type;
+  const sizes: string[] = [];
+  if (f.length !== null) sizes.push(String(f.length));
+  if (f.precision !== null || f.scale !== null) sizes.push(`${f.precision ?? "?"}${f.scale !== null ? `,${f.scale}` : ""}`);
+  return sizes.length ? `${f.data_type}(${sizes.join("; ")})` : f.data_type;
 }
 
 /** US-203: one dataset and its fields. */
@@ -76,6 +77,14 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
       current = false;
     };
   }, [datasetId]);
+
+  async function reload() {
+    try {
+      setFields(await api<CatalogueField[]>(`/datasets/${datasetId}/fields`));
+    } catch (e) {
+      setLoadError(errorText(e));
+    }
+  }
 
   function saved(field: CatalogueField, message: string) {
     // Keep the server's order (as entered); a new field goes last.
@@ -215,7 +224,11 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                 submitLabel="Save changes"
                 busyLabel="Saving…"
                 onSubmit={(body) => api<CatalogueField>(`/fields/${selected.id}`, { method: "PATCH", body })}
-                onDone={(f) => saved(f, `Saved ${f.path}.`)}
+                onDone={(f) => {
+                  saved(f, `Saved ${f.path}.`);
+                  // A new name or array flag rewrites nested fields' paths on the server too.
+                  if (f.path !== selected.path) void reload();
+                }}
               />
               <DeleteSection path={`/fields/${selected.id}`} noun="field" name={selected.path} onDeleted={() => deleted(selected)} />
             </div>
@@ -262,14 +275,16 @@ function FieldForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(field?.name ?? "");
+  const [isArray, setIsArray] = useState(field?.is_array ?? false);
   const typesId = useId();
 
   const typed = name.trim().toLowerCase();
   const similar = typed ? existing.filter((f) => f.name.toLowerCase().includes(typed) || f.path.toLowerCase().includes(typed)).slice(0, 8) : [];
   // Siblings only: the same name under another parent is a different field.
   const siblings = existing.filter((f) => f.parent_field_id === (field?.parent_field_id ?? null));
-  const duplicate = siblings.find((f) => f.name === name.trim());
-  const caseTwin = duplicate ? undefined : siblings.find((f) => typed && f.name.toLowerCase() === typed);
+  // The server's key is the path, so `items` and `items[]` are different fields.
+  const duplicate = siblings.find((f) => f.name === name.trim() && f.is_array === isArray);
+  const caseTwin = duplicate ? undefined : siblings.find((f) => typed && f.name.toLowerCase() === typed && f.is_array === isArray);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -285,7 +300,7 @@ function FieldForm({
       onDone(
         await onSubmit({
           name: name.trim(),
-          is_array: f.get("is_array") === "on",
+          is_array: isArray,
           data_type: text("data_type") ?? "",
           length: num("length"),
           precision: num("precision"),
@@ -377,7 +392,7 @@ function FieldForm({
         <CheckboxField label="Nullable" name="nullable" defaultChecked={field?.nullable ?? true} />
         <CheckboxField label="Key" name="is_key" defaultChecked={field?.is_key ?? false} hint="Part of the primary or business key." />
       </div>
-      <CheckboxField label="Array" name="is_array" defaultChecked={field?.is_array ?? false} hint="A JSON list; shown as name[] in paths." />
+      <CheckboxField label="Array" name="is_array" checked={isArray} onChange={(e) => setIsArray(e.target.checked)} hint="A JSON list; shown as name[] in paths." />
       <TextArea label="Description" name="description" maxLength={4000} defaultValue={field?.description ?? ""} />
       <TextField label="Example" name="example" maxLength={1000} defaultValue={field?.example ?? ""} placeholder="e.g. 129.95" autoComplete="off" />
       <div className="actions">

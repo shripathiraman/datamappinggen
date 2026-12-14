@@ -1,3 +1,4 @@
+import unicodedata
 import uuid
 from typing import Annotated
 
@@ -64,8 +65,9 @@ DataType = Annotated[Name, Field(min_length=1, max_length=64)]
 
 
 def _no_control_chars(v: str | None) -> str | None:
-    if v is not None and any(ord(c) < 32 for c in v):
-        raise ValueError("Field name can't contain line breaks or tabs")
+    # Cc: control chars (tab, newline, DEL); Zl/Zp: Unicode line and paragraph separators.
+    if v is not None and any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in v):
+        raise ValueError("Field name can't contain line breaks, tabs or control characters")
     return v
 
 

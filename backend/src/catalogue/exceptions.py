@@ -1,6 +1,6 @@
 from typing import Any
 
-from src.exceptions import Conflict, NotFound
+from src.exceptions import Conflict, DetailedHTTPException, NotFound
 
 
 class SystemNotFound(NotFound):
@@ -109,3 +109,9 @@ class FieldHasChildren(Conflict):
             "Delete them first.",
             "fields": [{"id": str(f.id), "name": f.path} for f in children],
         }
+
+
+class InvalidField(DetailedHTTPException):
+    """A field that passes the schema but breaks a rule across attributes or rows."""
+
+    STATUS_CODE = 422
