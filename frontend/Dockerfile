@@ -14,6 +14,8 @@ USER root
 RUN apk upgrade --no-cache
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY security-headers.conf /etc/nginx/security-headers.conf
+COPY content-security-policy.conf /etc/nginx/content-security-policy.conf
+COPY swagger-content-security-policy.conf /etc/nginx/swagger-content-security-policy.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 USER 101
 EXPOSE 8080
