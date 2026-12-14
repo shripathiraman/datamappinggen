@@ -24,6 +24,18 @@ class SystemInUse(Conflict):
         }
 
 
+class SystemHasDatasets(Conflict):
+    """Deletion is blocked while the system still has datasets (decided 2026-12-14, US-202)."""
+
+    def __init__(self, datasets: list[Any]) -> None:
+        super().__init__()
+        n = len(datasets)
+        self.detail = {
+            "message": f"This system has {n} dataset{'s' if n != 1 else ''}. Delete them first.",
+            "datasets": [{"id": str(d.id), "name": d.name} for d in datasets],
+        }
+
+
 class DatasetNotFound(NotFound):
     DETAIL = "Dataset not found"
 

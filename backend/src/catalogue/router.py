@@ -41,7 +41,7 @@ async def update_system(
 @router.delete(
     "/{system_id}",
     status_code=204,
-    responses={409: {"description": "Used by flows; detail lists them"}},
+    responses={409: {"description": "Used by flows or still has datasets; detail lists them"}},
 )
 async def delete_system(system_id: uuid.UUID, _: Writer, db: DbSession) -> Response:
     await service.delete_system(db, system_id)

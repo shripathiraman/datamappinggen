@@ -10,6 +10,7 @@ from src.catalogue.exceptions import (
     DatasetInUse,
     DatasetNameTaken,
     DatasetNotFound,
+    SystemHasDatasets,
     SystemInUse,
     SystemNameTaken,
     SystemNotFound,
@@ -93,10 +94,7 @@ async def update_system(db: AsyncSession, system_id: uuid.UUID, data: SystemUpda
 
 
 async def flows_using_system(db: AsyncSession, system_id: uuid.UUID) -> list[FlowRef]:
-    """Flows with a node on any of this system's datasets, or a mapping on their fields.
-
-    Must cover everything ``flows_using_dataset`` covers: deleting a system cascades to its
-    datasets without asking each one.
+    """Flows whose mappings touch any field of this system's datasets.
 
     Flows and mappings don't exist yet (E3/E4), so nothing can reference a system and this
     returns no flows. The mapping story replaces the body with the real join; the delete
@@ -110,6 +108,13 @@ async def delete_system(db: AsyncSession, system_id: uuid.UUID) -> None:
     flows = await flows_using_system(db, system.id)
     if flows:
         raise SystemInUse(flows)
+    datasets = list(
+        await db.scalars(
+            select(Dataset).where(Dataset.system_id == system.id).order_by(func.lower(Dataset.name))
+        )
+    )
+    if datasets:
+        raise SystemHasDatasets(datasets)
     await db.delete(system)
     await db.commit()
 

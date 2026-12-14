@@ -107,3 +107,22 @@ test("US-202: editor edits and deletes a dataset; viewer sees it read-only", asy
   await expect(dialog.getByText("POST /v2/orders")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Delete dataset" })).toHaveCount(0);
 });
+
+test("US-202: a system that still has datasets can't be deleted, and the datasets are listed", async ({ page }) => {
+  const system = unique("Warehouse");
+  await signIn(page, ADMIN.username, ADMIN.password);
+  await addSystem(page, system);
+  await openSystem(page, system);
+  await addDataset(page, { name: "Sales fact", kind: "Table", physical: "dw.fact_sales" });
+  await expect(page.getByRole("status").getByText("Added Sales fact.")).toBeVisible();
+
+  await page.goto("/systems");
+  await page.getByRole("button", { name: `Edit ${system}` }).click();
+  const dialog = page.getByRole("dialog", { name: system });
+  await dialog.getByRole("button", { name: "Delete system" }).click();
+  await dialog.getByRole("button", { name: "Yes, delete system" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("This system has 1 dataset. Delete them first.");
+  await expect(dialog.getByRole("list", { name: "Datasets of this system" })).toContainText("Sales fact");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: system, exact: true })).toBeVisible();
+});

@@ -163,8 +163,21 @@ async def test_delete_is_blocked_while_flows_use_the_dataset(
     assert (await admin.get(f"/api/datasets/{dataset['id']}")).status_code == 200
 
 
-async def test_deleting_a_system_deletes_its_datasets(admin: AsyncClient) -> None:
+async def test_system_with_datasets_cannot_be_deleted(admin: AsyncClient) -> None:
     crm = await make_system(admin)
-    dataset = await create(admin, crm["id"])
+    orders = await create(admin, crm["id"])
+    lines = await create(admin, crm["id"], name="Order lines")
+    r = await admin.delete(f"/api/systems/{crm['id']}")
+    assert r.status_code == 409
+    detail = r.json()["detail"]
+    assert detail["message"] == "This system has 2 datasets. Delete them first."
+    assert detail["datasets"] == [
+        {"id": lines["id"], "name": "Order lines"},
+        {"id": orders["id"], "name": "Orders"},
+    ]
+    assert (await admin.get(f"/api/datasets/{orders['id']}")).status_code == 200
+
+    # Once its datasets are gone, the system can go.
+    for d in (orders, lines):
+        assert (await admin.delete(f"/api/datasets/{d['id']}")).status_code == 204
     assert (await admin.delete(f"/api/systems/{crm['id']}")).status_code == 204
-    assert (await admin.get(f"/api/datasets/{dataset['id']}")).status_code == 404

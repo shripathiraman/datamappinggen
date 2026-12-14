@@ -15,26 +15,30 @@ export function KindBadge({ icon: Icon, label }: { icon: LucideIcon; label: stri
 }
 
 /**
- * Two-step delete. A 409 from the API lists the flows that still use the record (FR-7),
- * so the user sees what to change first.
+ * Two-step delete. A 409 from the API lists what still depends on the record (flows using it,
+ * FR-7, or a system's datasets), so the user sees what to change first.
  */
-export function DeleteSection({ path, noun, name, warning, onDeleted }: { path: string; noun: string; name: string; warning?: string; onDeleted: () => void }) {
+export function DeleteSection({ path, noun, name, onDeleted }: { path: string; noun: string; name: string; onDeleted: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blockers, setBlockers] = useState<FlowRef[]>([]);
+  const [children, setChildren] = useState<{ id: string; name: string }[]>([]);
 
   async function remove() {
     setBusy(true);
     setError(null);
     setBlockers([]);
+    setChildren([]);
     try {
       await api(path, { method: "DELETE" });
       onDeleted();
     } catch (err) {
       setError(errorText(err));
-      const detail = err instanceof ApiError ? (err.body as { detail?: { flows?: FlowRef[] } } | null)?.detail : undefined;
+      type Detail = { flows?: FlowRef[]; datasets?: { id: string; name: string }[] };
+      const detail = err instanceof ApiError ? (err.body as { detail?: Detail } | null)?.detail : undefined;
       setBlockers(detail?.flows ?? []);
+      setChildren(detail?.datasets ?? []);
       setConfirming(false);
     } finally {
       setBusy(false);
@@ -55,12 +59,19 @@ export function DeleteSection({ path, noun, name, warning, onDeleted }: { path: 
               ))}
             </ul>
           )}
+          {children.length > 0 && (
+            <ul className="blockers" aria-label={`Datasets of this ${noun}`}>
+              {children.map((d) => (
+                <li key={d.id}>{d.name}</li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       {confirming ? (
         <>
           <p>
-            Delete {name}? {warning ? `${warning} ` : ""}This can't be undone.
+            Delete {name}? This can't be undone.
           </p>
           <div className="actions">
             <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => setConfirming(false)}>

@@ -51,7 +51,7 @@ def upgrade() -> None:
             ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
-            ["system_id"], ["system.id"], name=op.f("dataset_system_id_fkey"), ondelete="CASCADE"
+            ["system_id"], ["system.id"], name=op.f("dataset_system_id_fkey"), ondelete="RESTRICT"
         ),
         sa.ForeignKeyConstraint(
             ["updated_by_id"],

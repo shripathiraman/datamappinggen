@@ -247,7 +247,7 @@ function EditSystem({ system, onSaved, onDeleted }: { system: System; onSaved: (
         onSubmit={(body) => api<System>(`/systems/${system.id}`, { method: "PATCH", body })}
         onDone={(s) => onSaved(s, `Saved ${s.name}.`)}
       />
-      <DeleteSection path={`/systems/${system.id}`} noun="system" name={system.name} warning="Its datasets are deleted with it." onDeleted={() => onDeleted(system)} />
+      <DeleteSection path={`/systems/${system.id}`} noun="system" name={system.name} onDeleted={() => onDeleted(system)} />
     </div>
   );
 }

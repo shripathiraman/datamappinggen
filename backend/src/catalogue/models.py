@@ -36,9 +36,8 @@ class Dataset(AuditMixin, Base):
     __tablename__ = "dataset"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    # Deleting a system takes its datasets with it; the system delete guard already refuses
-    # while any flow maps them.
-    system_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("system.id", ondelete="CASCADE"))
+    # A system with datasets can't be deleted (the service says which); RESTRICT backs that up.
+    system_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("system.id", ondelete="RESTRICT"))
     name: Mapped[str] = mapped_column(String(128))
     kind: Mapped[str] = mapped_column(String(16))
     physical_name: Mapped[str | None] = mapped_column(String(512))
