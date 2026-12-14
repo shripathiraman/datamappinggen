@@ -70,21 +70,34 @@ async def list_flows(db: AsyncSession, project_id: uuid.UUID) -> list[FlowSummar
 async def hop_summaries(
     db: AsyncSession, flow_id: uuid.UUID, nodes: list[NodeOut]
 ) -> list[HopSummary]:
-    """US-304: "mapped / total target fields" for each hop, in chain order, over LEAF fields
-    only (user decision 2026-12-14: parent objects never need mapping). Mapped counts
-    mappings only: "not needed" (the other half of the agreed "mapped" definition) doesn't
-    exist yet, so a hop is complete only when every target field has a mapping."""
-    mapped = await queries.hop_counts(db, flow_id)
+    """US-304/403: completeness of each hop, in chain order, over LEAF fields only (user
+    decision 2026-12-14: parent objects never need mapping). A target field is complete when
+    it has a mapping or is marked "not needed" (the agreed "mapped" definition)."""
+    counts = await queries.hop_counts(db, flow_id)
     totals = await queries.field_counts(db, {n.dataset_id for n in nodes if n.dataset_id})
-    return [
-        HopSummary(
-            source_node_id=s.id,
-            target_node_id=t.id,
-            mapped=mapped.get((s.id, t.id), 0),
-            total=None if t.dataset_id is None else totals.get(t.dataset_id, 0),
+    hops = []
+    for s, t in pairwise(nodes):
+        mapped, not_needed = counts.get((s.id, t.id), (0, 0))
+        total = None if t.dataset_id is None else totals.get(t.dataset_id, 0)
+        hops.append(
+            HopSummary(
+                source_node_id=s.id,
+                target_node_id=t.id,
+                mapped=mapped,
+                not_needed=not_needed,
+                total=total,
+                percent=completeness(mapped + not_needed, total),
+            )
         )
-        for s, t in pairwise(nodes)
-    ]
+    return hops
+
+
+def completeness(done: int, total: int | None) -> int | None:
+    """US-403 AC2: (mapped + not needed) / total as a whole percent, rounded DOWN so 99.6%
+    never shows as 100%. None while there is nothing to count (no dataset, or no fields)."""
+    if not total:
+        return None
+    return min(100, done * 100 // total)
 
 
 async def flow_out(db: AsyncSession, flow: Flow) -> FlowOut:

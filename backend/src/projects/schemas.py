@@ -126,13 +126,19 @@ class FlowSummary(CustomModel):
 
 
 class HopSummary(CustomModel):
-    """US-304: completeness of one hop (node N → node N+1) for the flow diagram."""
+    """US-304/403: completeness of one hop (node N → node N+1) for the flow diagram. Counts
+    are over LEAF target fields; parent objects are never counted."""
 
     source_node_id: uuid.UUID
     target_node_id: uuid.UUID
     mapped: int = Field(description="Target fields of the hop that have a mapping")
+    not_needed: int = Field(description='US-403: target fields marked "not needed"')
     total: int | None = Field(
         description="Fields of the target node's dataset; null while the target node has no dataset"
+    )
+    percent: int | None = Field(
+        description="US-403: (mapped + not_needed) / total, a whole percent rounded down; "
+        "null while total is null or 0"
     )
 
 

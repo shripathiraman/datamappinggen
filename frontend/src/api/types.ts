@@ -232,14 +232,18 @@ export interface FlowSummary {
   audit: AuditInfo;
 }
 
-/** US-304: completeness of one hop (node N → node N+1). */
+/** US-304/403: completeness of one hop (node N → node N+1), over leaf target fields. */
 export interface FlowHop {
   source_node_id: string;
   target_node_id: string;
   /** Target fields with a mapping. */
   mapped: number;
+  /** US-403: target fields marked "not needed". */
+  not_needed: number;
   /** Fields of the target node's dataset; null while that node has no dataset. */
   total: number | null;
+  /** US-403: (mapped + not_needed) / total, whole percent rounded down; null while total is null or 0. */
+  percent: number | null;
 }
 
 export interface Flow extends FlowSummary {

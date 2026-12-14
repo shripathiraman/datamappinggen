@@ -71,7 +71,7 @@ test("US-304 AC1+AC2: nodes render left to right with type, system and dataset; 
 
   // AC2: leaf target fields only: POST /orders has 3 under the `order` parent; orders has 2.
   await expect(hop(page, 1, 2)).toContainText("2 / 3");
-  await expect(hop(page, 1, 2)).toContainText("mapped");
+  await expect(hop(page, 1, 2)).toContainText("66% complete");
   await expect(hop(page, 2, 3)).toContainText("1 / 2");
 });
 
@@ -93,14 +93,14 @@ test("US-304 AC3: clicking a hop opens its grid, and the grid's edits update the
   await cell(page, "full_name").fill("order.name");
   await cell(page, "full_name").press("Enter");
   await expect(hop(page, 2, 3)).toContainText("2 / 2");
-  await expect(hop(page, 2, 3)).toContainText("All mapped");
+  await expect(hop(page, 2, 3)).toContainText("Complete");
 
   // A nested hop is complete once its leaves are mapped; the `order` parent needn't be.
   await hop(page, 1, 2).click();
   await cell(page, "order.name").fill("name");
   await cell(page, "order.name").press("Enter");
   await expect(hop(page, 1, 2)).toContainText("3 / 3");
-  await expect(hop(page, 1, 2)).toContainText("All mapped");
+  await expect(hop(page, 1, 2)).toContainText("Complete");
   await expect(page.getByText("3 of 3 target fields mapped (parent objects aren't counted).")).toBeVisible();
 
   // And it is the server's count too.

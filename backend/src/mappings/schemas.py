@@ -56,6 +56,7 @@ class MappingRow(CustomModel):
         default=None,
         max_length=MAX_RULE_LENGTH,
         description="US-402. How the target is derived; required unless the type is direct. "
+        "For not_needed (US-403) it is the reason. "
         "Left out: an existing mapping keeps its rule. Blank or null clears it.",
     )
 

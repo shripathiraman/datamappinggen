@@ -16,7 +16,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from src.audit import load_audit_info
 from src.catalogue.models import Field
-from src.mappings.constants import NEEDS_RULE, NEEDS_SOURCE, TransformType
+from src.mappings.constants import NEEDS_RULE, NEEDS_SOURCE, NO_SOURCE, TransformType
 from src.mappings.exceptions import InvalidMapping, NotAdjacent
 from src.mappings.models import Mapping, MappingSource
 from src.mappings.schemas import HopField, HopOut, HopSave, MappingOut, MappingRow
@@ -127,8 +127,12 @@ def rule_problem(transform_type: TransformType, rule: str | None, source_count: 
         return (
             f"a direct mapping takes one source field, not {source_count}: use concat or expression"
         )
-    if transform_type == TransformType.CONSTANT and source_count:
-        return "a constant mapping takes no source fields"
+    if transform_type == TransformType.NOT_NEEDED:  # US-403
+        if source_count:
+            return "a field marked not needed takes no source fields"
+        return None if rule else "a field marked not needed needs a reason"
+    if transform_type in NO_SOURCE and source_count:
+        return f"a {transform_type} mapping takes no source fields"
     article = "an" if transform_type == TransformType.EXPRESSION else "a"
     if transform_type in NEEDS_SOURCE and not source_count:
         return f"a {transform_type} mapping needs at least one source field"

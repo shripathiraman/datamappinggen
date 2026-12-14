@@ -48,6 +48,8 @@ test("US-302: editing and deleting a flow", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Customers" });
   await dialog.getByLabel("Status").selectOption("done");
   await dialog.getByRole("button", { name: "Save changes" }).click();
+  // US-403 AC3: its hop has no datasets yet, so done needs a confirm.
+  await dialog.getByRole("button", { name: "Mark done anyway" }).click();
   await expect(page.getByRole("status").getByText("Saved Customers.")).toBeVisible();
 
   await dialog.getByRole("button", { name: "Delete flow" }).click();
