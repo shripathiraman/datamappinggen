@@ -50,6 +50,29 @@ async def mappings_between(db: AsyncSession, pairs: set[Pair]) -> list[MappingRe
     ]
 
 
+async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, int]:
+    """US-304: how many mappings each (source, target) node pair of the flow holds. One
+    mapping is one mapped target field (unique per hop), whatever its type."""
+    rows = await db.execute(
+        select(Mapping.source_node_id, Mapping.target_node_id, func.count())
+        .where(Mapping.flow_id == flow_id)
+        .group_by(Mapping.source_node_id, Mapping.target_node_id)
+    )
+    return {(s, t): n for s, t, n in rows.all()}
+
+
+async def field_counts(db: AsyncSession, dataset_ids: set[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """US-304: how many fields each dataset has (every field is a grid row, nested ones too)."""
+    if not dataset_ids:
+        return {}
+    rows = await db.execute(
+        select(Field.dataset_id, func.count())
+        .where(Field.dataset_id.in_(dataset_ids))
+        .group_by(Field.dataset_id)
+    )
+    return {d: n for d, n in rows.all()}
+
+
 async def delete_mappings_between(db: AsyncSession, pairs: set[Pair]) -> None:
     if pairs:
         await db.execute(delete(Mapping).where(_in_pairs(pairs)))

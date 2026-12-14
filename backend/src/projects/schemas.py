@@ -110,6 +110,18 @@ class FlowSummary(CustomModel):
     audit: AuditInfo
 
 
+class HopSummary(CustomModel):
+    """US-304: completeness of one hop (node N → node N+1) for the flow diagram."""
+
+    source_node_id: uuid.UUID
+    target_node_id: uuid.UUID
+    mapped: int = Field(description="Target fields of the hop that have a mapping")
+    total: int | None = Field(
+        description="Fields of the target node's dataset; null while the target node has no dataset"
+    )
+
+
 class FlowOut(FlowSummary):
     project_name: str
     nodes: list[NodeOut]
+    hops: list[HopSummary] = Field(description="One per adjacent node pair, in chain order")

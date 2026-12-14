@@ -1,9 +1,10 @@
 import { ArrowRight, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { treeRows, type TreeRow } from "../api/fieldTree";
 import { hopApi, pastedCells, resolveSources, type Hop, type HopField, type Mapping, type MappingRow } from "../api/mappings";
+import { selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
 
 /** Short node name for the hop picker: "2. POST /orders", or "2. API" before a dataset is linked. */
@@ -21,67 +22,54 @@ const draft = (targetFieldId: string): Mapping => ({
 
 const typeLabel = (f: HopField) => (f.length !== null ? `${f.data_type}(${f.length})` : f.data_type);
 
-/**
- * US-401: the flow's hops (node N → node N+1) and the mapping grid of the selected one.
- * The selected hop lives in the URL (`?hop=<target node id>`), so "Open mapping" links land on it.
- */
-export function MappingSection({ flow, canWrite }: { flow: Flow; canWrite: boolean }) {
-  const [params, setParams] = useSearchParams();
-  const hops = useMemo(() => {
-    const pairs: [FlowNode, FlowNode][] = [];
-    flow.nodes.forEach((t, i) => {
-      const s = flow.nodes[i - 1];
-      if (s) pairs.push([s, t]);
-    });
-    return pairs;
-  }, [flow.nodes]);
-  const wanted = params.get("hop");
-  const selected = hops.find(([, t]) => t.id === wanted) ?? hops[0];
-  const highlight = params.get("mapping");
+interface SectionProps {
+  flow: Flow;
+  canWrite: boolean;
+  /** The grid's live "mapped / total" for a hop, so the diagram follows edits made here. */
+  onCounts?: (targetNodeId: string, mapped: number, total: number) => void;
+}
 
-  function choose(targetId: string) {
-    setParams({ hop: targetId }, { replace: true });
-  }
+/**
+ * US-401: the mapping grid of the selected hop. The hop lives in the URL (`?hop=<target node id>`),
+ * so "Open mapping" links and the flow diagram's hops (US-304) land on it.
+ */
+export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(function MappingSection({ flow, canWrite, onCounts }, headingRef) {
+  const [params] = useSearchParams();
+  const selected = selectedHop(flow.nodes, params.get("hop"));
+  const highlight = params.get("mapping");
 
   return (
     <section aria-labelledby="mappings-heading" className="stack stack--tight">
-      <h2 id="mappings-heading" className="section-title">
+      <h2 id="mappings-heading" className="section-title" ref={headingRef} tabIndex={-1}>
         Mappings
+        {selected && (
+          <span className="section-title__sub">
+            {shortName(selected[0])}
+            <ArrowRight aria-hidden size={16} />
+            <span className="sr-only"> to </span>
+            {shortName(selected[1])}
+          </span>
+        )}
       </h2>
       {!selected ? (
         <div className="empty">
           <p>Add at least two nodes to map fields between them.</p>
         </div>
       ) : (
-        <>
-          {hops.length > 1 && (
-            <ul className="hops" aria-label="Hops">
-              {hops.map(([s, t]) => (
-                <li key={t.id}>
-                  <button type="button" className="hops__hop" aria-pressed={t.id === selected[1].id} onClick={() => choose(t.id)}>
-                    {shortName(s)}
-                    <ArrowRight aria-hidden size={14} />
-                    <span className="sr-only"> to </span>
-                    {shortName(t)}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <HopGrid
-            // A relink or move gives a new hop: start clean rather than show stale rows.
-            key={`${selected[0].id}:${selected[0].dataset_id}:${selected[1].id}:${selected[1].dataset_id}`}
-            flowId={flow.id}
-            source={selected[0]}
-            target={selected[1]}
-            canWrite={canWrite}
-            highlight={highlight}
-          />
-        </>
+        <HopGrid
+          // A relink or move gives a new hop: start clean rather than show stale rows.
+          key={`${selected[0].id}:${selected[0].dataset_id}:${selected[1].id}:${selected[1].dataset_id}`}
+          flowId={flow.id}
+          source={selected[0]}
+          target={selected[1]}
+          canWrite={canWrite}
+          highlight={highlight}
+          onCounts={onCounts}
+        />
       )}
     </section>
   );
-}
+});
 
 interface GridProps {
   flowId: string;
@@ -89,9 +77,10 @@ interface GridProps {
   target: FlowNode;
   canWrite: boolean;
   highlight: string | null;
+  onCounts?: (targetNodeId: string, mapped: number, total: number) => void;
 }
 
-function HopGrid({ flowId, source, target, canWrite, highlight }: GridProps) {
+function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: GridProps) {
   const [hop, setHop] = useState<Hop | null>(null);
   const [mappings, setMappings] = useState<Map<string, Mapping>>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -123,6 +112,12 @@ function HopGrid({ flowId, source, target, canWrite, highlight }: GridProps) {
   useEffect(() => {
     highlighted.current?.scrollIntoView({ block: "center" });
   }, [highlightTarget]);
+
+  // US-304: keep the diagram's count for this hop in step with the grid.
+  const mappedCount = rows.filter((r) => mappings.has(r.field.id)).length;
+  useEffect(() => {
+    if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, rows.length);
+  }, [hop, mappedCount, rows.length, target.id, source.dataset, target.dataset, onCounts]);
 
   /**
    * Saves some rows in one call. The grid shows the new picks at once (so a second pick made
@@ -226,7 +221,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight }: GridProps) {
     );
   }
 
-  const mapped = rows.filter((r) => mappings.has(r.field.id)).length;
+  const mapped = mappedCount;
   const nested = rows.some((r) => r.depth > 0);
   return (
     <div className="stack stack--tight">

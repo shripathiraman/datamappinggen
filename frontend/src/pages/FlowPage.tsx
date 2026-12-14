@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import { FLOW_STATUS_LABEL, type Flow, type FlowNode, type FlowStatus, type FlowTemplate } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -12,9 +12,12 @@ import { NodeChain } from "../components/NodeChain";
 import { nodeApi } from "../api/nodes";
 import { MappingWarning, NodeForm, RemoveNode } from "../components/NodeEditor";
 import { useNodeCalls } from "../components/useNodeCalls";
-import { scenarioLabel } from "../api/flows";
+import { scenarioLabel, selectedHop } from "../api/flows";
 
-/** US-302: one flow and its node chain; US-303: add, edit, move and remove its nodes; US-401: map each hop. */
+/**
+ * US-302: one flow and its node chain; US-303: add, edit, move and remove its nodes;
+ * US-304: the chain is a diagram with each hop's completeness; US-401: map each hop.
+ */
 export function FlowPage() {
   const { flowId = "" } = useParams();
   return <FlowDetail key={flowId} flowId={flowId} />;
@@ -55,6 +58,23 @@ function FlowDetail({ flowId }: { flowId: string }) {
     dialogCalls.clearError();
     setNodeDialog(target);
   }
+  // US-304: a hop in the diagram opens its grid below (the hop is kept in the URL).
+  const [params, setParams] = useSearchParams();
+  const mappingsHeading = useRef<HTMLHeadingElement>(null);
+  const openHop = (targetNodeId: string) => {
+    setParams({ hop: targetNodeId }, { replace: true });
+    mappingsHeading.current?.scrollIntoView({ block: "start" });
+    mappingsHeading.current?.focus({ preventScroll: true });
+  };
+  const onCounts = useCallback((targetNodeId: string, mapped: number, total: number) => {
+    setFlow((f) => {
+      if (!f) return f;
+      const hop = f.hops.find((h) => h.target_node_id === targetNodeId);
+      if (!hop || (hop.mapped === mapped && hop.total === total)) return f;
+      return { ...f, hops: f.hops.map((h) => (h === hop ? { ...h, mapped, total } : h)) };
+    });
+  }, []);
+
   const editingNode = nodeDialog === "new" || nodeDialog === null ? null : flow?.nodes.find((n) => n.id === nodeDialog.id) ?? null;
 
   useEffect(() => {
@@ -136,12 +156,16 @@ function FlowDetail({ flowId }: { flowId: string }) {
               <p>This flow has no nodes yet.</p>
             </div>
           ) : (
-            <NodeChain nodes={flow.nodes} edit={canWrite ? { onEdit: openNode, onMove: move, busy: moves.busy || moves.pending !== null } : undefined} />
+            <NodeChain
+              nodes={flow.nodes}
+              edit={canWrite ? { onEdit: openNode, onMove: move, busy: moves.busy || moves.pending !== null } : undefined}
+              hops={{ counts: flow.hops, selected: selectedHop(flow.nodes, params.get("hop"))?.[1].id, onOpen: openHop }}
+            />
           )}
         </section>
       )}
 
-      {flow && <MappingSection flow={flow} canWrite={canWrite} />}
+      {flow && <MappingSection ref={mappingsHeading} flow={flow} canWrite={canWrite} onCounts={onCounts} />}
 
       <Dialog
         open={flow !== null && (nodeDialog === "new" || editingNode !== null)}

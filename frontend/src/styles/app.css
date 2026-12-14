@@ -202,6 +202,7 @@ a { color: var(--accent); }
 .page__lede { color: var(--text-2); max-width: 64ch; }
 .page__meta { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; color: var(--text-2); font-size: var(--step--1); margin-top: var(--space-1); }
 .section-title { font-size: var(--step-1); }
+.section-title__sub { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: var(--space-3); font-size: var(--step-0); font-weight: 400; color: var(--text-2); }
 .crumbs { display: flex; gap: var(--space-2); align-items: center; font-size: var(--step--1); color: var(--text-2); }
 .crumbs a { color: var(--text-2); }
 .crumbs a:hover { color: var(--accent-strong); }
@@ -363,6 +364,21 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .chain__type { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 600; color: var(--text); }
 .chain__dataset { font-size: var(--step--1); color: var(--text-2); font-style: italic; }
 .chain__arrow { color: var(--text-2); flex: none; }
+/* US-304: a hop between two nodes: "mapped / total", a meter, and a button to its grid. */
+.hop {
+  display: grid; justify-items: center; gap: 2px; min-width: 96px; min-height: 44px; padding: var(--space-2) var(--space-2);
+  font: inherit; color: var(--text-2); background: transparent; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); cursor: pointer;
+}
+.hop:hover { border-style: solid; border-color: var(--accent); color: var(--text); }
+.hop[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--accent-wash); color: var(--accent-strong); }
+.hop__arrow { flex: none; }
+.hop__count { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.hop[aria-pressed="true"] .hop__count { color: var(--accent-strong); }
+.hop__label { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--step--1); }
+.hop__meter { display: block; inline-size: 64px; block-size: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.hop__fill { display: block; block-size: 100%; background: var(--accent); }
+.hop[data-state="done"] .hop__label { color: var(--accent-strong); font-weight: 600; }
+.hop[data-state="unlinked"] .hop__label { color: var(--warn); }
 /* US-303: node actions and the dataset picker */
 .chain__label { font-size: var(--step--1); color: var(--text); }
 .chain__tools { display: flex; gap: var(--space-1); margin-top: var(--space-1); }

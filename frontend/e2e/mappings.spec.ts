@@ -132,8 +132,9 @@ test("US-401: a three-node flow switches hops, and Used in opens the mapping on 
   const { flow, source } = await seedFlow(page, { scenario: 1 });
   await page.goto(`/flows/${flow.id}`);
 
-  const hops = page.getByRole("list", { name: "Hops" }).getByRole("button");
-  await expect(hops).toHaveText([/1\. customers.*2\. Customer event/, /2\. Customer event.*3\. dim_customer/]);
+  // The flow diagram's hops (US-304) pick the grid.
+  const hops = page.getByRole("button", { name: /^Hop \d to \d/ });
+  await expect(hops).toHaveText([/Hop 1 to 2/, /Hop 2 to 3/]);
   await expect(hops.first()).toHaveAttribute("aria-pressed", "true");
   await hops.nth(1).click();
   await expect(page).toHaveURL(new RegExp(`hop=${flow.nodes[2]?.id}`));

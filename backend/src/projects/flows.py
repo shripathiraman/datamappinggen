@@ -1,12 +1,14 @@
 """US-302: flows of a project, created blank or from a scenario template."""
 
 import uuid
+from itertools import pairwise
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audit import load_audit_info
+from src.mappings import queries
 from src.projects.constants import SCENARIO_TEMPLATES
 from src.projects.exceptions import FlowNameTaken, FlowNotFound, ProjectNotFound
 from src.projects.models import Flow, FlowNode, Project
@@ -17,6 +19,8 @@ from src.projects.schemas import (
     FlowSummary,
     FlowTemplateOut,
     FlowUpdate,
+    HopSummary,
+    NodeOut,
 )
 
 
@@ -61,6 +65,25 @@ async def list_flows(db: AsyncSession, project_id: uuid.UUID) -> list[FlowSummar
     return await _summaries(db, list(flows))
 
 
+async def hop_summaries(
+    db: AsyncSession, flow_id: uuid.UUID, nodes: list[NodeOut]
+) -> list[HopSummary]:
+    """US-304: "mapped / total target fields" for each hop, in chain order. Mapped counts
+    mappings only: "not needed" (the other half of the agreed "mapped" definition) doesn't
+    exist yet, so a hop is complete only when every target field has a mapping."""
+    mapped = await queries.hop_counts(db, flow_id)
+    totals = await queries.field_counts(db, {n.dataset_id for n in nodes if n.dataset_id})
+    return [
+        HopSummary(
+            source_node_id=s.id,
+            target_node_id=t.id,
+            mapped=mapped.get((s.id, t.id), 0),
+            total=None if t.dataset_id is None else totals.get(t.dataset_id, 0),
+        )
+        for s, t in pairwise(nodes)
+    ]
+
+
 async def flow_out(db: AsyncSession, flow: Flow) -> FlowOut:
     project = await db.get(Project, flow.project_id)
     if project is None:  # deleted since the flow was read
@@ -71,6 +94,7 @@ async def flow_out(db: AsyncSession, flow: Flow) -> FlowOut:
         **summary.model_dump(),
         project_name=project.name,
         nodes=nodes,
+        hops=await hop_summaries(db, flow.id, nodes),
     )
 
 
