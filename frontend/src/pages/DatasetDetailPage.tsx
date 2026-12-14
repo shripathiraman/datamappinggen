@@ -10,6 +10,8 @@ import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
 import { CheckboxField, TextArea, TextField } from "../components/Field";
+import { Tabs } from "../components/Tabs";
+import { UsedIn } from "../components/UsedIn";
 import { DatasetKindBadge } from "./SystemDetailPage";
 
 /** Common types across databases, APIs and files. Free text: any type a system uses is fine. */
@@ -76,7 +78,7 @@ function treeRows(fields: CatalogueField[], collapsed: Set<string>): TreeRow[] {
   return rows;
 }
 
-/** US-203/US-204: one dataset and its fields, nested fields shown as a tree. */
+/** US-203/US-204/US-205: one dataset, its fields as a tree, and where they are used. */
 export function DatasetDetailPage() {
   const { datasetId = "" } = useParams();
   // Keyed so moving to another dataset starts from a clean slate, never showing the old one.
@@ -264,6 +266,15 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         </section>
       )}
 
+      {dataset && fields && fields.length > 0 && (
+        <section aria-labelledby="used-in-heading" className="stack stack--tight">
+          <h2 id="used-in-heading" className="section-title">
+            Used in
+          </h2>
+          <UsedIn path={`/datasets/${datasetId}/usage`} noun="dataset" showField />
+        </section>
+      )}
+
       <Dialog open={creating} title="Add field" onClose={() => setCreating(false)}>
         {creating && (
           <FieldForm
@@ -283,29 +294,40 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         )}
       </Dialog>
       <Dialog open={selected !== null} title={selected ? selected.path : ""} onClose={() => setSelected(null)}>
-        {selected &&
-          (canWrite ? (
-            <div className="stack">
-              <AuditStamp audit={selected.audit} />
-              <FieldForm
-                key={selected.audit.updated_at}
-                field={selected}
-                existing={(fields ?? []).filter((f) => f.id !== selected.id)}
-                kind={dataset?.kind}
-                submitLabel="Save changes"
-                busyLabel="Saving…"
-                onSubmit={(body) => api<CatalogueField>(`/fields/${selected.id}`, { method: "PATCH", body })}
-                onDone={(f) => {
-                  saved(f, `Saved ${f.path}.`);
-                  // A new name or array flag rewrites nested fields' paths on the server too.
-                  if (f.path !== selected.path) void reload();
-                }}
-              />
-              <DeleteSection path={`/fields/${selected.id}`} noun="field" name={selected.path} onDeleted={() => deleted(selected)} />
-            </div>
-          ) : (
-            <FieldDetails field={selected} />
-          ))}
+        {selected && (
+          <Tabs
+            key={selected.id}
+            label={`Field ${selected.path}`}
+            tabs={[
+              {
+                name: "Details",
+                panel: canWrite ? (
+                  <div className="stack">
+                    <AuditStamp audit={selected.audit} />
+                    <FieldForm
+                      key={selected.audit.updated_at}
+                      field={selected}
+                      existing={(fields ?? []).filter((f) => f.id !== selected.id)}
+                      kind={dataset?.kind}
+                      submitLabel="Save changes"
+                      busyLabel="Saving…"
+                      onSubmit={(body) => api<CatalogueField>(`/fields/${selected.id}`, { method: "PATCH", body })}
+                      onDone={(f) => {
+                        saved(f, `Saved ${f.path}.`);
+                        // A new name or array flag rewrites nested fields' paths on the server too.
+                        if (f.path !== selected.path) void reload();
+                      }}
+                    />
+                    <DeleteSection path={`/fields/${selected.id}`} noun="field" name={selected.path} onDeleted={() => deleted(selected)} />
+                  </div>
+                ) : (
+                  <FieldDetails field={selected} />
+                ),
+              },
+              { name: "Used in", panel: <UsedIn path={`/fields/${selected.id}/usage`} noun="field" /> },
+            ]}
+          />
+        )}
       </Dialog>
     </div>
   );

@@ -42,6 +42,7 @@ from src.catalogue.schemas import (
     FieldCreate,
     FieldOut,
     FieldUpdate,
+    FieldUsage,
     FlowRef,
     MappingRef,
     SystemCreate,
@@ -550,6 +551,38 @@ async def mappings_using_field(db: AsyncSession, field_id: uuid.UUID) -> list[Ma
     mapping story replaces the body with the real query; the 409 contract is already tested.
     """
     return []
+
+
+async def usages_for_fields(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[FieldUsage]:
+    """Every mapping that reads or writes any of these fields (US-205).
+
+    Mappings don't exist yet (E4), so this returns none, like ``mappings_using_field``. The
+    mapping story replaces the body with one query over the mapping table (source and target
+    field ids) joined to its flow, project and node pair. Both "Used in" views go through here.
+    """
+    return []
+
+
+def _usage_order(u: FieldUsage) -> tuple[str, str, str, str, str]:
+    return (
+        u.flow.project_name.lower(),
+        u.flow.name.lower(),
+        u.source_node.name.lower(),
+        u.target_node.name.lower(),
+        u.field_path,
+    )
+
+
+async def field_usage(db: AsyncSession, field_id: uuid.UUID) -> list[FieldUsage]:
+    field = await get_field(db, field_id)
+    return sorted(await usages_for_fields(db, [field.id]), key=_usage_order)
+
+
+async def dataset_usage(db: AsyncSession, dataset_id: uuid.UUID) -> list[FieldUsage]:
+    """US-205 AC2: the dataset's "Used in" is the union over all its fields, nested ones too."""
+    dataset = await get_dataset(db, dataset_id)
+    ids = list(await db.scalars(select(Field.id).where(Field.dataset_id == dataset.id)))
+    return sorted(await usages_for_fields(db, ids), key=_usage_order) if ids else []
 
 
 async def _raise_if_field_has_children(db: AsyncSession, field_id: uuid.UUID) -> None:
