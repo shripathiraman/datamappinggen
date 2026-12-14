@@ -4,6 +4,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The parsed error body, for callers that need more than the message (e.g. a list of blockers). */
+    readonly body: unknown = null,
   ) {
     super(message);
   }
@@ -30,6 +32,9 @@ function messageFrom(body: unknown, status: number): string {
   if (body && typeof body === "object" && "detail" in body) {
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") return detail;
+    if (detail && typeof detail === "object" && "message" in detail && typeof detail.message === "string") {
+      return detail.message;
+    }
     if (Array.isArray(detail) && detail[0]?.msg) {
       return String(detail[0].msg).replace(/^Value error, /, "");
     }
@@ -55,7 +60,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && path !== "/auth/login") unauthorizedListeners.forEach((fn) => fn());
-    throw new ApiError(res.status, messageFrom(body, res.status));
+    throw new ApiError(res.status, messageFrom(body, res.status), body);
   }
   return body as T;
 }

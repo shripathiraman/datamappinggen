@@ -1,0 +1,41 @@
+import uuid
+
+from pydantic import Field
+
+from src.audit import AuditInfo
+from src.catalogue.constants import SystemKind
+from src.schemas import CustomModel, Name
+
+OptionalText = Name | None
+
+
+class SystemCreate(CustomModel):
+    name: Name = Field(min_length=1, max_length=128)
+    kind: SystemKind
+    owner: OptionalText = Field(default=None, max_length=128)
+    description: OptionalText = Field(default=None, max_length=4000)
+
+
+class SystemUpdate(CustomModel):
+    name: Name | None = Field(default=None, min_length=1, max_length=128)
+    kind: SystemKind | None = None
+    owner: OptionalText = Field(default=None, max_length=128)
+    description: OptionalText = Field(default=None, max_length=4000)
+
+
+class SystemOut(CustomModel):
+    id: uuid.UUID
+    name: str
+    kind: SystemKind
+    owner: str | None
+    description: str | None
+    audit: AuditInfo
+
+
+class FlowRef(CustomModel):
+    """A flow that uses a catalogue entry. Filled in once flows and mappings exist (E3/E4)."""
+
+    id: uuid.UUID
+    name: str
+    project_id: uuid.UUID
+    project_name: str

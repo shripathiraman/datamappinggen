@@ -39,3 +39,32 @@ export const ROLE_HELP: Record<Role, string> = {
   editor: "Create and change systems, flows and mappings",
   viewer: "Browse, search, view lineage and export. No changes",
 };
+
+export type SystemKind = "application" | "database" | "dwh" | "api" | "file";
+
+export const SYSTEM_KINDS: SystemKind[] = ["application", "database", "dwh", "api", "file"];
+
+export const SYSTEM_KIND_LABEL: Record<SystemKind, string> = {
+  application: "Application",
+  database: "Database",
+  dwh: "Data warehouse",
+  api: "API",
+  file: "File",
+};
+
+export interface System {
+  id: string;
+  name: string;
+  kind: SystemKind;
+  owner: string | null;
+  description: string | null;
+  audit: AuditInfo;
+}
+
+/** A flow that uses a catalogue entry; returned when a delete is blocked. */
+export interface FlowRef {
+  id: string;
+  name: string;
+  project_id: string;
+  project_name: string;
+}

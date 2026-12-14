@@ -1,21 +1,49 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
-interface Props extends InputHTMLAttributes<HTMLInputElement> {
+interface Labelled {
   label: string;
   hint?: ReactNode;
 }
 
-export function TextField({ label, hint, ...input }: Props) {
-  const id = useId();
+function Wrap({ id, label, hint, children }: Labelled & { id: string; children: ReactNode }) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...input} />
+      {children}
       {hint && (
         <p id={`${id}-hint`} className="field__hint">
           {hint}
         </p>
       )}
     </div>
+  );
+}
+
+export function TextField({ label, hint, ...input }: Labelled & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  return (
+    <Wrap id={id} label={label} hint={hint}>
+      <input id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...input} />
+    </Wrap>
+  );
+}
+
+export function TextArea({ label, hint, ...input }: Labelled & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = useId();
+  return (
+    <Wrap id={id} label={label} hint={hint}>
+      <textarea id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...input} />
+    </Wrap>
+  );
+}
+
+export function SelectField({ label, hint, children, ...input }: Labelled & SelectHTMLAttributes<HTMLSelectElement>) {
+  const id = useId();
+  return (
+    <Wrap id={id} label={label} hint={hint}>
+      <select id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...input}>
+        {children}
+      </select>
+    </Wrap>
   );
 }

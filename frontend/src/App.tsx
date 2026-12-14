@@ -5,6 +5,7 @@ import { AppShell } from "./components/AppShell";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { SystemsPage } from "./pages/SystemsPage";
 import { UsersPage } from "./pages/UsersPage";
 
 export function App() {
@@ -21,6 +22,7 @@ export function App() {
             }
           >
             <Route index element={<HomePage />} />
+            <Route path="systems" element={<SystemsPage />} />
             <Route
               path="users"
               element={

@@ -1,0 +1,24 @@
+from typing import Any
+
+from src.exceptions import Conflict, NotFound
+
+
+class SystemNotFound(NotFound):
+    DETAIL = "System not found"
+
+
+class SystemNameTaken(Conflict):
+    DETAIL = "A system with that name already exists"
+
+
+class SystemInUse(Conflict):
+    """Deletion is blocked while flows map fields of this system's datasets (US-201)."""
+
+    def __init__(self, flows: list[Any]) -> None:
+        super().__init__()
+        n = len(flows)
+        self.detail = {
+            "message": f"This system is used by {n} flow{'s' if n != 1 else ''}. "
+            "Remove it from those flows first.",
+            "flows": [f.model_dump(mode="json") for f in flows],
+        }
