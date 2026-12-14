@@ -306,7 +306,7 @@ def _path_bytes(path: str) -> int:
     return len(path.encode("utf-8"))
 
 
-def _check_path_length(longest: int) -> None:
+def _check_path_length(longest: int, whose: str = "The full path") -> None:
     """``longest`` is in UTF-8 bytes, not characters.
 
     The unique btree index on (dataset_id, path) can't hold a row over ~2.7 kB, and a
@@ -315,7 +315,7 @@ def _check_path_length(longest: int) -> None:
     """
     if longest > PATH_MAX:
         raise InvalidField(
-            f"The full path is too long: {longest} bytes, limit {PATH_MAX}. "
+            f"{whose} is too long: {longest} bytes, limit {PATH_MAX}. "
             "Letters outside basic Latin (accents, Cyrillic, Chinese, emoji) count as 2 to 4 "
             "bytes each, so shorten the names or nest fewer levels."
         )
@@ -540,7 +540,13 @@ async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate)
             select(func.max(func.octet_length(Field.path))).where(*descendants)
         )
         new_bytes, old_bytes = _path_bytes(new_path), _path_bytes(old_path)
-        _check_path_length(max(new_bytes, (longest or 0) + new_bytes - old_bytes))
+        _check_path_length(new_bytes)
+        # Paths stored before the cap counted bytes may already be over it; a rename that
+        # doesn't lengthen them stays allowed so they can be shortened step by step.
+        if longest and new_bytes > old_bytes:
+            _check_path_length(
+                longest + new_bytes - old_bytes, "The full path of a nested field under it"
+            )
         if await _path_taken(db, field.dataset_id, new_path, exclude=field.id):
             raise FieldPathTaken(new_path)
         await _check_array_twin(

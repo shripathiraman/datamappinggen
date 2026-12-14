@@ -393,8 +393,31 @@ async def test_non_latin_path_up_to_the_byte_limit_is_stored(admin: AsyncClient)
     # replace 200 ideographs (600 bytes), so the leaf would grow to 2052 bytes.
     r = await admin.patch(f"/api/fields/{ids[0]}", json={"name": "\U0001f600" * 151})
     assert r.status_code == 422
-    assert "bytes, limit 2048" in r.json()["detail"]
+    assert r.json()["detail"].startswith(
+        "The full path of a nested field under it is too long: 2052 bytes, limit 2048."
+    )
     assert (await admin.get(f"/api/fields/{leaf['id']}")).json()["path"] == leaf["path"]
+
+
+async def test_rename_may_shorten_a_path_saved_before_the_byte_cap(admin: AsyncClient) -> None:
+    """Paths of 2049+ bytes could be saved while the cap counted characters. Renames that
+    don't lengthen them must still work, or such fields could never be fixed."""
+    orders = await make_dataset(admin)
+    top = await add(admin, orders["id"], name=cjk(200, 0), data_type="object")
+    mid = await add(
+        admin, orders["id"], name=cjk(200, 1), data_type="object", parent_field_id=top["id"]
+    )
+    leaf = await add(
+        admin, orders["id"], name=cjk(200, 2), data_type="string", parent_field_id=mid["id"]
+    )
+    async with engine.begin() as conn:  # an over-cap path written under the old rule
+        await conn.execute(
+            text("UPDATE field SET path = path || :tail WHERE id = :id"),
+            {"tail": "x" * 400, "id": leaf["id"]},
+        )
+    r = await admin.patch(f"/api/fields/{top['id']}", json={"name": "short"})
+    assert r.status_code == 200, r.text
+    assert (await admin.get(f"/api/fields/{leaf['id']}")).json()["path"].startswith("short.")
 
 
 async def test_rename_stamps_descendants(admin: AsyncClient, login_as: LoginAs) -> None:
