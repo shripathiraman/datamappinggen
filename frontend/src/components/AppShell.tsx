@@ -1,5 +1,5 @@
 import { Boxes, LogOut, Network, PanelLeftClose, PanelLeftOpen, Search, Users } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { ROLE_LABEL } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -18,6 +18,14 @@ function readCollapsed() {
 
 function useSidebarCollapsed() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  // Keep other open tabs of this browser in step, so the last toggle anywhere wins.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SIDEBAR_KEY) setCollapsed(e.newValue === "1");
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const toggle = () =>
     setCollapsed((was) => {
       const next = !was;

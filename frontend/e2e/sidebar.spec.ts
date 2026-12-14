@@ -49,6 +49,11 @@ test.describe("collapsible sidebar", () => {
     await expect(label).toHaveCSS("clip", "auto");
     expect((await label.boundingBox())!.x).toBeGreaterThan(64); // pops out beside the rail, not over it
 
+    // The pointer can travel onto the tooltip without it closing (WCAG 1.4.13 hoverable).
+    const box = (await label.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+    await expect(label).toHaveCSS("clip", "auto");
+
     await page.mouse.move(800, 400);
     await expect(label).toHaveCSS("clip", "rect(0px, 0px, 0px, 0px)");
 
@@ -86,10 +91,7 @@ test.describe("collapsible sidebar", () => {
     await signOut(page);
     await signIn(page, ADMIN.username, ADMIN.password);
     await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
-
-    // Leave the browser expanded for the next test.
-    await page.getByRole("button", { name: "Expand sidebar" }).click();
-    expect(await page.evaluate(() => localStorage.getItem("dmg.sidebar.collapsed"))).toBe("0");
+    expect(await page.evaluate(() => localStorage.getItem("dmg.sidebar.collapsed"))).toBe("1");
   });
 
   test("collapsed user block shows only the sign-out icon, and sign-out works", async ({ page }) => {
@@ -109,7 +111,6 @@ test.describe("collapsible sidebar", () => {
     await expect(page.getByRole("button", { name: /sidebar/ })).toBeHidden();
     for (const name of NAV) await expect(nav(page).getByText(name, { exact: true })).toBeVisible();
     expect(await width(page, "#app-rail")).toBeGreaterThan(700);
-    await page.evaluate(() => localStorage.removeItem("dmg.sidebar.collapsed"));
   });
 
   test("with reduced motion the width change is not animated", async ({ page }) => {

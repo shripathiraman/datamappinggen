@@ -100,6 +100,7 @@ a { color: var(--signal); }
   display: flex; flex-direction: column; gap: var(--space-5);
   padding: var(--space-5) var(--space-3);
   background: var(--ink); color: #e8ecf2;
+  z-index: 20; /* above positioned content in main, so collapsed-rail tooltips aren't covered */
 }
 .rail__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .rail__brand { display: flex; align-items: center; gap: var(--space-2); padding-left: var(--space-2); font-weight: 600; min-width: 0; }
@@ -125,7 +126,7 @@ a { color: var(--signal); }
 
 /* US-1201 collapsed rail: 64px, icons only. Labels stay in the DOM as each link's accessible name
    and pop out as a tooltip on hover / keyboard focus. Desktop only: below 900px the rail is a top bar. */
-@media (min-width: 901px) {
+@media (width > 900px) {
   .shell--collapsed { grid-template-columns: 64px 1fr; }
   .shell--collapsed .rail { padding-inline: 10px; }
   .shell--collapsed .rail__top { flex-direction: column; gap: var(--space-3); }
@@ -143,7 +144,10 @@ a { color: var(--signal); }
     width: auto; height: auto; margin: 0; overflow: visible; clip: auto;
     padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
     background: var(--ink); color: #fff; font-size: var(--step--1); box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
-    pointer-events: none;
+  }
+  /* Invisible bridge over the gap so the pointer can move onto the tooltip without it closing (WCAG 1.4.13). */
+  .shell--collapsed .rail__link:hover .rail__label::before {
+    content: ""; position: absolute; right: 100%; top: 0; bottom: 0; width: calc(10px + var(--space-2));
   }
   .shell--collapsed .rail__me { justify-content: center; padding-inline: 0; }
 }
