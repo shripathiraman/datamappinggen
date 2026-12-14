@@ -1,5 +1,7 @@
 /**
- * Links into flows and mappings. The flow page exists since US-302; mapping screens arrive in E4.
+ * Links into flows and mappings. Mappings live on the flow page, one hop at a time (US-401).
  */
 export const flowUrl = (flowId: string) => `/flows/${flowId}`;
-export const mappingUrl = (flowId: string, mappingId: string) => `/flows/${flowId}/mappings/${mappingId}`;
+/** US-401: the flow page with the hop that ends at `targetNodeId` open and the mapping highlighted. */
+export const mappingUrl = (flowId: string, targetNodeId: string, mappingId: string) =>
+  `/flows/${flowId}?hop=${encodeURIComponent(targetNodeId)}&mapping=${encodeURIComponent(mappingId)}`;

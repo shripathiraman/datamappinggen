@@ -55,8 +55,9 @@ async def _hop_nodes(
 async def _fields(db: AsyncSession, dataset_id: uuid.UUID | None) -> list[HopField]:
     if dataset_id is None:
         return []
+    # Same order as the catalogue: as entered or imported.
     rows = await db.scalars(
-        select(Field).where(Field.dataset_id == dataset_id).order_by(Field.path)
+        select(Field).where(Field.dataset_id == dataset_id).order_by(Field.created_at, Field.path)
     )
     return [HopField.model_validate(f, from_attributes=True) for f in rows]
 
