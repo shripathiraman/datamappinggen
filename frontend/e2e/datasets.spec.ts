@@ -1,33 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, createUser, signIn, signOut, unique } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { ADMIN, addDataset, addSystem, createUser, openSystem, signIn, signOut, unique } from "./helpers";
 
 const PASSWORD = "correct-horse-battery";
-
-async function addSystem(page: Page, name: string) {
-  await page.goto("/systems");
-  await page.getByRole("button", { name: "Add system" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add system" });
-  await dialog.getByLabel("Name").fill(name);
-  await dialog.getByLabel("Kind").selectOption({ label: "Database" });
-  await dialog.getByRole("button", { name: "Add system" }).click();
-  await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
-}
-
-async function openSystem(page: Page, name: string) {
-  await page.goto("/systems");
-  await page.getByRole("link", { name, exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-}
-
-async function addDataset(page: Page, opts: { name: string; kind: string; physical?: string }) {
-  await page.getByRole("button", { name: "Add dataset" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add dataset" });
-  await dialog.getByLabel("Name", { exact: true }).fill(opts.name);
-  await dialog.getByLabel("Kind").selectOption({ label: opts.kind });
-  if (opts.physical) await dialog.getByLabel("Physical name").fill(opts.physical);
-  await dialog.getByRole("button", { name: "Add dataset" }).click();
-  return dialog;
-}
 
 test("US-202: a dataset added with name, kind and physical name shows under its system", async ({ page }) => {
   const system = unique("Orders DB");

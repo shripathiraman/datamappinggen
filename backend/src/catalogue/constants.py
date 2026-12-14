@@ -18,3 +18,9 @@ class DatasetKind(StrEnum):
     UI_SCREEN = "ui_screen"
     FILE = "file"
     MESSAGE = "message"
+
+
+# ADR-0002 path grammar: a segment is either bare chars or a quoted string; `[]` marks an array.
+BARE_SEGMENT = r"[A-Za-z0-9_$-]+"
+PATH_SEPARATOR = "."
+ARRAY_MARKER = "[]"

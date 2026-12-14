@@ -33,11 +33,11 @@ const PHYSICAL_HINT: Record<DatasetKind, string> = {
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const byName = (a: Dataset, b: Dataset) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
-function DatasetKindBadge({ kind }: { kind: DatasetKind }) {
+export function DatasetKindBadge({ kind }: { kind: DatasetKind }) {
   return <KindBadge icon={KIND_ICON[kind]} label={DATASET_KIND_LABEL[kind]} />;
 }
 
-/** US-202: one system and the datasets it exposes. Fields (US-203) will hang off each dataset. */
+/** US-202: one system and the datasets it exposes. Each dataset opens its fields (US-203). */
 export function SystemDetailPage() {
   const { systemId = "" } = useParams();
   // Keyed so moving to another system starts from a clean slate, never showing the old one.
@@ -148,7 +148,9 @@ function SystemDetail({ systemId }: { systemId: string }) {
                   {datasets.map((d) => (
                     <tr key={d.id}>
                       <td>
-                        <strong>{d.name}</strong>
+                        <Link to={`/datasets/${d.id}`} className="table__link">
+                          {d.name}
+                        </Link>
                       </td>
                       <td>
                         <DatasetKindBadge kind={d.kind} />

@@ -92,3 +92,36 @@ export interface Dataset {
   description: string | null;
   audit: AuditInfo;
 }
+
+/** A column, attribute, JSON property or form input of one dataset (US-203, ADR-0002). */
+export interface CatalogueField {
+  id: string;
+  dataset_id: string;
+  parent_field_id: string | null;
+  name: string;
+  /** Full path, e.g. `order.items[].sku`; equals the name for top-level fields. */
+  path: string;
+  is_array: boolean;
+  data_type: string;
+  length: number | null;
+  precision: number | null;
+  scale: number | null;
+  nullable: boolean;
+  is_key: boolean;
+  description: string | null;
+  example: string | null;
+  audit: AuditInfo;
+}
+
+/** A mapping that uses a field; returned when a delete is blocked. */
+export interface MappingRef {
+  id: string;
+  flow: FlowRef;
+  target_path: string;
+}
+
+/** A child record named in a blocked delete (a system's datasets, a dataset's fields). */
+export interface NamedRef {
+  id: string;
+  name: string;
+}

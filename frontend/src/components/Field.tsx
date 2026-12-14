@@ -47,3 +47,18 @@ export function SelectField({ label, hint, children, ...input }: Labelled & Sele
     </Wrap>
   );
 }
+
+export function CheckboxField({ label, hint, ...input }: Labelled & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const id = useId();
+  return (
+    <div className="check">
+      <input id={id} type="checkbox" aria-describedby={hint ? `${id}-hint` : undefined} {...input} />
+      <label htmlFor={id}>{label}</label>
+      {hint && (
+        <p id={`${id}-hint`} className="field__hint">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}

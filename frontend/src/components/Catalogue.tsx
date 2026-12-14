@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { api, ApiError, errorText } from "../api/client";
-import type { FlowRef } from "../api/types";
+import type { FlowRef, MappingRef, NamedRef } from "../api/types";
 
-/** Shared pieces of the catalogue screens (systems US-201, datasets US-202). */
+/** Shared pieces of the catalogue screens (systems US-201, datasets US-202, fields US-203). */
 
 export function KindBadge({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
   return (
@@ -15,30 +15,36 @@ export function KindBadge({ icon: Icon, label }: { icon: LucideIcon; label: stri
 }
 
 /**
- * Two-step delete. A 409 from the API lists what still depends on the record (flows using it,
- * FR-7, or a system's datasets), so the user sees what to change first.
+ * Two-step delete. A 409 from the API lists what still depends on the record (flows or mappings
+ * using it, FR-7; a system's datasets; a dataset's or field's fields), so the user sees what to
+ * change first.
  */
 export function DeleteSection({ path, noun, name, onDeleted }: { path: string; noun: string; name: string; onDeleted: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blockers, setBlockers] = useState<FlowRef[]>([]);
-  const [children, setChildren] = useState<{ id: string; name: string }[]>([]);
+  const [mappings, setMappings] = useState<MappingRef[]>([]);
+  const [children, setChildren] = useState<{ label: string; items: NamedRef[] } | null>(null);
 
   async function remove() {
     setBusy(true);
     setError(null);
     setBlockers([]);
-    setChildren([]);
+    setMappings([]);
+    setChildren(null);
     try {
       await api(path, { method: "DELETE" });
       onDeleted();
     } catch (err) {
       setError(errorText(err));
-      type Detail = { flows?: FlowRef[]; datasets?: { id: string; name: string }[] };
-      const detail = err instanceof ApiError ? (err.body as { detail?: Detail } | null)?.detail : undefined;
-      setBlockers(detail?.flows ?? []);
-      setChildren(detail?.datasets ?? []);
+      type Detail = { flows?: FlowRef[]; mappings?: MappingRef[]; datasets?: NamedRef[]; fields?: NamedRef[] };
+      const raw = err instanceof ApiError ? (err.body as { detail?: unknown } | null)?.detail : undefined;
+      const detail: Detail = raw && typeof raw === "object" ? (raw as Detail) : {};
+      setBlockers(detail.flows ?? []);
+      setMappings(detail.mappings ?? []);
+      if (detail.datasets?.length) setChildren({ label: `Datasets of this ${noun}`, items: detail.datasets });
+      else if (detail.fields?.length) setChildren({ label: noun === "field" ? "Nested fields" : `Fields of this ${noun}`, items: detail.fields });
       setConfirming(false);
     } finally {
       setBusy(false);
@@ -59,9 +65,18 @@ export function DeleteSection({ path, noun, name, onDeleted }: { path: string; n
               ))}
             </ul>
           )}
-          {children.length > 0 && (
-            <ul className="blockers" aria-label={`Datasets of this ${noun}`}>
-              {children.map((d) => (
+          {mappings.length > 0 && (
+            <ul className="blockers" aria-label={`Mappings using this ${noun}`}>
+              {mappings.map((m) => (
+                <li key={m.id}>
+                  {m.flow.project_name} › <strong>{m.flow.name}</strong> → <code>{m.target_path}</code>
+                </li>
+              ))}
+            </ul>
+          )}
+          {children && (
+            <ul className="blockers" aria-label={children.label}>
+              {children.items.map((d) => (
                 <li key={d.id}>{d.name}</li>
               ))}
             </ul>

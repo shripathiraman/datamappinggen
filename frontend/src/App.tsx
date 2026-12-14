@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AuthProvider } from "./auth/AuthContext";
 import { RequireAdmin, RequireAuth } from "./auth/guards";
 import { AppShell } from "./components/AppShell";
+import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
@@ -25,6 +26,7 @@ export function App() {
             <Route index element={<HomePage />} />
             <Route path="systems" element={<SystemsPage />} />
             <Route path="systems/:systemId" element={<SystemDetailPage />} />
+            <Route path="datasets/:datasetId" element={<DatasetDetailPage />} />
             <Route
               path="users"
               element={

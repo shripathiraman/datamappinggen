@@ -37,3 +37,29 @@ export async function createUser(page: Page, opts: { username: string; name: str
   await dialog.getByRole("button", { name: "Add user" }).click();
   await expect(page.getByRole("status").getByText(`Added ${opts.username}.`)).toBeVisible();
 }
+
+export async function addSystem(page: Page, name: string) {
+  await page.goto("/systems");
+  await page.getByRole("button", { name: "Add system" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add system" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Kind").selectOption({ label: "Database" });
+  await dialog.getByRole("button", { name: "Add system" }).click();
+  await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
+}
+
+export async function openSystem(page: Page, name: string) {
+  await page.goto("/systems");
+  await page.getByRole("link", { name, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+export async function addDataset(page: Page, opts: { name: string; kind: string; physical?: string }) {
+  await page.getByRole("button", { name: "Add dataset" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add dataset" });
+  await dialog.getByLabel("Name", { exact: true }).fill(opts.name);
+  await dialog.getByLabel("Kind").selectOption({ label: opts.kind });
+  if (opts.physical) await dialog.getByLabel("Physical name").fill(opts.physical);
+  await dialog.getByRole("button", { name: "Add dataset" }).click();
+  return dialog;
+}
