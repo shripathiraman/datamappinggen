@@ -14,6 +14,36 @@ export interface HopField {
 
 export type TransformType = "direct" | "concat" | "lookup" | "constant" | "expression";
 
+/** US-402: the types in the order the dropdown lists them, with a hint for the rule box. */
+export const TRANSFORM_TYPES: { value: TransformType; label: string; placeholder: string }[] = [
+  { value: "direct", label: "Direct", placeholder: "Optional note" },
+  { value: "concat", label: "Concat", placeholder: "e.g. first_name + ' ' + last_name" },
+  { value: "lookup", label: "Lookup", placeholder: "e.g. ref.country by iso2 → name" },
+  { value: "constant", label: "Constant", placeholder: "e.g. 'NEW'" },
+  { value: "expression", label: "Expression", placeholder: "e.g. amount * 100" },
+];
+
+/** What one grid row holds: its sources, type and rule, saved or not. */
+export interface RowValue {
+  source_field_ids: string[];
+  transform_type: TransformType;
+  rule: string | null;
+}
+
+/**
+ * US-402, the same checks as the API (`mappings.service.rule_problem`), so the grid can hold a
+ * half-done row (a concat with no rule yet) instead of sending it to fail. Null when it can be
+ * saved; a direct row with no sources is "not mapped", which is fine too.
+ */
+export function ruleProblem({ source_field_ids, transform_type, rule }: RowValue): string | null {
+  const n = source_field_ids.length;
+  if (transform_type === "direct" && n > 1) return `a direct mapping takes one source field, not ${n}: use concat or expression`;
+  if (transform_type === "constant" && n) return "a constant mapping takes no source fields";
+  if ((transform_type === "concat" || transform_type === "lookup") && !n) return `a ${transform_type} mapping needs at least one source field`;
+  if (transform_type !== "direct" && !rule?.trim()) return `${transform_type === "expression" ? "an" : "a"} ${transform_type} mapping needs a rule`;
+  return null;
+}
+
 export interface Mapping {
   id: string;
   target_field_id: string;
@@ -36,8 +66,12 @@ export interface Hop {
 
 export interface MappingRow {
   target_field_id: string;
-  /** Empty removes the row's mapping. */
+  /** Empty on a direct row removes its mapping; constant and expression rows may have none. */
   source_field_ids: string[];
+  /** Left out: the mapping keeps its type (a new one is direct). */
+  transform_type?: TransformType;
+  /** Left out: the mapping keeps its rule. Blank or null clears it. */
+  rule?: string | null;
 }
 
 const hopPath = (flowId: string, sourceId: string, targetId: string) => `/flows/${flowId}/hops/${sourceId}/${targetId}`;

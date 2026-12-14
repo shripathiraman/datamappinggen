@@ -16,10 +16,10 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from src.audit import load_audit_info
 from src.catalogue.models import Field
-from src.mappings.constants import TransformType
+from src.mappings.constants import NEEDS_RULE, NEEDS_SOURCE, TransformType
 from src.mappings.exceptions import InvalidMapping, NotAdjacent
 from src.mappings.models import Mapping, MappingSource
-from src.mappings.schemas import HopField, HopOut, HopSave, MappingOut
+from src.mappings.schemas import HopField, HopOut, HopSave, MappingOut, MappingRow
 from src.projects.exceptions import FlowNotFound, NodeNotFound
 from src.projects.models import Flow, FlowNode
 from src.projects.nodes import node_outs
@@ -111,12 +111,42 @@ async def get_hop(
     )
 
 
-async def _field_ids(db: AsyncSession, dataset_id: uuid.UUID) -> set[uuid.UUID]:
-    return set(await db.scalars(select(Field.id).where(Field.dataset_id == dataset_id)))
+async def _field_paths(db: AsyncSession, dataset_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    rows = await db.execute(select(Field.id, Field.path).where(Field.dataset_id == dataset_id))
+    return {fid: path for fid, path in rows.all()}
 
 
 def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'s' if n != 1 else ''}"
+
+
+def rule_problem(transform_type: TransformType, rule: str | None, source_count: int) -> str | None:
+    """US-402: why a mapping of this type, rule and number of sources can't be saved, or None.
+    ``direct`` with no sources isn't a problem: it means "not mapped" and removes the row."""
+    if transform_type == TransformType.DIRECT and source_count > 1:
+        return (
+            f"a direct mapping takes one source field, not {source_count}: use concat or expression"
+        )
+    if transform_type == TransformType.CONSTANT and source_count:
+        return "a constant mapping takes no source fields"
+    article = "an" if transform_type == TransformType.EXPRESSION else "a"
+    if transform_type in NEEDS_SOURCE and not source_count:
+        return f"a {transform_type} mapping needs at least one source field"
+    if transform_type in NEEDS_RULE and not rule:
+        return f"{article} {transform_type} mapping needs a rule"
+    return None
+
+
+def _resolve(row: MappingRow, mapping: Mapping | None) -> tuple[TransformType, str | None]:
+    """The type and rule a row ends up with: what it sends, else what the mapping had."""
+    if row.transform_type is not None:
+        transform_type = row.transform_type
+    elif mapping is not None:
+        transform_type = TransformType(mapping.transform_type)
+    else:
+        transform_type = TransformType.DIRECT
+    rule = row.rule if "rule" in row.model_fields_set else (mapping.rule if mapping else None)
+    return transform_type, (rule.strip() or None) if rule else None
 
 
 async def save_hop(
@@ -126,9 +156,9 @@ async def save_hop(
     target_id: uuid.UUID,
     data: HopSave,
 ) -> None:
-    """Sets the source fields of the given target rows in one transaction (a grid edit or a
-    pasted column). An empty source list removes the row's mapping, except a ``constant``
-    one, which has no sources by design (US-402)."""
+    """Sets the sources, type and rule of the given target rows in one transaction (a grid
+    edit or a pasted column). A ``direct`` row with no sources is "not mapped": its mapping
+    goes. Every other row must pass ``rule_problem`` (US-402), or nothing is saved."""
     source, target = await _hop_nodes(db, flow_id, source_id, target_id, lock=True)
     source_ds, target_ds = source.dataset_id, target.dataset_id
     if source_ds is None or target_ds is None:
@@ -138,27 +168,37 @@ async def save_hop(
     targets = [r.target_field_id for r in data.rows]
     if len(set(targets)) != len(targets):
         raise InvalidMapping("Each target field can appear only once in one save.")
-    if stray := set(targets) - await _field_ids(db, target_ds):
+    target_paths = await _field_paths(db, target_ds)
+    if stray := set(targets) - target_paths.keys():
         raise InvalidMapping(
             f"{_plural(len(stray), 'target field')} not in node {target.position}'s dataset."
         )
     rows = {r.target_field_id: list(dict.fromkeys(r.source_field_ids)) for r in data.rows}
     picked = {f for ids in rows.values() for f in ids}
-    if stray := picked - await _field_ids(db, source_ds):
+    if stray := picked - (await _field_paths(db, source_ds)).keys():
         raise InvalidMapping(
             f"{_plural(len(stray), 'source field')} not in node {source.position}'s dataset."
         )
 
     existing = {m.target_field_id: m for m in await _hop_mappings(db, source, target)}
+    resolved = {r.target_field_id: _resolve(r, existing.get(r.target_field_id)) for r in data.rows}
+    problems = [
+        f"{target_paths[t]}: {problem}"
+        for t, (kind, rule) in resolved.items()
+        if (problem := rule_problem(kind, rule, len(rows[t])))
+    ]
+    if problems:
+        more = f" (and {_plural(len(problems) - 1, 'more row')})" if len(problems) > 1 else ""
+        raise InvalidMapping(f"{problems[0]}{more}.")
+
     touched = [existing[t].id for t in rows if t in existing]
     if touched:
         await db.execute(delete(MappingSource).where(MappingSource.mapping_id.in_(touched)))
     kept: list[tuple[Mapping, list[uuid.UUID]]] = []
     for target_field_id, source_ids in rows.items():
         mapping = existing.get(target_field_id)
-        if not source_ids and (
-            mapping is None or mapping.transform_type != TransformType.CONSTANT.value
-        ):
+        transform_type, rule = resolved[target_field_id]
+        if not source_ids and transform_type == TransformType.DIRECT:
             if mapping is not None:
                 await db.delete(mapping)
             continue
@@ -173,6 +213,8 @@ async def save_hop(
             db.add(mapping)
         else:
             flag_modified(mapping, "transform_type")  # new sources = an edit: restamp it
+        mapping.transform_type = transform_type.value
+        mapping.rule = rule
         kept.append((mapping, source_ids))
     try:
         await db.flush()  # mappings first: sources reference them

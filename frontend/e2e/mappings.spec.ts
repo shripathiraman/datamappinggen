@@ -36,6 +36,8 @@ async function seedFlow(page: Page, { scenario = 4 } = {}) {
 
 const grid = (page: Page) => page.getByRole("table", { name: /^Mappings from/ });
 const cell = (page: Page, target: string) => page.getByRole("combobox", { name: `Source for ${target}`, exact: true });
+const transform = (page: Page, target: string) => page.getByRole("combobox", { name: `Transformation for ${target}`, exact: true });
+const rule = (page: Page, target: string) => page.getByRole("textbox", { name: `Rule for ${target}`, exact: true });
 const chips = (page: Page, target: string) => page.getByRole("list", { name: `Sources of ${target}`, exact: true }).getByRole("listitem");
 
 /** Pastes `text` into the focused element the way a browser does for Ctrl+V. */
@@ -77,13 +79,24 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   await expect(page.getByText("Saving…")).toHaveCount(0);
   await expect(page.getByText("1 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
   await page.unroute(/\/mappings$/);
+  // US-402: two sources make the row a concat, which waits for its rule before saving.
+  await expect(transform(page, "customer.name")).toHaveValue("concat");
+  await expect(page.getByText("Not saved: a concat mapping needs a rule.")).toBeVisible();
+  await rule(page, "customer.name").fill("first_name + ' ' + last_name");
+  await rule(page, "customer.name").press("Enter");
+  await expect(page.getByRole("status").getByText("Saved customer.name as concat.")).toBeVisible();
 
   // Saved: a reload shows the same picks in the same order.
   await page.reload();
   await expect(chips(page, "customer.name")).toHaveText(["first_name", "last_name"]);
 
+  // Back to direct: two sources don't fit, so it waits; Backspace drops one and it saves.
+  await expect(rule(page, "customer.name")).toHaveValue("first_name + ' ' + last_name");
+  await transform(page, "customer.name").selectOption("direct");
+  await expect(page.getByText(/Not saved: a direct mapping takes one source field, not 2: use concat or expression/)).toBeVisible();
   // Backspace in an empty cell removes the last pick; the chip button removes one too.
   await cell(page, "customer.name").press("Backspace");
+  await expect(page.getByRole("status").getByText("Mapped customer.name.")).toBeVisible();
   await expect(chips(page, "customer.name")).toHaveText(["first_name"]);
   await page.getByRole("button", { name: "Remove first_name from customer.name" }).click();
   await expect(page.getByRole("status").getByText("Cleared customer.name.")).toBeVisible();
@@ -109,12 +122,17 @@ test("US-401 AC4: Tab moves down the grid and a pasted Excel column fills row by
   // A column copied from Excel (CRLF lines, extra columns ignored), pasted into the first row.
   // A blank cell leaves its row alone; an unknown name is reported, not guessed.
   await pasteInto(page, "customer", "\r\nCUSTOMER_ID\tignored\r\nfirst_name, last_name\r\nemail\r\nnope\r\n");
-  await expect(page.getByRole("status").getByText("Filled 3 rows from the paste.")).toBeVisible();
+  await expect(page.getByRole("status").getByText("Filled 2 rows from the paste.")).toBeVisible();
   await expect(chips(page, "customer.id")).toHaveText(["customer_id"]);
   await expect(chips(page, "customer.name")).toHaveText(["first_name", "last_name"]);
   await expect(chips(page, "customer.email")).toHaveText(["email"]);
   await expect(chips(page, "status")).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText('status: no source field "nope"');
+  // US-402: a two-field cell becomes a concat waiting for its rule, and the paste says so.
+  await expect(page.getByRole("alert")).toContainText("customer.name: a concat mapping needs a rule. Finish it in its row to save it.");
+  await expect(page.getByText("2 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
+  await rule(page, "customer.name").fill("first + last");
+  await rule(page, "customer.name").blur();
   await expect(page.getByText("3 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 
   // Lines past the last row are skipped and said so.
@@ -173,4 +191,90 @@ test("US-401: the grid passes an axe scan and a node without a dataset says what
   });
   await page.goto(`/flows/${empty.id}`);
   await expect(page.getByText("Link a dataset to node 1 and node 2 to map this hop.")).toBeVisible();
+});
+
+test("US-402 AC1: each mapping picks direct, concat, lookup, constant or expression with its rule", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { flow } = await seedFlow(page);
+  await page.goto(`/flows/${flow.id}`);
+  await expect(grid(page)).toBeVisible();
+
+  await expect(transform(page, "customer.id").getByRole("option")).toHaveText(["Direct", "Concat", "Lookup", "Constant", "Expression"]);
+  await expect(transform(page, "customer.id")).toHaveValue("direct");
+
+  // Lookup: pick the source, choose the type; focus goes to the rule, which saves on Enter.
+  await cell(page, "customer.id").fill("customer_id");
+  await cell(page, "customer.id").press("Enter");
+  await expect(page.getByRole("status").getByText("Mapped customer.id.")).toBeVisible();
+  await transform(page, "customer.id").selectOption("lookup");
+  await expect(rule(page, "customer.id")).toBeFocused();
+  await expect(page.getByText("Not saved: a lookup mapping needs a rule.")).toBeVisible();
+  await page.keyboard.type("ref.customer_keys by customer_id");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").getByText("Saved customer.id as lookup.")).toBeVisible();
+
+  // Constant: no source at all; the source cell says so.
+  await rule(page, "status").fill("'ACTIVE'");
+  await transform(page, "status").selectOption("constant");
+  await expect(page.getByRole("status").getByText("Saved status as constant.")).toBeVisible();
+  await expect(grid(page).getByRole("row", { name: /^status/ })).toContainText("No source: a constant");
+
+  // Expression with a source.
+  await cell(page, "customer.email").fill("email");
+  await cell(page, "customer.email").press("Enter");
+  await transform(page, "customer.email").selectOption("expression");
+  await rule(page, "customer.email").fill("lower(email)");
+  await rule(page, "customer.email").blur();
+  await expect(page.getByRole("status").getByText("Saved customer.email as expression.")).toBeVisible();
+  await expect(page.getByText("3 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
+
+  // Escape in the rule box puts the saved rule back; Undo drops an unsaved edit.
+  await rule(page, "customer.email").fill("upper(email)");
+  await rule(page, "customer.email").press("Escape");
+  await expect(rule(page, "customer.email")).toHaveValue("lower(email)");
+  await rule(page, "customer.email").fill("");
+  await rule(page, "customer.email").press("Enter");
+  await expect(page.getByText("Not saved: an expression mapping needs a rule.")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(transform(page, "customer.email")).toHaveValue("expression");
+  await expect(rule(page, "customer.email")).toHaveValue("lower(email)");
+
+  // Saved: a reload shows every type and rule.
+  await page.reload();
+  await expect(transform(page, "customer.id")).toHaveValue("lookup");
+  await expect(rule(page, "customer.id")).toHaveValue("ref.customer_keys by customer_id");
+  await expect(transform(page, "status")).toHaveValue("constant");
+  await expect(rule(page, "status")).toHaveValue("'ACTIVE'");
+  await expect(transform(page, "customer.email")).toHaveValue("expression");
+
+  // A server refusal shows on the row, and the grid goes back to what was saved.
+  await page.route(/\/mappings$/, (route) => route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "status: a constant mapping needs a rule." }) }));
+  await rule(page, "status").fill("'X'");
+  await rule(page, "status").press("Enter");
+  await expect(grid(page).getByRole("row", { name: /^status/ })).toContainText("status: a constant mapping needs a rule.");
+  await expect(rule(page, "status")).toHaveValue("'ACTIVE'");
+  await page.unroute(/\/mappings$/);
+
+  await settleAnimations(page);
+  const results = await new AxeBuilder({ page }).include("section[aria-labelledby='mappings-heading']").analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test("US-402: a direct mapping saved with two sources before types existed is flagged", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { flow } = await seedFlow(page);
+  // The API refuses this now, so fake what an older save left behind.
+  await page.route(/\/hops\/[^/]+\/[^/]+$/, async (route) => {
+    const response = await route.fetch();
+    const hop = await response.json();
+    const name = hop.target_fields.find((f: { path: string }) => f.path === "customer.name");
+    const sources = hop.source_fields.filter((f: { name: string }) => f.name.endsWith("_name")).map((f: { id: string }) => f.id);
+    hop.mappings.push({ id: "legacy", target_field_id: name.id, source_field_ids: sources, transform_type: "direct", rule: null, audit: { created_at: "", created_by: null, updated_at: "", updated_by: null } });
+    await route.fulfill({ response, json: hop });
+  });
+  await page.goto(`/flows/${flow.id}`);
+  await expect(chips(page, "customer.name")).toHaveText(["first_name", "last_name"]);
+  await expect(grid(page).getByRole("row", { name: /^name/ })).toContainText("Saved before types existed: a direct mapping takes one source.");
+  await transform(page, "customer.name").selectOption("concat");
+  await expect(page.getByText("Not saved: a concat mapping needs a rule.")).toBeVisible();
 });

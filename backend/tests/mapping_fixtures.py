@@ -85,12 +85,23 @@ async def chain(client: AsyncClient, name: str = "Checkout") -> Chain:
     return c
 
 
-async def save(client: AsyncClient, url: str, rows: dict[str, list[str]]) -> dict:
-    """PUTs {target_field_id: [source_field_id, ...]} to a hop and returns the hop."""
-    body = {"rows": [{"target_field_id": t, "source_field_ids": s} for t, s in rows.items()]}
+async def save(client: AsyncClient, url: str, rows: dict[str, list[str] | dict]) -> dict:
+    """PUTs {target_field_id: [source_field_id, ...]} to a hop and returns the hop. A dict
+    value is the rest of the row: {"source_field_ids": [...], "transform_type": ..., ...}."""
+    body = {
+        "rows": [
+            {"target_field_id": t, **(s if isinstance(s, dict) else {"source_field_ids": s})}
+            for t, s in rows.items()
+        ]
+    }
     r = await client.put(f"{url}/mappings", json=body)
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def concat(*source_ids: str, rule: str = "Join with a space") -> dict:
+    """A concat row for ``save``: several sources need a type other than direct (US-402)."""
+    return {"source_field_ids": list(source_ids), "transform_type": "concat", "rule": rule}
 
 
 async def map_both_hops(client: AsyncClient, c: Chain) -> None:
@@ -109,7 +120,7 @@ async def map_both_hops(client: AsyncClient, c: Chain) -> None:
         c.hop(1),
         {
             db["email"]: [api["order.email"]],
-            db["full_name"]: [api["order.name"], api["order.email"]],
+            db["full_name"]: concat(api["order.name"], api["order.email"]),
             db["amount"]: [api["order.amount"]],
         },
     )

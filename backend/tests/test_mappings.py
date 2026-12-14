@@ -5,7 +5,7 @@ import uuid
 from httpx import AsyncClient
 
 from tests.conftest import LoginAs
-from tests.mapping_fixtures import chain, map_both_hops, save
+from tests.mapping_fixtures import chain, concat, map_both_hops, save
 
 
 async def test_hop_lists_target_fields_as_tree_and_source_fields(
@@ -35,7 +35,7 @@ async def test_save_sets_ordered_sources_and_empty_list_removes(admin: AsyncClie
         admin,
         c.hop(1),
         {
-            db["full_name"]: [api["order.name"], api["order.email"], api["order.name"]],
+            db["full_name"]: concat(api["order.name"], api["order.email"], api["order.name"]),
             db["email"]: [api["order.email"]],
         },
     )
@@ -49,9 +49,10 @@ async def test_save_sets_ordered_sources_and_empty_list_removes(admin: AsyncClie
     hop = await save(admin, c.hop(1), {db["email"]: []})
     assert [m["target_field_id"] for m in hop["mappings"]] == [db["full_name"]]
 
-    # Replacing the sources edits the same mapping.
+    # Replacing the sources edits the same mapping (and keeps its type and rule).
     first = hop["mappings"][0]
     hop = await save(admin, c.hop(1), {db["full_name"]: [api["order.email"]]})
+    assert hop["mappings"][0]["transform_type"] == "concat"
     assert hop["mappings"][0]["id"] == first["id"]
     assert hop["mappings"][0]["source_field_ids"] == [api["order.email"]]
     assert hop["mappings"][0]["audit"]["updated_at"] >= first["audit"]["updated_at"]
