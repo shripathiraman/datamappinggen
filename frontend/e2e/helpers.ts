@@ -102,3 +102,27 @@ export async function settleAnimations(page: Page) {
     }
   });
 }
+
+/** US-302/303: sign in as admin, add a project and open it. Returns the project name. */
+export async function openNewProject(page: Page, { signedIn = false } = {}) {
+  const name = unique("Retail");
+  if (!signedIn) await signIn(page, ADMIN.username, ADMIN.password);
+  await addProject(page, { name });
+  await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
+  await page.getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  return name;
+}
+
+/** US-302: on a project page, create a flow from a template (or "Blank"). */
+export async function newFlow(page: Page, name: string, template: RegExp | string) {
+  await page.getByRole("button", { name: "New flow" }).click();
+  const dialog = page.getByRole("dialog", { name: "New flow" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("radio", { name: template }).check();
+  await dialog.getByRole("button", { name: "Create flow" }).click();
+  return dialog;
+}
+
+/** The node cards of the open flow, in position order. */
+export const flowNodes = (page: Page) => page.getByRole("list", { name: "Nodes in order" }).getByRole("listitem");

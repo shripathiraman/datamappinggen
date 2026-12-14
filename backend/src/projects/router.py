@@ -4,13 +4,16 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response
 
 from src.auth.dependencies import CurrentUser, DbSession, Writer
-from src.projects import flows, service
+from src.projects import flows, nodes, service
 from src.projects.schemas import (
     FlowCreate,
     FlowOut,
     FlowSummary,
     FlowTemplateOut,
     FlowUpdate,
+    NodeCreate,
+    NodeOrder,
+    NodeUpdate,
     ProjectCreate,
     ProjectOut,
     ProjectUpdate,
@@ -103,3 +106,54 @@ async def delete_flow(flow_id: uuid.UUID, _: Writer, db: DbSession) -> Response:
     """Deletes the flow with its nodes and mappings. Catalogue entries stay."""
     await flows.delete_flow(db, flow_id)
     return Response(status_code=204)
+
+
+# --- Nodes (US-303) -------------------------------------------------------------------------
+
+ConfirmMappings = Annotated[
+    int | None,
+    Query(
+        ge=0,
+        description="How many mappings the user agreed to delete with this change "
+        "(from the 409). Must match the current count.",
+    ),
+]
+_DROPS = {409: {"description": "The change deletes mappings and confirm isn't their count"}}
+
+
+@flows_router.post(
+    "/flows/{flow_id}/nodes", response_model=FlowOut, status_code=201, responses=_DROPS
+)
+async def add_node(
+    flow_id: uuid.UUID, body: NodeCreate, _: Writer, db: DbSession, confirm: ConfirmMappings = None
+) -> FlowOut:
+    """Adds a node at ``position`` (default: the end) and returns the whole flow."""
+    await nodes.add_node(db, flow_id, body, confirm=confirm)
+    return await flows.flow_out(db, await flows.get_flow(db, flow_id))
+
+
+@flows_router.patch("/nodes/{node_id}", response_model=FlowOut, responses=_DROPS)
+async def update_node(
+    node_id: uuid.UUID, body: NodeUpdate, _: Writer, db: DbSession, confirm: ConfirmMappings = None
+) -> FlowOut:
+    """Changes a node's type or label, or links it to another dataset (null unlinks)."""
+    flow_id = await nodes.update_node(db, node_id, body, confirm=confirm)
+    return await flows.flow_out(db, await flows.get_flow(db, flow_id))
+
+
+@flows_router.put("/flows/{flow_id}/node-order", response_model=FlowOut, responses=_DROPS)
+async def reorder_nodes(
+    flow_id: uuid.UUID, body: NodeOrder, _: Writer, db: DbSession, confirm: ConfirmMappings = None
+) -> FlowOut:
+    """Puts the flow's nodes in the given order; positions become 1..n."""
+    await nodes.reorder_nodes(db, flow_id, body, confirm=confirm)
+    return await flows.flow_out(db, await flows.get_flow(db, flow_id))
+
+
+@flows_router.delete("/nodes/{node_id}", response_model=FlowOut, responses=_DROPS)
+async def delete_node(
+    node_id: uuid.UUID, _: Writer, db: DbSession, confirm: ConfirmMappings = None
+) -> FlowOut:
+    """Removes a node (and its mappings) and returns the renumbered flow."""
+    flow_id = await nodes.delete_node(db, node_id, confirm=confirm)
+    return await flows.flow_out(db, await flows.get_flow(db, flow_id))

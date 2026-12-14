@@ -10,13 +10,13 @@ from src.audit import load_audit_info
 from src.projects.constants import SCENARIO_TEMPLATES
 from src.projects.exceptions import FlowNameTaken, FlowNotFound, ProjectNotFound
 from src.projects.models import Flow, FlowNode, Project
+from src.projects.nodes import node_outs
 from src.projects.schemas import (
     FlowCreate,
     FlowOut,
     FlowSummary,
     FlowTemplateOut,
     FlowUpdate,
-    NodeOut,
 )
 
 
@@ -65,16 +65,12 @@ async def flow_out(db: AsyncSession, flow: Flow) -> FlowOut:
     project = await db.get(Project, flow.project_id)
     if project is None:  # deleted since the flow was read
         raise FlowNotFound()
-    nodes = list(
-        await db.scalars(
-            select(FlowNode).where(FlowNode.flow_id == flow.id).order_by(FlowNode.position)
-        )
-    )
+    nodes = await node_outs(db, flow.id)
     summary = (await _summaries(db, [flow]))[0]
     return FlowOut(
         **summary.model_dump(),
         project_name=project.name,
-        nodes=[NodeOut.model_validate(n) for n in nodes],
+        nodes=nodes,
     )
 
 

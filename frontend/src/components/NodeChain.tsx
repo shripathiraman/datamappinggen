@@ -1,4 +1,4 @@
-import { ArrowRight, Database, FileText, Monitor, Webhook, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Database, FileText, Monitor, Pencil, Webhook, type LucideIcon } from "lucide-react";
 import type { FlowNode, NodeType } from "../api/types";
 
 const NODE_ICON: Record<NodeType, LucideIcon> = {
@@ -14,8 +14,15 @@ export function ChainPreview({ types }: { types: NodeType[] }) {
   return <span className="chain-preview">{types.join(" → ")}</span>;
 }
 
-/** US-302: the flow's nodes, left to right in position order. */
-export function NodeChain({ nodes }: { nodes: FlowNode[] }) {
+interface Edit {
+  onEdit: (node: FlowNode) => void;
+  /** Move a node one step earlier (-1) or later (+1). */
+  onMove: (node: FlowNode, by: -1 | 1) => void;
+  busy: boolean;
+}
+
+/** US-302/303: the flow's nodes, left to right in position order; writers get edit and move buttons. */
+export function NodeChain({ nodes, edit }: { nodes: FlowNode[]; edit?: Edit }) {
   return (
     <ol className="chain" aria-label="Nodes in order">
       {nodes.map((n, i) => {
@@ -28,7 +35,39 @@ export function NodeChain({ nodes }: { nodes: FlowNode[] }) {
                 <Icon aria-hidden size={18} />
                 {n.node_type}
               </span>
-              <span className="chain__dataset">{n.label ?? (n.dataset_id ? "Linked dataset" : "No dataset yet")}</span>
+              {n.dataset ? (
+                <span className="chain__label">
+                  {n.dataset.system_name} › <strong>{n.dataset.name}</strong>
+                </span>
+              ) : (
+                <span className="chain__dataset">No dataset yet</span>
+              )}
+              {n.label && <span className="chain__dataset">{n.label}</span>}
+              {edit && (
+                <span className="chain__tools">
+                  <button type="button" className="btn btn--ghost btn--icon" aria-label={`Edit node ${n.position}`} onClick={() => edit.onEdit(n)}>
+                    <Pencil aria-hidden size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--icon"
+                    aria-label={`Move node ${n.position} earlier`}
+                    disabled={edit.busy || i === 0}
+                    onClick={() => edit.onMove(n, -1)}
+                  >
+                    <ChevronLeft aria-hidden size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--icon"
+                    aria-label={`Move node ${n.position} later`}
+                    disabled={edit.busy || i === nodes.length - 1}
+                    onClick={() => edit.onMove(n, 1)}
+                  >
+                    <ChevronRight aria-hidden size={16} />
+                  </button>
+                </span>
+              )}
             </div>
             {i < nodes.length - 1 && <ArrowRight aria-hidden className="chain__arrow" size={20} />}
           </li>

@@ -1,16 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, errorText } from "../api/client";
-import { FLOW_STATUS_LABEL, type Flow, type FlowStatus, type FlowTemplate } from "../api/types";
+import { FLOW_STATUS_LABEL, type Flow, type FlowNode, type FlowStatus, type FlowTemplate } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { NodeChain } from "../components/NodeChain";
+import { nodeApi } from "../api/nodes";
+import { MappingWarning, NodeForm, RemoveNode } from "../components/NodeEditor";
+import { useNodeCalls } from "../components/useNodeCalls";
 import { scenarioLabel } from "../api/flows";
 
-/** US-302: one flow and its node chain. Editing nodes arrives with US-303. */
+/** US-302: one flow and its node chain; US-303: add, edit, move and remove its nodes. */
 export function FlowPage() {
   const { flowId = "" } = useParams();
   return <FlowDetail key={flowId} flowId={flowId} />;
@@ -27,6 +30,31 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // US-303: which node dialog is open ("new" = Add node).
+  const [nodeDialog, setNodeDialog] = useState<FlowNode | "new" | null>(null);
+  const onFlow = (f: Flow, message: string) => {
+    setFlow(f);
+    setNotice(message);
+  };
+  // Moves run from the chain itself; the dialog has its own calls so its warning shows inside it.
+  const moves = useNodeCalls(onFlow);
+  const dialogCalls = useNodeCalls(onFlow);
+
+  function move(node: FlowNode, by: -1 | 1) {
+    if (!flow) return;
+    const ids = flow.nodes.map((n) => n.id);
+    const i = ids.indexOf(node.id);
+    ids.splice(i, 1);
+    ids.splice(i + by, 0, node.id);
+    void moves.run(nodeApi.reorder(flow.id, ids), `Moved node ${node.position} to position ${node.position + by}.`);
+  }
+
+  function openNode(target: FlowNode | "new") {
+    dialogCalls.cancel();
+    dialogCalls.clearError();
+    setNodeDialog(target);
+  }
+  const editingNode = nodeDialog === "new" || nodeDialog === null ? null : flow?.nodes.find((n) => n.id === nodeDialog.id) ?? null;
 
   useEffect(() => {
     let current = true;
@@ -86,18 +114,44 @@ function FlowDetail({ flowId }: { flowId: string }) {
 
       {flow && (
         <section aria-labelledby="nodes-heading" className="stack stack--tight">
-          <h2 id="nodes-heading" className="section-title">
-            Nodes
-          </h2>
+          <div className="section-head">
+            <h2 id="nodes-heading" className="section-title">
+              Nodes
+            </h2>
+            {canWrite && (
+              <button type="button" className="btn btn--primary" onClick={() => openNode("new")}>
+                Add node
+              </button>
+            )}
+          </div>
+          {moves.error && (
+            <p className="alert alert--error" role="alert">
+              {moves.error}
+            </p>
+          )}
+          {moves.pending && <MappingWarning detail={moves.pending.detail} busy={moves.busy} onConfirm={() => void moves.confirm()} onCancel={moves.cancel} />}
           {flow.nodes.length === 0 ? (
             <div className="empty">
               <p>This flow has no nodes yet.</p>
             </div>
           ) : (
-            <NodeChain nodes={flow.nodes} />
+            <NodeChain nodes={flow.nodes} edit={canWrite ? { onEdit: openNode, onMove: move, busy: moves.busy || moves.pending !== null } : undefined} />
           )}
         </section>
       )}
+
+      <Dialog
+        open={flow !== null && (nodeDialog === "new" || editingNode !== null)}
+        title={nodeDialog === "new" ? "Add node" : `Node ${editingNode?.position ?? ""}`}
+        onClose={() => setNodeDialog(null)}
+      >
+        {flow && (nodeDialog === "new" || editingNode) && (
+          <div className="stack">
+            <NodeForm key={editingNode?.id ?? "new"} flow={flow} node={editingNode} calls={dialogCalls} onDone={() => setNodeDialog(null)} />
+            {editingNode && <RemoveNode node={editingNode} calls={dialogCalls} onDone={() => setNodeDialog(null)} />}
+          </div>
+        )}
+      </Dialog>
 
       <Dialog open={editing && flow !== null} title={flow?.name ?? ""} onClose={() => setEditing(false)}>
         {flow && (

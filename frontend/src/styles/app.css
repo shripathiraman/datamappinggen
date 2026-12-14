@@ -75,6 +75,7 @@ a { color: var(--accent); }
 
 .alert { padding: var(--space-3) var(--space-4); border-radius: var(--radius); border-left: 4px solid; }
 .alert--error { background: var(--danger-wash); border-color: var(--danger); color: var(--danger-text); }
+.alert--warn { background: var(--warn-wash); border-color: var(--warn); color: var(--text); }
 .alert--ok { background: var(--accent-wash); border-color: var(--accent); color: var(--accent-strong); margin-bottom: var(--space-4); }
 
 .stack { display: grid; gap: var(--space-4); }
@@ -362,6 +363,22 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .chain__type { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 600; color: var(--text); }
 .chain__dataset { font-size: var(--step--1); color: var(--text-2); font-style: italic; }
 .chain__arrow { color: var(--text-2); flex: none; }
+/* US-303: node actions and the dataset picker */
+.chain__label { font-size: var(--step--1); color: var(--text); }
+.chain__tools { display: flex; gap: var(--space-1); margin-top: var(--space-1); }
+.chain__tools .btn--icon { width: 36px; min-height: 36px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.picker__current { margin: 0; font-size: var(--step--1); }
+.picker__hits { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); max-height: 240px; overflow-y: auto; }
+.picker__hit {
+  width: 100%; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3);
+  padding: var(--space-2) var(--space-3); font: inherit; text-align: left; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
+}
+.picker__hit:hover { border-color: var(--border-strong); }
+.picker__hit[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
+.picker__kind { font-size: var(--step--1); color: var(--text-2); flex: none; }
+.picker__new { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); }
 .chain-preview { font-family: var(--font-mono, monospace); color: var(--text-2); }
 .templates { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .templates legend { grid-column: 1 / -1; }

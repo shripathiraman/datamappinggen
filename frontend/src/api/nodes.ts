@@ -1,0 +1,28 @@
+import { api, ApiError } from "./client";
+import type { Flow, FlowNode, MappingDropDetail } from "./types";
+
+/** US-303: node calls of the flow screen. */
+
+/** A node call that may come back 409 "this deletes N mappings"; `confirm` repeats it with N. */
+export type NodeCall = (confirm?: number) => Promise<Flow>;
+
+export function mappingDrop(err: unknown): MappingDropDetail | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const detail = (err.body as { detail?: unknown } | null)?.detail;
+  if (detail && typeof detail === "object" && "mapping_count" in detail) return detail as MappingDropDetail;
+  return null;
+}
+
+const withConfirm = (path: string, confirm?: number) => (confirm === undefined ? path : `${path}?confirm=${confirm}`);
+
+export const nodeApi = {
+  add: (flowId: string, body: object): NodeCall => (c) => api<Flow>(withConfirm(`/flows/${flowId}/nodes`, c), { method: "POST", body }),
+  update: (nodeId: string, body: object): NodeCall => (c) => api<Flow>(withConfirm(`/nodes/${nodeId}`, c), { method: "PATCH", body }),
+  reorder: (flowId: string, nodeIds: string[]): NodeCall => (c) =>
+    api<Flow>(withConfirm(`/flows/${flowId}/node-order`, c), { method: "PUT", body: { node_ids: nodeIds } }),
+  remove: (nodeId: string): NodeCall => (c) => api<Flow>(withConfirm(`/nodes/${nodeId}`, c), { method: "DELETE" }),
+};
+
+/** "DB · Shop › orders", or just the type when the node has no dataset. */
+export const nodeName = (n: FlowNode) => (n.dataset ? `${n.node_type} · ${n.dataset.system_name} › ${n.dataset.name}` : n.node_type);
+

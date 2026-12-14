@@ -54,12 +54,49 @@ class FlowUpdate(CustomModel):
     status: FlowStatus | None = None
 
 
+class NodeDataset(CustomModel):
+    """The catalogue dataset a node is linked to, with its system, for display."""
+
+    id: uuid.UUID
+    name: str
+    kind: str
+    system_id: uuid.UUID
+    system_name: str
+
+
 class NodeOut(CustomModel):
     id: uuid.UUID
     position: int
     node_type: NodeType
     dataset_id: uuid.UUID | None
+    dataset: NodeDataset | None = None
     label: str | None
+
+
+# --- Nodes (US-303) -------------------------------------------------------------------------
+
+
+class NodeCreate(CustomModel):
+    node_type: NodeType
+    dataset_id: uuid.UUID | None = None
+    label: OptionalText = Field(default=None, max_length=128)
+    position: int | None = Field(
+        default=None, ge=1, description="Where to insert (1..n+1); omitted adds it at the end"
+    )
+
+
+class NodeUpdate(CustomModel):
+    node_type: NodeType | None = None
+    dataset_id: uuid.UUID | None = Field(
+        default=None, description="A dataset id links the node; an explicit null unlinks it"
+    )
+    label: OptionalText = Field(default=None, max_length=128)
+
+
+class NodeOrder(CustomModel):
+    node_ids: list[uuid.UUID] = Field(
+        description="Every node of the flow, once each, in the new order"
+    )
 
 
 class FlowSummary(CustomModel):

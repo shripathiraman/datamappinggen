@@ -1,27 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { addProject, ADMIN, createUser, settleAnimations, signIn, signOut, unique } from "./helpers";
+import { createUser, newFlow, openNewProject, settleAnimations, signIn, signOut, unique } from "./helpers";
 
 // US-302 (#18): create a flow from one of the five scenario templates, or blank.
-
-async function openNewProject(page: Page) {
-  const name = unique("Retail");
-  await signIn(page, ADMIN.username, ADMIN.password);
-  await addProject(page, { name });
-  await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
-  await page.getByRole("link", { name }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  return name;
-}
-
-async function newFlow(page: Page, name: string, template: RegExp | string) {
-  await page.getByRole("button", { name: "New flow" }).click();
-  const dialog = page.getByRole("dialog", { name: "New flow" });
-  await dialog.getByLabel("Name").fill(name);
-  await dialog.getByRole("radio", { name: template }).check();
-  await dialog.getByRole("button", { name: "Create flow" }).click();
-  return dialog;
-}
 
 const nodes = (page: Page) => page.getByRole("list", { name: "Nodes in order" }).getByRole("listitem");
 
