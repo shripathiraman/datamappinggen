@@ -134,15 +134,25 @@ async def delete_system(db: AsyncSession, system_id: uuid.UUID) -> None:
     flows = await flows_using_system(db, system.id)
     if flows:
         raise SystemInUse(flows)
+    system_id = system.id  # rollback expires the instance; keep the id
+    await _raise_if_system_has_datasets(db, system_id)
+    await db.delete(system)
+    try:
+        await db.commit()
+    except IntegrityError:  # a dataset was added meanwhile; the FK is RESTRICT
+        await db.rollback()
+        await _raise_if_system_has_datasets(db, system_id)
+        raise
+
+
+async def _raise_if_system_has_datasets(db: AsyncSession, system_id: uuid.UUID) -> None:
     datasets = list(
         await db.scalars(
-            select(Dataset).where(Dataset.system_id == system.id).order_by(func.lower(Dataset.name))
+            select(Dataset).where(Dataset.system_id == system_id).order_by(func.lower(Dataset.name))
         )
     )
     if datasets:
         raise SystemHasDatasets(datasets)
-    await db.delete(system)
-    await db.commit()
 
 
 # --- Datasets (US-202) -------------------------------------------------------------------
@@ -292,9 +302,23 @@ def build_path(parent: Field | None, name: str, is_array: bool) -> str:
     return f"{parent.path}{PATH_SEPARATOR}{seg}" if parent else seg
 
 
+def _path_bytes(path: str) -> int:
+    return len(path.encode("utf-8"))
+
+
 def _check_path_length(longest: int) -> None:
+    """``longest`` is in UTF-8 bytes, not characters.
+
+    The unique btree index on (dataset_id, path) can't hold a row over ~2.7 kB, and a
+    2048-character path in a non-Latin script is up to 8 kB. Capping bytes keeps every
+    path indexable; for plain ASCII names bytes and characters are the same.
+    """
     if longest > PATH_MAX:
-        raise InvalidField(f"The full path would be longer than {PATH_MAX} characters")
+        raise InvalidField(
+            f"The full path is too long: {longest} bytes, limit {PATH_MAX}. "
+            "Letters outside basic Latin (accents, Cyrillic, Chinese, emoji) count as 2 to 4 "
+            "bytes each, so shorten the names or nest fewer levels."
+        )
 
 
 def _check_sizes(precision: int | None, scale: int | None) -> None:
@@ -460,7 +484,7 @@ async def create_field(db: AsyncSession, dataset_id: uuid.UUID, data: FieldCreat
         values.update(name=leaf.name, is_array=leaf.is_array)
         # Canonical form: `"sku"` is stored as `sku`, `"a b"` stays quoted.
         path = PATH_SEPARATOR.join(path_segment(s.name, s.is_array) for s in [*ancestors, leaf])
-        _check_path_length(len(path))  # ancestors' paths are prefixes, so shorter
+        _check_path_length(_path_bytes(path))  # ancestors' paths are prefixes, so shorter
         if await _path_taken(db, dataset_id, path):
             raise FieldPathTaken(path)
         await _check_case(db, dataset, path)
@@ -477,7 +501,7 @@ async def create_field(db: AsyncSession, dataset_id: uuid.UUID, data: FieldCreat
             if parent is None or parent.dataset_id != dataset_id:
                 raise ParentFieldNotFound()
         path = build_path(parent, data.name or "", data.is_array)
-        _check_path_length(len(path))
+        _check_path_length(_path_bytes(path))
         if await _path_taken(db, dataset_id, path):
             raise FieldPathTaken(path)
         await _check_array_twin(db, dataset_id, parent, data.name or "", data.is_array)
@@ -512,8 +536,11 @@ async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate)
             Field.dataset_id == field.dataset_id,
             Field.path.startswith(old_path + PATH_SEPARATOR, autoescape=True),
         )
-        longest = await db.scalar(select(func.max(func.length(Field.path))).where(*descendants))
-        _check_path_length(max(len(new_path), (longest or 0) + len(new_path) - len(old_path)))
+        longest = await db.scalar(
+            select(func.max(func.octet_length(Field.path))).where(*descendants)
+        )
+        new_bytes, old_bytes = _path_bytes(new_path), _path_bytes(old_path)
+        _check_path_length(max(new_bytes, (longest or 0) + new_bytes - old_bytes))
         if await _path_taken(db, field.dataset_id, new_path, exclude=field.id):
             raise FieldPathTaken(new_path)
         await _check_array_twin(

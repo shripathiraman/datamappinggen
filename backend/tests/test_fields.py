@@ -1,5 +1,6 @@
 """US-203 Manage fields (and the nested-field rules of ADR-0002 this story already relies on)."""
 
+import random
 import uuid
 
 import pytest
@@ -321,7 +322,7 @@ async def test_scale_larger_than_precision_is_rejected_on_update(admin: AsyncCli
 
 
 async def test_path_longer_than_the_column_is_a_clear_error(admin: AsyncClient) -> None:
-    """Paths are capped at 2048 chars; overflow is a 422, not a database error."""
+    """Paths are capped at 2048 bytes; overflow is a 422, not a database error."""
     orders = await make_dataset(admin)
     ids: list[str] = []
     for i in range(7):  # 7 levels of 256-char names: path is 7 * 256 + 6 dots = 1798 chars
@@ -339,11 +340,60 @@ async def test_path_longer_than_the_column_is_a_clear_error(admin: AsyncClient) 
         json={"name": "y" * 250, "data_type": "string", "parent_field_id": ids[-1]},
     )
     assert r.status_code == 422
-    assert r.json()["detail"] == "The full path would be longer than 2048 characters"
+    assert r.json()["detail"].startswith("The full path is too long: 2049 bytes, limit 2048.")
 
     # A rename that needs quotes adds 2 chars to every descendant: the leaf would overflow.
     r = await admin.patch(f"/api/fields/{ids[0]}", json={"name": "a b" + "n" * 253})
     assert r.status_code == 422
+    assert (await admin.get(f"/api/fields/{leaf['id']}")).json()["path"] == leaf["path"]
+
+
+def cjk(n: int, seed: int) -> str:
+    """n random CJK ideographs (3 UTF-8 bytes each). Random so Postgres can't compress them
+    below the btree row limit, which is what turned long non-Latin paths into a 500."""
+    rng = random.Random(seed)  # noqa: S311 - test data, not secrets
+    return "".join(chr(rng.randrange(0x4E00, 0x9FFF)) for _ in range(n))
+
+
+async def test_long_non_latin_path_is_a_clear_error_not_a_500(admin: AsyncClient) -> None:
+    """Review of PR #69: 1007 characters is under the old 2048-character cap, but ~3 kB in
+    UTF-8 overflowed the (dataset_id, path) index and the API answered 500."""
+    orders = await make_dataset(admin)
+    path = ".".join(f'"{cjk(250, seed)}"' for seed in range(4))
+    assert len(path) < 2048 < len(path.encode())
+    r = await admin.post(
+        f"/api/datasets/{orders['id']}/fields", json={"path": path, "data_type": "string"}
+    )
+    assert r.status_code == 422, r.text
+    assert "bytes, limit 2048" in r.json()["detail"]
+    assert (await admin.get(f"/api/datasets/{orders['id']}/fields")).json() == []
+
+
+async def test_non_latin_path_up_to_the_byte_limit_is_stored(admin: AsyncClient) -> None:
+    orders = await make_dataset(admin)
+    ids: list[str] = []
+    for seed in range(3):  # 3 quoted 200-ideograph names: 3 * 602 bytes + 2 dots = 1808
+        body = {"name": cjk(200, seed), "data_type": "object"}
+        ids.append(
+            (await add(admin, orders["id"], **body, parent_field_id=ids[-1] if ids else None))["id"]
+        )
+    leaf = await add(
+        admin, orders["id"], name=cjk(79, 9), data_type="string", parent_field_id=ids[-1]
+    )
+    assert len(leaf["path"].encode()) == 2048  # exactly at the limit is indexable
+
+    r = await admin.post(
+        f"/api/datasets/{orders['id']}/fields",
+        json={"name": cjk(80, 10), "data_type": "string", "parent_field_id": ids[-1]},
+    )
+    assert r.status_code == 422
+    assert r.json()["detail"].startswith("The full path is too long: 2051 bytes, limit 2048.")
+
+    # A rename to fewer characters can still add bytes: 151 four-byte emoji (604 bytes)
+    # replace 200 ideographs (600 bytes), so the leaf would grow to 2052 bytes.
+    r = await admin.patch(f"/api/fields/{ids[0]}", json={"name": "\U0001f600" * 151})
+    assert r.status_code == 422
+    assert "bytes, limit 2048" in r.json()["detail"]
     assert (await admin.get(f"/api/fields/{leaf['id']}")).json()["path"] == leaf["path"]
 
 

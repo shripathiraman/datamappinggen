@@ -139,3 +139,33 @@ async def test_missing_system_is_404(admin: AsyncClient) -> None:
 async def test_blank_optional_text_is_stored_as_null(admin: AsyncClient) -> None:
     system = await create(admin, owner="  ", description="")
     assert (system["owner"], system["description"]) == (None, None)
+
+
+async def test_dataset_added_during_delete_is_a_409_not_a_500(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of PR #69: a dataset added between the "has datasets?" check and the commit
+    tripped the RESTRICT foreign key and the API answered 500. It must answer like the
+    normal check does. The race is simulated by letting the first check see no datasets."""
+    system = await create(admin)
+    r = await admin.post(
+        f"/api/systems/{system['id']}/datasets", json={"name": "Accounts", "kind": "table"}
+    )
+    assert r.status_code == 201, r.text
+    real_check = service._raise_if_system_has_datasets
+    calls = 0
+
+    async def check_misses_new_dataset_once(db: object, system_id: uuid.UUID) -> None:
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            await real_check(db, system_id)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(service, "_raise_if_system_has_datasets", check_misses_new_dataset_once)
+    r = await admin.delete(f"/api/systems/{system['id']}")
+    assert r.status_code == 409, r.text
+    assert calls == 2
+    detail = r.json()["detail"]
+    assert detail["message"] == "This system has 1 dataset. Delete them first."
+    assert [d["name"] for d in detail["datasets"]] == ["Accounts"]
+    assert (await admin.get(f"/api/systems/{system['id']}")).status_code == 200
