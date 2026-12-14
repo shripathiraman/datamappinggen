@@ -5,9 +5,8 @@ import uuid
 import pytest
 from httpx import AsyncClient
 
-from src.catalogue import service
-from src.catalogue.schemas import FlowRef
 from tests.conftest import LoginAs
+from tests.mapping_fixtures import chain, map_both_hops
 
 ORDERS = {"name": "Orders", "kind": "table", "physical_name": "dbo.orders"}
 
@@ -145,21 +144,15 @@ async def test_unused_dataset_can_be_deleted(admin: AsyncClient) -> None:
     assert (await admin.get(f"/api/datasets/{dataset['id']}")).status_code == 404
 
 
-async def test_delete_is_blocked_while_flows_use_the_dataset(
-    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """FR-7. Flows arrive in E3/E4; until then the lookup is stubbed, like the system guard."""
-    crm = await make_system(admin)
-    dataset = await create(admin, crm["id"])
-    flow = FlowRef(id=uuid.uuid4(), name="Orders to DWH", project_id=uuid.uuid4(), project_name="R")
-
-    async def used(_db: object, dataset_id: uuid.UUID) -> list[FlowRef]:
-        return [flow] if str(dataset_id) == dataset["id"] else []
-
-    monkeypatch.setattr(service, "flows_using_dataset", used)
+async def test_delete_is_blocked_while_flows_use_the_dataset(admin: AsyncClient) -> None:
+    """FR-7, with a real flow mapping the dataset's fields."""
+    c = await chain(admin)
+    await map_both_hops(admin, c)
+    dataset = c.datasets[1]
     r = await admin.delete(f"/api/datasets/{dataset['id']}")
     assert r.status_code == 409
     assert r.json()["detail"]["message"].startswith("This dataset is used by 1 flow.")
+    assert r.json()["detail"]["flows"][0]["id"] == c.flow["id"]
     assert (await admin.get(f"/api/datasets/{dataset['id']}")).status_code == 200
 
 

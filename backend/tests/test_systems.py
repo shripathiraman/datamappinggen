@@ -6,8 +6,8 @@ import pytest
 from httpx import AsyncClient
 
 from src.catalogue import service
-from src.catalogue.schemas import FlowRef
 from tests.conftest import LoginAs
+from tests.mapping_fixtures import chain, map_both_hops
 
 CRM = {"name": "CRM", "kind": "application", "owner": "Sales IT", "description": "Customers"}
 
@@ -100,30 +100,22 @@ async def test_unused_system_can_be_deleted(admin: AsyncClient) -> None:
     assert (await admin.get(f"/api/systems/{system['id']}")).status_code == 404
 
 
-async def test_delete_is_blocked_and_lists_referencing_flows(
-    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """AC3. Flows/mappings arrive in E3/E4; until then the usage lookup is stubbed here and
-    the mapping story swaps this for a real flow + mapping fixture."""
-    system = await create(admin)
-    flow = FlowRef(
-        id=uuid.uuid4(), name="Orders to DWH", project_id=uuid.uuid4(), project_name="Retail"
-    )
-
-    async def used(_db: object, system_id: uuid.UUID) -> list[FlowRef]:
-        return [flow] if str(system_id) == system["id"] else []
-
-    monkeypatch.setattr(service, "flows_using_system", used)
+async def test_delete_is_blocked_and_lists_referencing_flows(admin: AsyncClient) -> None:
+    """AC3, with a real flow whose mapped node sits on one of the system's datasets."""
+    c = await chain(admin)
+    await map_both_hops(admin, c)
+    system = c.systems[2]
     r = await admin.delete(f"/api/systems/{system['id']}")
     assert r.status_code == 409
     detail = r.json()["detail"]
     assert detail["message"].startswith("This system is used by 1 flow.")
+    project = (await admin.get(f"/api/projects/{c.flow['project_id']}")).json()
     assert detail["flows"] == [
         {
-            "id": str(flow.id),
-            "name": "Orders to DWH",
-            "project_id": str(flow.project_id),
-            "project_name": "Retail",
+            "id": c.flow["id"],
+            "name": "Checkout",
+            "project_id": c.flow["project_id"],
+            "project_name": project["name"],
         }
     ]
     assert (await admin.get(f"/api/systems/{system['id']}")).status_code == 200

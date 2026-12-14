@@ -7,10 +7,9 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import text
 
-from src.catalogue import service
-from src.catalogue.schemas import FlowRef, MappingRef
 from src.database import engine
 from tests.conftest import LoginAs
+from tests.mapping_fixtures import chain, map_both_hops
 
 AMOUNT = {
     "name": "amount",
@@ -244,26 +243,25 @@ async def test_unused_field_can_be_deleted(admin: AsyncClient) -> None:
     assert (await admin.get(f"/api/fields/{field['id']}")).status_code == 404
 
 
-async def test_delete_is_blocked_while_mappings_use_the_field(
-    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """AC3. Mappings arrive in E4; until then the lookup is stubbed, like the dataset guard."""
-    orders = await make_dataset(admin)
-    field = await add(admin, orders["id"], **AMOUNT)
-    flow = FlowRef(id=uuid.uuid4(), name="Orders to DWH", project_id=uuid.uuid4(), project_name="R")
-    mapping = MappingRef(id=uuid.uuid4(), flow=flow, target_path="fact_sales.amount")
-
-    async def used(_db: object, field_id: uuid.UUID) -> list[MappingRef]:
-        return [mapping] if str(field_id) == field["id"] else []
-
-    monkeypatch.setattr(service, "mappings_using_field", used)
-    r = await admin.delete(f"/api/fields/{field['id']}")
+async def test_delete_is_blocked_while_mappings_use_the_field(admin: AsyncClient) -> None:
+    """AC3 with real mappings: a field used as a source and one used as a target."""
+    c = await chain(admin)
+    await map_both_hops(admin, c)
+    api = c.fields[1]
+    # order.email is the target of UI→API and a source of two API→DB mappings.
+    r = await admin.delete(f"/api/fields/{api['order.email']}")
     assert r.status_code == 409
     detail = r.json()["detail"]
-    assert detail["message"] == "This field is used by 1 mapping. Remove those mappings first."
-    assert detail["mappings"][0]["flow"]["name"] == "Orders to DWH"
-    assert detail["mappings"][0]["target_path"] == "fact_sales.amount"
-    assert (await admin.get(f"/api/fields/{field['id']}")).status_code == 200
+    assert detail["message"] == "This field is used by 3 mappings. Remove those mappings first."
+    assert {m["target_path"] for m in detail["mappings"]} == {"order.email", "email", "full_name"}
+    assert detail["mappings"][0]["flow"]["name"] == "Checkout"
+    db = c.fields[2]
+    r = await admin.delete(f"/api/fields/{db['amount']}")
+    assert r.status_code == 409
+    assert r.json()["detail"]["message"].startswith("This field is used by 1 mapping.")
+    # Unmapped fields still delete.
+    assert (await admin.delete(f"/api/fields/{db['status']}")).status_code == 204
+    assert (await admin.get(f"/api/fields/{api['order.email']}")).status_code == 200
 
 
 async def test_field_with_nested_children_cannot_be_deleted(admin: AsyncClient) -> None:

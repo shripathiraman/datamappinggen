@@ -154,8 +154,9 @@ async def _flows_with_nodes_on(db: AsyncSession, where: ColumnElement[bool]) -> 
 
 
 async def flows_using_system(db: AsyncSession, system_id: uuid.UUID) -> list[FlowRef]:
-    """Flows with a node on one of this system's datasets (US-303). E4 adds flows whose
-    mappings touch the system's fields, which today always have a node too."""
+    """Flows with a node on one of this system's datasets (US-303). That covers every flow
+    whose mappings touch the system's fields too: a mapping only holds fields of its two
+    nodes' datasets (US-401), and relinking a node deletes the mappings first."""
     return await _flows_with_nodes_on(db, Dataset.system_id == system_id)
 
 
@@ -610,22 +611,18 @@ async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate)
 
 
 async def mappings_using_field(db: AsyncSession, field_id: uuid.UUID) -> list[MappingRef]:
-    """Mappings that read or write this field.
+    """Mappings that read or write this field (FR-7 delete guard)."""
+    from src.mappings import queries  # mappings depend on the catalogue
 
-    Mappings don't exist yet (E4), so this returns none, like ``flows_using_system``. The
-    mapping story replaces the body with the real query; the 409 contract is already tested.
-    """
-    return []
+    return await queries.mappings_using_field(db, field_id)
 
 
 async def usages_for_fields(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[FieldUsage]:
-    """Every mapping that reads or writes any of these fields (US-205).
+    """Every mapping that reads or writes any of these fields (US-205). Both "Used in" views
+    go through here."""
+    from src.mappings import queries
 
-    Mappings don't exist yet (E4), so this returns none, like ``mappings_using_field``. The
-    mapping story replaces the body with one query over the mapping table (source and target
-    field ids) joined to its flow, project and node pair. Both "Used in" views go through here.
-    """
-    return []
+    return await queries.usages_for_fields(db, field_ids)
 
 
 def _usage_order(u: FieldUsage) -> tuple[str, ...]:
@@ -673,8 +670,10 @@ async def delete_field(db: AsyncSession, field_id: uuid.UUID) -> None:
     await db.delete(field)
     try:
         await db.commit()
-    except IntegrityError:  # a nested field was added meanwhile; the FK is RESTRICT
+    except IntegrityError:  # a nested field or a mapping was added meanwhile; FKs RESTRICT
         await db.rollback()
+        if mappings := await mappings_using_field(db, field_id):
+            raise FieldInUse(mappings) from None
         await _raise_if_field_has_children(db, field_id)
         raise
 
