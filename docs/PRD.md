@@ -97,6 +97,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E9 | Shared deployment & SSO | MVP2 | US-901 – US-904 |
 | E10 | Change control: versioning & approvals | MVP2 | US-1001 – US-1002 |
 | E11 | AI assist (MCP / RAG) | Later | not broken down yet |
+| E12 | Tech improvement | MVP1 | US-1201 |
 
 ## Scope
 
@@ -325,3 +326,4 @@ Dates are not committed. Order of delivery:
 |---------|------|--------|
 | 0.1 | 2026-12-12 | First draft |
 | 0.2 | 2026-12-12 | Open questions resolved: Project entity, viewer role, versioning/approvals in MVP2, API field import in MVP1; sample projects added |
+| 0.3 | 2026-12-14 | E12 Tech improvement epic (#62) added with US-1201 collapsible sidebar (#64), P2 |

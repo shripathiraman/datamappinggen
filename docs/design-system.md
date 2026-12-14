@@ -28,3 +28,11 @@ Changes from the skill's raw output and why:
 - Native `<dialog>` for modals (focus trap and Escape for free).
 - Hide what a role can't do (`CanWrite`), and the API enforces it anyway.
 - Copy: sentence case, verbs on buttons ("Add user", "Deactivate user"), errors say what to do next.
+
+## Sidebar (US-1201)
+- Expanded rail is 248px. Collapsed rail is 64px and icon-only; the brand shows the mark only and the user block shows only the sign-out button.
+- The collapse toggle is a `<button>` with `aria-expanded` and `aria-controls` pointing at the rail, labelled "Collapse sidebar" / "Expand sidebar", and at least 44px.
+- Collapsed nav links keep their text as the accessible name (visually hidden) and show it as a tooltip on hover and keyboard focus.
+- The state is stored in `localStorage` per browser, not on the user account.
+- Below 900px the rail is already a top bar, so the toggle is hidden there.
+- Width change animates only when `prefers-reduced-motion` allows it.
