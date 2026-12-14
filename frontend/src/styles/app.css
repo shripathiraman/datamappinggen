@@ -184,6 +184,8 @@ a { color: var(--signal); }
 .table tr:last-child td { border-bottom: 0; }
 .table tr.is-inactive td:not(.table__action) { color: var(--ink-2); }
 .table__action { text-align: right; white-space: nowrap; }
+.table__num { font-variant-numeric: tabular-nums; }
+.table__clip { max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Dialog */
 .dialog {

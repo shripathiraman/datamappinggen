@@ -3,7 +3,7 @@ import { ADMIN, signIn, signOut } from "./helpers";
 
 // US-1201 (#64): collapse the sidebar into a 64px icon-only rail, remembered per browser.
 
-const NAV = ["Workspace", "Systems", "Catalogue", "Users"];
+const NAV = ["Workspace", "Projects", "Systems", "Catalogue", "Users"];
 
 const rail = (page: Page) => page.locator("#app-rail");
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });

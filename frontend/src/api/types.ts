@@ -61,6 +61,15 @@ export interface System {
   audit: AuditInfo;
 }
 
+/** US-301: a group of flows for one initiative. */
+export interface Project {
+  id: string;
+  name: string;
+  description: string | null;
+  flow_count: number;
+  audit: AuditInfo;
+}
+
 /** A flow that uses a catalogue entry; returned when a delete is blocked. */
 export interface FlowRef {
   id: string;
