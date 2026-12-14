@@ -134,3 +134,8 @@ async def test_missing_system_is_404(admin: AsyncClient) -> None:
     assert (await admin.get(f"/api/systems/{missing}")).status_code == 404
     assert (await admin.patch(f"/api/systems/{missing}", json={"owner": "x"})).status_code == 404
     assert (await admin.delete(f"/api/systems/{missing}")).status_code == 404
+
+
+async def test_blank_optional_text_is_stored_as_null(admin: AsyncClient) -> None:
+    system = await create(admin, owner="  ", description="")
+    assert (system["owner"], system["description"]) == (None, None)

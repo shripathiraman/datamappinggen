@@ -1,12 +1,14 @@
 import uuid
+from typing import Annotated
 
-from pydantic import Field
+from pydantic import AfterValidator, Field
 
 from src.audit import AuditInfo
 from src.catalogue.constants import SystemKind
 from src.schemas import CustomModel, Name
 
-OptionalText = Name | None
+# Blank optional text is stored as null, so "not set" has one representation.
+OptionalText = Annotated[Name | None, AfterValidator(lambda v: v or None)]
 
 
 class SystemCreate(CustomModel):
