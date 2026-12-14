@@ -2,7 +2,8 @@ import asyncio
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
-import src.auth.models  # noqa: F401  (register models)
+import src.auth.models
+import src.catalogue.models  # noqa: F401
 from alembic import context
 from src.config import settings
 from src.database import Base

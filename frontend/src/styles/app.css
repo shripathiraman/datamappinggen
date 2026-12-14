@@ -54,12 +54,13 @@ a { color: var(--signal); }
 /* Forms */
 .field { display: grid; gap: var(--space-1); }
 .field label, .choice legend { font-weight: 500; font-size: var(--step--1); }
-.field input {
+.field input, .field select, .field textarea {
   min-height: 44px; padding: 0 var(--space-3);
   font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
 }
-.field input:focus-visible { outline-offset: 0; border-color: var(--signal); }
+.field textarea { padding: var(--space-2) var(--space-3); resize: vertical; min-height: 88px; }
+.field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible { outline-offset: 0; border-color: var(--signal); }
 .field__hint { font-size: var(--step--1); color: var(--ink-2); }
 .choice { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
 .choice legend { margin-bottom: var(--space-2); }
@@ -211,3 +212,9 @@ a { color: var(--signal); }
 @media (max-width: 560px) {
   .login__story .sketch { display: none; }
 }
+
+/* Catalogue (E2) */
+.kind { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--step--1); color: var(--ink-2); }
+.kind svg { color: var(--signal); }
+.empty { padding: var(--space-6); text-align: center; color: var(--ink-2); background: var(--surface); border: 1px dashed var(--line-strong); border-radius: var(--radius); display: grid; gap: var(--space-3); justify-items: center; }
+.blockers { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); }

@@ -1,4 +1,4 @@
-import { LogOut, Network, Users } from "lucide-react";
+import { Boxes, LogOut, Network, Users } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
 import { ROLE_LABEL } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -22,6 +22,10 @@ export function AppShell() {
           <NavLink to="/" end className="rail__link">
             <Network aria-hidden size={18} />
             Workspace
+          </NavLink>
+          <NavLink to="/systems" className="rail__link">
+            <Boxes aria-hidden size={18} />
+            Systems
           </NavLink>
           {isAdmin && (
             <NavLink to="/users" className="rail__link">
