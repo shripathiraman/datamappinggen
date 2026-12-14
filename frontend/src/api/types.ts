@@ -125,3 +125,20 @@ export interface NamedRef {
   id: string;
   name: string;
 }
+
+/** A node (UI, API, DB or file step) of a flow. */
+export interface NodeRef {
+  id: string;
+  name: string;
+}
+
+/** US-205: one mapping that reads (`source`) or writes (`target`) a catalogue field. */
+export interface FieldUsage {
+  mapping_id: string;
+  flow: FlowRef;
+  source_node: NodeRef;
+  target_node: NodeRef;
+  side: "source" | "target";
+  field_id: string;
+  field_path: string;
+}

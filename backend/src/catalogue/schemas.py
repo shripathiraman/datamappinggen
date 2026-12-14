@@ -1,6 +1,6 @@
 import unicodedata
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -159,3 +159,26 @@ class MappingRef(CustomModel):
     id: uuid.UUID
     flow: FlowRef
     target_path: str
+
+
+class NodeRef(CustomModel):
+    """A node (UI, API, DB or file step) of a flow. Filled in once flows exist (E3)."""
+
+    id: uuid.UUID
+    name: str
+
+
+class FieldUsage(CustomModel):
+    """US-205: one mapping that reads or writes a catalogue field.
+
+    ``side`` says whether the field is the mapping's source or its target, so the screen can
+    show the hop as ``source_node → target_node``.
+    """
+
+    mapping_id: uuid.UUID
+    flow: FlowRef
+    source_node: NodeRef
+    target_node: NodeRef
+    side: Literal["source", "target"]
+    field_id: uuid.UUID
+    field_path: str

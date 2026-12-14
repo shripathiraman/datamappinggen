@@ -11,6 +11,7 @@ from src.catalogue.schemas import (
     FieldCreate,
     FieldOut,
     FieldUpdate,
+    FieldUsage,
     SystemCreate,
     SystemOut,
     SystemUpdate,
@@ -72,6 +73,12 @@ async def get_dataset(dataset_id: uuid.UUID, _: CurrentUser, db: DbSession) -> D
     return (await service.datasets_to_out(db, [await service.get_dataset(db, dataset_id)]))[0]
 
 
+@datasets_router.get("/datasets/{dataset_id}/usage", response_model=list[FieldUsage])
+async def dataset_usage(dataset_id: uuid.UUID, _: CurrentUser, db: DbSession) -> list[FieldUsage]:
+    """US-205: every mapping that uses any field of this dataset."""
+    return await service.dataset_usage(db, dataset_id)
+
+
 @datasets_router.patch("/datasets/{dataset_id}", response_model=DatasetOut)
 async def update_dataset(
     dataset_id: uuid.UUID, body: DatasetUpdate, _: Writer, db: DbSession
@@ -109,6 +116,12 @@ async def create_field(
 @fields_router.get("/fields/{field_id}", response_model=FieldOut)
 async def get_field(field_id: uuid.UUID, _: CurrentUser, db: DbSession) -> FieldOut:
     return (await service.fields_to_out(db, [await service.get_field(db, field_id)]))[0]
+
+
+@fields_router.get("/fields/{field_id}/usage", response_model=list[FieldUsage])
+async def field_usage(field_id: uuid.UUID, _: CurrentUser, db: DbSession) -> list[FieldUsage]:
+    """US-205: every flow, node pair and mapping that uses this field."""
+    return await service.field_usage(db, field_id)
 
 
 @fields_router.patch("/fields/{field_id}", response_model=FieldOut)

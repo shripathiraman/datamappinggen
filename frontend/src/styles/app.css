@@ -248,3 +248,11 @@ a { color: var(--signal); }
 button.tree-toggle:hover { background: var(--paper); color: var(--ink); }
 button.tree-toggle:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
 .tag--array { font-family: var(--font-mono, monospace); color: var(--ink-2); background: var(--paper); }
+
+/* Tabs (field dialog: Details / Used in) */
+.tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--line); margin-bottom: var(--space-4); }
+.tabs [role="tab"] { min-height: 44px; padding: 0 var(--space-4); background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; font: inherit; font-weight: 500; color: var(--ink-2); cursor: pointer; }
+.tabs [role="tab"]:hover { color: var(--ink); }
+.tabs [role="tab"][aria-selected="true"] { color: var(--signal-ink); border-bottom-color: var(--signal); }
+.hop { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.hop svg { color: var(--ink-2); flex: none; }
