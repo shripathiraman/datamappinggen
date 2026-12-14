@@ -1,4 +1,4 @@
-import { Boxes, LogOut, Network, PanelLeftClose, PanelLeftOpen, Search, Users } from "lucide-react";
+import { Boxes, LogOut, FolderKanban, Network, PanelLeftClose, PanelLeftOpen, Search, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { ROLE_LABEL } from "../api/types";
@@ -73,6 +73,10 @@ export function AppShell() {
           <NavLink to="/" end className="rail__link">
             <Network aria-hidden size={18} />
             <span className="rail__label">Workspace</span>
+          </NavLink>
+          <NavLink to="/projects" className="rail__link">
+            <FolderKanban aria-hidden size={18} />
+            Projects
           </NavLink>
           <NavLink to="/systems" className="rail__link">
             <Boxes aria-hidden size={18} />

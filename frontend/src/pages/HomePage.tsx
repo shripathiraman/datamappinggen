@@ -17,7 +17,7 @@ export function HomePage() {
         <h1>Welcome, {user?.display_name}</h1>
         <p className="page__lede">
           {canWrite
-            ? "Start by adding the systems your flows touch under Systems. Datasets, flows and mappings arrive in the next releases."
+            ? "Add a project for each initiative under Projects, and the systems your flows touch under Systems. Flows and mappings arrive in the next releases."
             : "You have read-only access. Once projects are added you'll be able to browse, search, view lineage and export them."}
         </p>
       </header>

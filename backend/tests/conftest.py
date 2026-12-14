@@ -38,7 +38,9 @@ async def _migrated_db() -> AsyncIterator[None]:
 @pytest.fixture(autouse=True)
 async def _clean_db() -> AsyncIterator[None]:
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE app_user, user_session, system, dataset, field CASCADE"))
+        await conn.execute(
+            text("TRUNCATE app_user, user_session, system, dataset, field, project, flow CASCADE")
+        )
     async with SessionFactory() as db:
         await bootstrap_admin(db)
     yield

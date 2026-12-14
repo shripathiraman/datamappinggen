@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import { DATASET_KIND_LABEL, DATASET_KINDS, SYSTEM_KIND_LABEL, SYSTEM_KINDS, type SearchEntity, type SearchHit, type SearchResult } from "../api/types";
@@ -33,16 +33,19 @@ export function CataloguePage() {
   const [types, setTypes] = useState<string[]>([]);
   const query = FILTERS.filter((k) => params.get(k)).map((k) => `${k}=${encodeURIComponent(params.get(k) ?? "")}`).join("&");
 
+  // React Router's functional setParams gets the params of the last render, not of the last
+  // call, so two quick changes (clear one filter, pick another) would undo the first. Build each
+  // change on the latest params we asked for instead.
+  const latest = useRef(params);
+  useEffect(() => {
+    latest.current = params;
+  }, [params]);
   function setFilter(k: Filter, v: string) {
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        if (v.trim()) next.set(k, v);
-        else next.delete(k);
-        return next;
-      },
-      { replace: true },
-    );
+    const next = new URLSearchParams(latest.current);
+    if (v.trim()) next.set(k, v);
+    else next.delete(k);
+    latest.current = next;
+    setParams(next, { replace: true });
   }
 
   useEffect(() => {
