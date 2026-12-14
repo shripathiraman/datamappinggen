@@ -1,44 +1,95 @@
-import { Boxes, FolderKanban, LogOut, Network, Search, Users } from "lucide-react";
+import { Boxes, FolderKanban, LogOut, Network, PanelLeftClose, PanelLeftOpen, Search, Users } from "lucide-react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { ROLE_LABEL } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 
+// US-1201: per-browser preference, deliberately not stored on the user account.
+export const SIDEBAR_KEY = "dmg.sidebar.collapsed";
+const RAIL_ID = "app-rail";
+
+function readCollapsed() {
+  try {
+    return window.localStorage.getItem(SIDEBAR_KEY) === "1";
+  } catch {
+    return false; // storage blocked (privacy mode): just start expanded
+  }
+}
+
+function useSidebarCollapsed() {
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  // Keep other open tabs of this browser in step, so the last toggle anywhere wins.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SIDEBAR_KEY) setCollapsed(e.newValue === "1");
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  const toggle = () =>
+    setCollapsed((was) => {
+      const next = !was;
+      try {
+        window.localStorage.setItem(SIDEBAR_KEY, next ? "1" : "0");
+      } catch {
+        // not persisted, still works for this page view
+      }
+      return next;
+    });
+  return [collapsed, toggle] as const;
+}
+
 export function AppShell() {
   const { user, isAdmin, signOut } = useAuth();
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   // A full page load after sign-out drops all in-memory data and the "return to" deep link,
   // so the next person to sign in on this browser starts clean at the workspace.
   const handleSignOut = () => void signOut().then(() => window.location.assign("/login"));
   return (
-    <div className="shell">
+    <div className={collapsed ? "shell shell--collapsed" : "shell"}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="rail">
-        <div className="rail__brand">
-          <Mark />
-          <span>DataMappingGen</span>
+      <header className="rail" id={RAIL_ID}>
+        <div className="rail__top">
+          <div className="rail__brand">
+            <Mark />
+            <span className="rail__brand-name">DataMappingGen</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn--ghost btn--icon rail__toggle"
+            onClick={toggleCollapsed}
+            aria-expanded={!collapsed}
+            aria-controls={RAIL_ID}
+            aria-label={toggleLabel}
+            title={toggleLabel}
+          >
+            {collapsed ? <PanelLeftOpen aria-hidden size={18} /> : <PanelLeftClose aria-hidden size={18} />}
+          </button>
         </div>
         <nav aria-label="Main" className="rail__nav">
           <NavLink to="/" end className="rail__link">
             <Network aria-hidden size={18} />
-            Workspace
+            <span className="rail__label">Workspace</span>
           </NavLink>
           <NavLink to="/projects" className="rail__link">
             <FolderKanban aria-hidden size={18} />
-            Projects
+            <span className="rail__label">Projects</span>
           </NavLink>
           <NavLink to="/systems" className="rail__link">
             <Boxes aria-hidden size={18} />
-            Systems
+            <span className="rail__label">Systems</span>
           </NavLink>
           <NavLink to="/catalogue" className="rail__link">
             <Search aria-hidden size={18} />
-            Catalogue
+            <span className="rail__label">Catalogue</span>
           </NavLink>
           {isAdmin && (
             <NavLink to="/users" className="rail__link">
               <Users aria-hidden size={18} />
-              Users
+              <span className="rail__label">Users</span>
             </NavLink>
           )}
         </nav>
