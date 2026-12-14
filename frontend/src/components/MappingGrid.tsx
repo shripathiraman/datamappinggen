@@ -146,11 +146,13 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
     highlighted.current?.scrollIntoView({ block: "center" });
   }, [highlightTarget]);
 
-  // US-304: keep the diagram's count for this hop in step with the grid.
-  const mappedCount = rows.filter((r) => mappings.has(r.field.id)).length;
+  // US-304: only leaf fields count (a parent object is done when its children are); the
+  // diagram's count for this hop follows the grid.
+  const leaves = rows.filter((r) => !r.hasChildren);
+  const mappedCount = leaves.filter((r) => mappings.has(r.field.id)).length;
   useEffect(() => {
-    if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, rows.length);
-  }, [hop, mappedCount, rows.length, target.id, source.dataset, target.dataset, onCounts]);
+    if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, leaves.length);
+  }, [hop, mappedCount, leaves.length, target.id, source.dataset, target.dataset, onCounts]);
 
   const valueFor = (id: string): RowValue => drafts.get(id) ?? valueOf(mappings.get(id));
 
@@ -310,7 +312,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
   return (
     <div className="stack stack--tight">
       <p className="muted">
-        {mapped} of {rows.length} target fields mapped.
+        {mapped} of {leaves.length} target fields mapped{nested && " (parent objects aren't counted)"}.
         {canWrite &&
           " Type in a source cell to pick fields; Tab takes the highlighted one and moves down, Shift+Tab reaches the row's transformation. Paste a column from Excel to fill rows."}
       </p>
@@ -344,7 +346,8 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
               const value = valueFor(f.id);
               const pending = drafts.has(f.id) ? ruleProblem(value) : null;
               // Saved before US-402: a direct mapping with several sources. Left as it was, flagged.
-              const legacy = !pending && m?.transform_type === "direct" && m.source_field_ids.length > 1;              const isHighlighted = f.id === highlightTarget;
+              const legacy = !pending && m?.transform_type === "direct" && m.source_field_ids.length > 1;
+              const isHighlighted = f.id === highlightTarget;
               return (
                 <tr key={f.id} ref={isHighlighted ? highlighted : undefined} className={isHighlighted ? "is-highlighted" : undefined}>
                   <th scope="row" className="mapping-grid__target">

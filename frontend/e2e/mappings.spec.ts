@@ -60,7 +60,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   const rows = grid(page).getByRole("rowheader");
   await expect(rows).toHaveText(["customer", "id", "name", "email", "status"]);
   await expect(grid(page).getByRole("row", { name: /^id/ }).locator("code[title]")).toHaveAttribute("title", "customer.id");
-  await expect(page.getByText("0 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("0 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 
   // AC2: typing suggests node 1's fields; pick two. Saves are slowed down so the second pick
   // happens while the first is still saving, as when someone types fast.
@@ -77,7 +77,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   await expect(chips(page, "customer.name")).toHaveText(["first_name", "last_name"]);
   await expect(page.getByRole("status").getByText("Mapped customer.name.")).toBeVisible();
   await expect(page.getByText("Saving…")).toHaveCount(0);
-  await expect(page.getByText("1 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("1 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
   await page.unroute(/\/mappings$/);
   // US-402: two sources make the row a concat, which waits for its rule before saving.
   await expect(transform(page, "customer.name")).toHaveValue("concat");
@@ -101,7 +101,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   await page.getByRole("button", { name: "Remove first_name from customer.name" }).click();
   await expect(page.getByRole("status").getByText("Cleared customer.name.")).toBeVisible();
   await expect(chips(page, "customer.name")).toHaveCount(0);
-  await expect(page.getByText("0 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("0 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 });
 
 test("US-401 AC4: Tab moves down the grid and a pasted Excel column fills row by row", async ({ page }) => {
@@ -130,10 +130,10 @@ test("US-401 AC4: Tab moves down the grid and a pasted Excel column fills row by
   await expect(page.getByRole("alert")).toContainText('status: no source field "nope"');
   // US-402: a two-field cell becomes a concat waiting for its rule, and the paste says so.
   await expect(page.getByRole("alert")).toContainText("customer.name: a concat mapping needs a rule. Finish it in its row to save it.");
-  await expect(page.getByText("2 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("2 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
   await rule(page, "customer.name").fill("first + last");
   await rule(page, "customer.name").blur();
-  await expect(page.getByText("3 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("3 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 
   // Lines past the last row are skipped and said so.
   await pasteInto(page, "status", "email\nemail\n");
@@ -226,7 +226,7 @@ test("US-402 AC1: each mapping picks direct, concat, lookup, constant or express
   await rule(page, "customer.email").fill("lower(email)");
   await rule(page, "customer.email").blur();
   await expect(page.getByRole("status").getByText("Saved customer.email as expression.")).toBeVisible();
-  await expect(page.getByText("3 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("3 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 
   // Escape in the rule box puts the saved rule back; Undo drops an unsaved edit.
   await rule(page, "customer.email").fill("upper(email)");
