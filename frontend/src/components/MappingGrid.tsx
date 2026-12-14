@@ -113,11 +113,13 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
     highlighted.current?.scrollIntoView({ block: "center" });
   }, [highlightTarget]);
 
-  // US-304: keep the diagram's count for this hop in step with the grid.
-  const mappedCount = rows.filter((r) => mappings.has(r.field.id)).length;
+  // US-304: only leaf fields count (a parent object is done when its children are); the
+  // diagram's count for this hop follows the grid.
+  const leaves = rows.filter((r) => !r.hasChildren);
+  const mappedCount = leaves.filter((r) => mappings.has(r.field.id)).length;
   useEffect(() => {
-    if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, rows.length);
-  }, [hop, mappedCount, rows.length, target.id, source.dataset, target.dataset, onCounts]);
+    if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, leaves.length);
+  }, [hop, mappedCount, leaves.length, target.id, source.dataset, target.dataset, onCounts]);
 
   /**
    * Saves some rows in one call. The grid shows the new picks at once (so a second pick made
@@ -226,7 +228,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
   return (
     <div className="stack stack--tight">
       <p className="muted">
-        {mapped} of {rows.length} target fields mapped.
+        {mapped} of {leaves.length} target fields mapped{nested && " (parent objects aren't counted)"}.
         {canWrite && " Type in a source cell to pick fields; Tab takes the highlighted one and moves down. Paste a column from Excel to fill rows."}
       </p>
       <div role="status" aria-live="polite">

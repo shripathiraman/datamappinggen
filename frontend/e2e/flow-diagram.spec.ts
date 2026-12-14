@@ -69,8 +69,8 @@ test("US-304 AC1+AC2: nodes render left to right with type, system and dataset; 
   const xs = await nodes.locator(".chain__node").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
   expect(xs).toEqual([...xs].sort((a, b) => a - b));
 
-  // AC2: target fields of POST /orders = order + 3 children = 4; orders = 2.
-  await expect(hop(page, 1, 2)).toContainText("2 / 4");
+  // AC2: leaf target fields only: POST /orders has 3 under the `order` parent; orders has 2.
+  await expect(hop(page, 1, 2)).toContainText("2 / 3");
   await expect(hop(page, 1, 2)).toContainText("mapped");
   await expect(hop(page, 2, 3)).toContainText("1 / 2");
 });
@@ -95,10 +95,18 @@ test("US-304 AC3: clicking a hop opens its grid, and the grid's edits update the
   await expect(hop(page, 2, 3)).toContainText("2 / 2");
   await expect(hop(page, 2, 3)).toContainText("All mapped");
 
+  // A nested hop is complete once its leaves are mapped; the `order` parent needn't be.
+  await hop(page, 1, 2).click();
+  await cell(page, "order.name").fill("name");
+  await cell(page, "order.name").press("Enter");
+  await expect(hop(page, 1, 2)).toContainText("3 / 3");
+  await expect(hop(page, 1, 2)).toContainText("All mapped");
+  await expect(page.getByText("3 of 3 target fields mapped (parent objects aren't counted).")).toBeVisible();
+
   // And it is the server's count too.
   await page.reload();
+  await expect(hop(page, 1, 2)).toContainText("3 / 3");
   await expect(hop(page, 2, 3)).toContainText("2 / 2");
-  await expect(grid(page).getByRole("rowheader")).toHaveText(["email", "full_name"]);
 });
 
 test("US-304: a hop without datasets says so, and the diagram passes an axe scan", async ({ page }) => {
@@ -112,7 +120,7 @@ test("US-304: a hop without datasets says so, and the diagram passes an axe scan
 
   const { flow } = await seedFlow(page);
   await page.goto(`/flows/${flow.id}`);
-  await expect(hop(page, 1, 2)).toContainText("2 / 4");
+  await expect(hop(page, 1, 2)).toContainText("2 / 3");
   for (const theme of ["light", "dark"]) {
     await page.evaluate((t) => localStorage.setItem("dmg.theme", t), theme);
     await page.reload();

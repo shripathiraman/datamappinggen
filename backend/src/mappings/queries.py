@@ -50,24 +50,32 @@ async def mappings_between(db: AsyncSession, pairs: set[Pair]) -> list[MappingRe
     ]
 
 
+def _is_leaf(field: type[Field] = Field) -> ColumnElement[bool]:
+    """A field with no nested children. Only leaves count towards completeness: a parent
+    object or array (``order`` above ``order.email``) is done when its children are."""
+    child = aliased(Field)
+    return ~select(child.id).where(child.parent_field_id == field.id).exists()
+
+
 async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, int]:
-    """US-304: how many mappings each (source, target) node pair of the flow holds. One
-    mapping is one mapped target field (unique per hop), whatever its type."""
+    """US-304: mapped LEAF target fields per (source, target) node pair of the flow. One
+    mapping is one target field (unique per hop), whatever its type."""
     rows = await db.execute(
         select(Mapping.source_node_id, Mapping.target_node_id, func.count())
-        .where(Mapping.flow_id == flow_id)
+        .join(Field, Field.id == Mapping.target_field_id)
+        .where(Mapping.flow_id == flow_id, _is_leaf())
         .group_by(Mapping.source_node_id, Mapping.target_node_id)
     )
     return {(s, t): n for s, t, n in rows.all()}
 
 
 async def field_counts(db: AsyncSession, dataset_ids: set[uuid.UUID]) -> dict[uuid.UUID, int]:
-    """US-304: how many fields each dataset has (every field is a grid row, nested ones too)."""
+    """US-304: leaf fields per dataset (parents are grid rows but aren't counted)."""
     if not dataset_ids:
         return {}
     rows = await db.execute(
         select(Field.dataset_id, func.count())
-        .where(Field.dataset_id.in_(dataset_ids))
+        .where(Field.dataset_id.in_(dataset_ids), _is_leaf())
         .group_by(Field.dataset_id)
     )
     return {d: n for d, n in rows.all()}
