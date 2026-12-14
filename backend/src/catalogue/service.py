@@ -1,26 +1,44 @@
+import re
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import String, func, literal, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audit import load_audit_info
-from src.catalogue.constants import DatasetKind, SystemKind
+from src.catalogue.constants import (
+    ARRAY_MARKER,
+    BARE_SEGMENT,
+    PATH_SEPARATOR,
+    DatasetKind,
+    SystemKind,
+)
 from src.catalogue.exceptions import (
+    BLOCKER_LIMIT,
+    DatasetHasFields,
     DatasetInUse,
     DatasetNameTaken,
     DatasetNotFound,
+    FieldHasChildren,
+    FieldInUse,
+    FieldNotFound,
+    FieldPathTaken,
+    ParentFieldNotFound,
     SystemHasDatasets,
     SystemInUse,
     SystemNameTaken,
     SystemNotFound,
 )
-from src.catalogue.models import Dataset, System
+from src.catalogue.models import Dataset, Field, System
 from src.catalogue.schemas import (
     DatasetCreate,
     DatasetOut,
     DatasetUpdate,
+    FieldCreate,
+    FieldOut,
+    FieldUpdate,
     FlowRef,
+    MappingRef,
     SystemCreate,
     SystemOut,
     SystemUpdate,
@@ -216,5 +234,177 @@ async def delete_dataset(db: AsyncSession, dataset_id: uuid.UUID) -> None:
     flows = await flows_using_dataset(db, dataset.id)
     if flows:
         raise DatasetInUse(flows)
+    dataset_id = dataset.id  # rollback expires the instance; keep the id
+    await _raise_if_dataset_has_fields(db, dataset_id)
     await db.delete(dataset)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:  # a field was added meanwhile; the FK is RESTRICT
+        await db.rollback()
+        await _raise_if_dataset_has_fields(db, dataset_id)
+        raise
+
+
+async def _raise_if_dataset_has_fields(db: AsyncSession, dataset_id: uuid.UUID) -> None:
+    where = Field.dataset_id == dataset_id
+    count = await db.scalar(select(func.count()).select_from(Field).where(where)) or 0
+    if count:
+        first = await db.scalars(
+            select(Field).where(where).order_by(Field.path).limit(BLOCKER_LIMIT)
+        )
+        raise DatasetHasFields(count, list(first))
+
+
+# --- Fields (US-203, ADR-0002) --------------------------------------------------------------
+
+
+def path_segment(name: str, is_array: bool) -> str:
+    """One path segment: bare when the name allows it, else quoted (ADR-0002 grammar).
+
+    `Customer Name` becomes `"Customer Name"`, so a later path parser (US-204) never
+    mistakes a dot or space inside a column name for structure.
+    """
+    if re.fullmatch(BARE_SEGMENT, name):
+        seg = name
+    else:
+        seg = '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return seg + ARRAY_MARKER if is_array else seg
+
+
+def build_path(parent: Field | None, name: str, is_array: bool) -> str:
+    seg = path_segment(name, is_array)
+    return f"{parent.path}{PATH_SEPARATOR}{seg}" if parent else seg
+
+
+async def fields_to_out(db: AsyncSession, fields: list[Field]) -> list[FieldOut]:
+    audits = await load_audit_info(db, fields)
+    return [FieldOut.model_validate({**_columns(f), "audit": audits[id(f)]}) for f in fields]
+
+
+def _columns(f: Field) -> dict:
+    return {c: getattr(f, c) for c in FieldOut.model_fields if c != "audit"}
+
+
+async def list_fields(db: AsyncSession, dataset_id: uuid.UUID) -> list[Field]:
+    await get_dataset(db, dataset_id)  # 404 for an unknown dataset, not an empty list
+    # Creation order first: a table's columns read in the order they were entered or imported.
+    stmt = (
+        select(Field).where(Field.dataset_id == dataset_id).order_by(Field.created_at, Field.path)
+    )
+    return list(await db.scalars(stmt))
+
+
+async def get_field(db: AsyncSession, field_id: uuid.UUID) -> Field:
+    field = await db.get(Field, field_id)
+    if field is None:
+        raise FieldNotFound()
+    return field
+
+
+async def _path_taken(
+    db: AsyncSession, dataset_id: uuid.UUID, path: str, exclude: uuid.UUID | None = None
+) -> bool:
+    stmt = select(Field.id).where(Field.dataset_id == dataset_id, Field.path == path)
+    if exclude is not None:
+        stmt = stmt.where(Field.id != exclude)
+    return (await db.scalar(stmt)) is not None
+
+
+async def _commit_field(db: AsyncSession, path: str) -> None:
+    try:
+        await db.commit()
+    except IntegrityError as e:
+        await db.rollback()
+        orig = str(e.orig)
+        if "field_dataset_path_key" in orig:  # same path written concurrently
+            raise FieldPathTaken(path) from e
+        if "field_dataset_id_fkey" in orig:  # dataset deleted meanwhile
+            raise DatasetNotFound() from e
+        if "field_parent_field_id_fkey" in orig:  # parent deleted meanwhile
+            raise ParentFieldNotFound() from e
+        raise
+
+
+async def create_field(db: AsyncSession, dataset_id: uuid.UUID, data: FieldCreate) -> Field:
+    await get_dataset(db, dataset_id)
+    parent = None
+    if data.parent_field_id is not None:
+        parent = await db.get(Field, data.parent_field_id)
+        if parent is None or parent.dataset_id != dataset_id:
+            raise ParentFieldNotFound()
+    path = build_path(parent, data.name, data.is_array)
+    if await _path_taken(db, dataset_id, path):
+        raise FieldPathTaken(path)
+    field = Field(dataset_id=dataset_id, path=path, **data.model_dump())
+    db.add(field)
+    await _commit_field(db, path)
+    await db.refresh(field)
+    return field
+
+
+async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate) -> Field:
+    field = await get_field(db, field_id)
+    changes = data.model_dump(exclude_unset=True)
+    for required in ("name", "is_array", "data_type", "nullable", "is_key"):
+        if changes.get(required, ...) is None:  # can't be cleared, only changed
+            changes.pop(required)
+
+    old_path = field.path
+    parent = await db.get(Field, field.parent_field_id) if field.parent_field_id else None
+    new_path = build_path(
+        parent, changes.get("name", field.name), changes.get("is_array", field.is_array)
+    )
+    if new_path != old_path:
+        if await _path_taken(db, field.dataset_id, new_path, exclude=field.id):
+            raise FieldPathTaken(new_path)
+        # ADR-0002: a rename rewrites every descendant's path in the same transaction.
+        await db.execute(
+            update(Field)
+            .where(
+                Field.dataset_id == field.dataset_id,
+                Field.path.startswith(old_path + PATH_SEPARATOR, autoescape=True),
+            )
+            .values(path=literal(new_path, String) + func.substr(Field.path, len(old_path) + 1))
+            .execution_options(synchronize_session=False)
+        )
+        field.path = new_path
+    for key, value in changes.items():
+        setattr(field, key, value)
+    await _commit_field(db, new_path)
+    await db.refresh(field)
+    return field
+
+
+async def mappings_using_field(db: AsyncSession, field_id: uuid.UUID) -> list[MappingRef]:
+    """Mappings that read or write this field.
+
+    Mappings don't exist yet (E4), so this returns none, like ``flows_using_system``. The
+    mapping story replaces the body with the real query; the 409 contract is already tested.
+    """
+    return []
+
+
+async def _raise_if_field_has_children(db: AsyncSession, field_id: uuid.UUID) -> None:
+    where = Field.parent_field_id == field_id
+    count = await db.scalar(select(func.count()).select_from(Field).where(where)) or 0
+    if count:
+        first = await db.scalars(
+            select(Field).where(where).order_by(Field.path).limit(BLOCKER_LIMIT)
+        )
+        raise FieldHasChildren(count, list(first))
+
+
+async def delete_field(db: AsyncSession, field_id: uuid.UUID) -> None:
+    field = await get_field(db, field_id)
+    field_id = field.id  # rollback expires the instance; keep the id
+    mappings = await mappings_using_field(db, field_id)
+    if mappings:
+        raise FieldInUse(mappings)
+    await _raise_if_field_has_children(db, field_id)
+    await db.delete(field)
+    try:
+        await db.commit()
+    except IntegrityError:  # a nested field was added meanwhile; the FK is RESTRICT
+        await db.rollback()
+        await _raise_if_field_has_children(db, field_id)
+        raise

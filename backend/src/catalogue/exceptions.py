@@ -55,3 +55,57 @@ class DatasetInUse(Conflict):
             "Remove it from those flows first.",
             "flows": [f.model_dump(mode="json") for f in flows],
         }
+
+
+# How many blockers a 409 lists by name; the message always gives the full count.
+BLOCKER_LIMIT = 50
+
+
+class DatasetHasFields(Conflict):
+    """Deletion is blocked while the dataset still has fields (decided 2026-12-14, US-203)."""
+
+    def __init__(self, count: int, fields: list[Any]) -> None:
+        super().__init__()
+        self.detail = {
+            "message": f"This dataset has {count} field{'s' if count != 1 else ''}. "
+            "Delete them first.",
+            "fields": [{"id": str(f.id), "name": f.path} for f in fields],
+        }
+
+
+class FieldNotFound(NotFound):
+    DETAIL = "Field not found"
+
+
+class ParentFieldNotFound(NotFound):
+    DETAIL = "Parent field not found in this dataset"
+
+
+class FieldPathTaken(Conflict):
+    def __init__(self, path: str) -> None:
+        super().__init__(f"This dataset already has a field at {path}")
+
+
+class FieldInUse(Conflict):
+    """Deletion is blocked while mappings use the field (US-203 AC3, FR-7)."""
+
+    def __init__(self, mappings: list[Any]) -> None:
+        super().__init__()
+        n = len(mappings)
+        self.detail = {
+            "message": f"This field is used by {n} mapping{'s' if n != 1 else ''}. "
+            "Remove those mappings first.",
+            "mappings": [m.model_dump(mode="json") for m in mappings],
+        }
+
+
+class FieldHasChildren(Conflict):
+    """Deletion is blocked while nested fields hang under this one (same rule as datasets)."""
+
+    def __init__(self, count: int, children: list[Any]) -> None:
+        super().__init__()
+        self.detail = {
+            "message": f"This field has {count} nested field{'s' if count != 1 else ''}. "
+            "Delete them first.",
+            "fields": [{"id": str(f.id), "name": f.path} for f in children],
+        }

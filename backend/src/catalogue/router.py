@@ -8,6 +8,9 @@ from src.catalogue.schemas import (
     DatasetCreate,
     DatasetOut,
     DatasetUpdate,
+    FieldCreate,
+    FieldOut,
+    FieldUpdate,
     SystemCreate,
     SystemOut,
     SystemUpdate,
@@ -80,8 +83,47 @@ async def update_dataset(
 @datasets_router.delete(
     "/datasets/{dataset_id}",
     status_code=204,
-    responses={409: {"description": "Used by flows; detail lists them"}},
+    responses={409: {"description": "Used by flows or still has fields; detail lists them"}},
 )
 async def delete_dataset(dataset_id: uuid.UUID, _: Writer, db: DbSession) -> Response:
     await service.delete_dataset(db, dataset_id)
+    return Response(status_code=204)
+
+
+fields_router = APIRouter(tags=["catalogue"])
+
+
+@fields_router.get("/datasets/{dataset_id}/fields", response_model=list[FieldOut])
+async def list_fields(dataset_id: uuid.UUID, _: CurrentUser, db: DbSession) -> list[FieldOut]:
+    return await service.fields_to_out(db, await service.list_fields(db, dataset_id))
+
+
+@fields_router.post("/datasets/{dataset_id}/fields", response_model=FieldOut, status_code=201)
+async def create_field(
+    dataset_id: uuid.UUID, body: FieldCreate, _: Writer, db: DbSession
+) -> FieldOut:
+    field = await service.create_field(db, dataset_id, body)
+    return (await service.fields_to_out(db, [field]))[0]
+
+
+@fields_router.get("/fields/{field_id}", response_model=FieldOut)
+async def get_field(field_id: uuid.UUID, _: CurrentUser, db: DbSession) -> FieldOut:
+    return (await service.fields_to_out(db, [await service.get_field(db, field_id)]))[0]
+
+
+@fields_router.patch("/fields/{field_id}", response_model=FieldOut)
+async def update_field(
+    field_id: uuid.UUID, body: FieldUpdate, _: Writer, db: DbSession
+) -> FieldOut:
+    field = await service.update_field(db, field_id, body)
+    return (await service.fields_to_out(db, [field]))[0]
+
+
+@fields_router.delete(
+    "/fields/{field_id}",
+    status_code=204,
+    responses={409: {"description": "Used by mappings or has nested fields; detail lists them"}},
+)
+async def delete_field(field_id: uuid.UUID, _: Writer, db: DbSession) -> Response:
+    await service.delete_field(db, field_id)
     return Response(status_code=204)

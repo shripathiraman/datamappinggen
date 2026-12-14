@@ -58,6 +58,69 @@ class DatasetOut(CustomModel):
     audit: AuditInfo
 
 
+# Sizes are optional; a type like VARCHAR(255) or DECIMAL(18,2) fills them in.
+Size = Annotated[int, Field(ge=0, le=1_000_000_000)]
+DataType = Annotated[Name, Field(min_length=1, max_length=64)]
+
+
+def _no_control_chars(v: str | None) -> str | None:
+    if v is not None and any(ord(c) < 32 for c in v):
+        raise ValueError("Field name can't contain line breaks or tabs")
+    return v
+
+
+FieldName = Annotated[Name, Field(min_length=1, max_length=256), AfterValidator(_no_control_chars)]
+
+
+class FieldCreate(CustomModel):
+    name: FieldName
+    # Nest under an existing field of the same dataset (ADR-0002). Entering a full path
+    # such as `order.items[].sku` arrives with US-204.
+    parent_field_id: uuid.UUID | None = None
+    is_array: bool = False
+    data_type: DataType
+    length: Size | None = None
+    precision: Size | None = None
+    scale: Size | None = None
+    nullable: bool = True
+    is_key: bool = False
+    description: OptionalText = Field(default=None, max_length=4000)
+    example: OptionalText = Field(default=None, max_length=1000)
+
+
+class FieldUpdate(CustomModel):
+    """Partial update. The parent can't change here: moving a field is a later story."""
+
+    name: FieldName | None = None
+    is_array: bool | None = None
+    data_type: DataType | None = None
+    length: Size | None = None
+    precision: Size | None = None
+    scale: Size | None = None
+    nullable: bool | None = None
+    is_key: bool | None = None
+    description: OptionalText = Field(default=None, max_length=4000)
+    example: OptionalText = Field(default=None, max_length=1000)
+
+
+class FieldOut(CustomModel):
+    id: uuid.UUID
+    dataset_id: uuid.UUID
+    parent_field_id: uuid.UUID | None
+    name: str
+    path: str
+    is_array: bool
+    data_type: str
+    length: int | None
+    precision: int | None
+    scale: int | None
+    nullable: bool
+    is_key: bool
+    description: str | None
+    example: str | None
+    audit: AuditInfo
+
+
 class FlowRef(CustomModel):
     """A flow that uses a catalogue entry. Filled in once flows and mappings exist (E3/E4)."""
 
@@ -65,3 +128,11 @@ class FlowRef(CustomModel):
     name: str
     project_id: uuid.UUID
     project_name: str
+
+
+class MappingRef(CustomModel):
+    """A mapping that uses a field. Filled in once mappings exist (E4)."""
+
+    id: uuid.UUID
+    flow: FlowRef
+    target_path: str

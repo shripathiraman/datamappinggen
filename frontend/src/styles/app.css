@@ -226,3 +226,18 @@ a { color: var(--signal); }
 .kind svg { color: var(--signal); }
 .empty { padding: var(--space-6); text-align: center; color: var(--ink-2); background: var(--surface); border: 1px dashed var(--line-strong); border-radius: var(--radius); display: grid; gap: var(--space-3); justify-items: center; }
 .blockers { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); }
+
+/* Fields (US-203) */
+.check { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); align-items: center; align-self: start; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--signal); }
+.check label { font-weight: 500; font-size: var(--step--1); }
+.check .field__hint { grid-column: 2; }
+.row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.row-3 > *, .row-2 > * { min-width: 0; }
+.row-3 input { width: 100%; }
+.suggest { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); background: var(--paper); border-radius: var(--radius-sm); font-size: var(--step--1); }
+.suggest ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.suggest--dup { background: var(--amber-wash); color: var(--amber); }
+.tag { display: inline-block; padding: 0 var(--space-2); font-size: var(--step--1); font-weight: 500; border: 1px solid currentColor; border-radius: var(--radius-sm); color: var(--signal-ink); background: var(--signal-wash); }
+@media (max-width: 560px) { .row-3, .row-2 { grid-template-columns: 1fr; } }
