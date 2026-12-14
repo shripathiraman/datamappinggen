@@ -68,7 +68,8 @@ async def list_flows(db: AsyncSession, project_id: uuid.UUID) -> list[FlowSummar
 async def hop_summaries(
     db: AsyncSession, flow_id: uuid.UUID, nodes: list[NodeOut]
 ) -> list[HopSummary]:
-    """US-304: "mapped / total target fields" for each hop, in chain order. Mapped counts
+    """US-304: "mapped / total target fields" for each hop, in chain order, over LEAF fields
+    only (user decision 2026-12-14: parent objects never need mapping). Mapped counts
     mappings only: "not needed" (the other half of the agreed "mapped" definition) doesn't
     exist yet, so a hop is complete only when every target field has a mapping."""
     mapped = await queries.hop_counts(db, flow_id)

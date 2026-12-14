@@ -58,7 +58,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   const rows = grid(page).getByRole("rowheader");
   await expect(rows).toHaveText(["customer", "id", "name", "email", "status"]);
   await expect(grid(page).getByRole("row", { name: /^id/ }).locator("code[title]")).toHaveAttribute("title", "customer.id");
-  await expect(page.getByText("0 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("0 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 
   // AC2: typing suggests node 1's fields; pick two. Saves are slowed down so the second pick
   // happens while the first is still saving, as when someone types fast.
@@ -75,7 +75,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   await expect(chips(page, "customer.name")).toHaveText(["first_name", "last_name"]);
   await expect(page.getByRole("status").getByText("Mapped customer.name.")).toBeVisible();
   await expect(page.getByText("Saving…")).toHaveCount(0);
-  await expect(page.getByText("1 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("1 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
   await page.unroute(/\/mappings$/);
 
   // Saved: a reload shows the same picks in the same order.
@@ -88,7 +88,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   await page.getByRole("button", { name: "Remove first_name from customer.name" }).click();
   await expect(page.getByRole("status").getByText("Cleared customer.name.")).toBeVisible();
   await expect(chips(page, "customer.name")).toHaveCount(0);
-  await expect(page.getByText("0 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("0 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 });
 
 test("US-401 AC4: Tab moves down the grid and a pasted Excel column fills row by row", async ({ page }) => {
@@ -115,7 +115,7 @@ test("US-401 AC4: Tab moves down the grid and a pasted Excel column fills row by
   await expect(chips(page, "customer.email")).toHaveText(["email"]);
   await expect(chips(page, "status")).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText('status: no source field "nope"');
-  await expect(page.getByText("3 of 5 target fields mapped.")).toBeVisible();
+  await expect(page.getByText("3 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 
   // Lines past the last row are skipped and said so.
   await pasteInto(page, "status", "email\nemail\n");
