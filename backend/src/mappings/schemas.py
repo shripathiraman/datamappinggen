@@ -3,7 +3,7 @@ import uuid
 from pydantic import Field
 
 from src.audit import AuditInfo
-from src.mappings.constants import MAX_ROWS_PER_SAVE, TransformType
+from src.mappings.constants import MAX_ROWS_PER_SAVE, MAX_RULE_LENGTH, TransformType
 from src.projects.schemas import NodeOut
 from src.schemas import CustomModel
 
@@ -45,7 +45,18 @@ class MappingRow(CustomModel):
     target_field_id: uuid.UUID
     source_field_ids: list[uuid.UUID] = Field(
         max_length=100,
-        description="Source fields in order. An empty list removes the row's mapping.",
+        description="Source fields in order. An empty list on a direct row removes its mapping; "
+        "constant and expression rows may have none (US-402).",
+    )
+    transform_type: TransformType | None = Field(
+        default=None,
+        description="US-402. Left out: an existing mapping keeps its type, a new one is direct.",
+    )
+    rule: str | None = Field(
+        default=None,
+        max_length=MAX_RULE_LENGTH,
+        description="US-402. How the target is derived; required unless the type is direct. "
+        "Left out: an existing mapping keeps its rule. Blank or null clears it.",
     )
 
 

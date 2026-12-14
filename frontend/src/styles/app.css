@@ -408,6 +408,17 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .hops__hop[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); color: var(--accent-strong); font-weight: 600; }
 .mapping-grid th[scope="row"] { font-weight: 400; text-align: left; }
 .mapping-grid__source { min-width: 280px; }
+.mapping-grid__transform { min-width: 220px; }
+.transform-cell { display: grid; gap: var(--space-1); }
+.transform-cell select, .transform-cell__rule-input {
+  width: 100%; min-height: 40px; padding: 0 var(--space-3);
+  font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+.transform-cell select:focus-visible, .transform-cell__rule-input:focus-visible { outline-offset: 0; border-color: var(--accent); }
+.transform-cell__rule-input[aria-invalid="true"] { border-color: var(--warn); }
+.transform-cell__rule { font-size: var(--step--1); overflow-wrap: anywhere; }
+.transform-cell__hint { font-size: var(--step--1); color: var(--text-2); }
 .mapping-grid tr.is-highlighted > th, .mapping-grid tr.is-highlighted > td { background: var(--accent-wash); }
 .source-cell { display: grid; gap: var(--space-1); }
 .source-cell__input {

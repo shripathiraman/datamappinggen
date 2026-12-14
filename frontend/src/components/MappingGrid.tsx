@@ -3,7 +3,18 @@ import { forwardRef, useEffect, useId, useMemo, useRef, useState, type Clipboard
 import { useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { treeRows, type TreeRow } from "../api/fieldTree";
-import { hopApi, pastedCells, resolveSources, type Hop, type HopField, type Mapping, type MappingRow } from "../api/mappings";
+import {
+  hopApi,
+  pastedCells,
+  resolveSources,
+  ruleProblem,
+  TRANSFORM_TYPES,
+  type Hop,
+  type HopField,
+  type Mapping,
+  type RowValue,
+  type TransformType,
+} from "../api/mappings";
 import { selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
 
@@ -19,6 +30,26 @@ const draft = (targetFieldId: string): Mapping => ({
   rule: null,
   audit: { created_at: "", created_by: null, updated_at: "", updated_by: null },
 });
+
+const UNMAPPED: RowValue = { source_field_ids: [], transform_type: "direct", rule: null };
+const valueOf = (m: Mapping | undefined): RowValue => (m ? { source_field_ids: m.source_field_ids, transform_type: m.transform_type, rule: m.rule } : UNMAPPED);
+/** A direct row with no sources is "not mapped": saving it removes the mapping. */
+const isUnmapped = (v: RowValue) => v.transform_type === "direct" && v.source_field_ids.length === 0;
+const sameValue = (a: RowValue, b: RowValue) =>
+  a.transform_type === b.transform_type && (a.rule ?? "") === (b.rule ?? "") && a.source_field_ids.join() === b.source_field_ids.join();
+
+/**
+ * US-402: applies one edit to a row. A second source on a direct row turns it into a concat (the
+ * BA then writes the rule, or picks expression); a constant drops its sources.
+ */
+function applyEdit(current: RowValue, patch: Partial<RowValue>): RowValue {
+  const next = { ...current, ...patch };
+  if (patch.source_field_ids && !patch.transform_type && next.transform_type === "direct" && next.source_field_ids.length > 1) {
+    next.transform_type = "concat";
+  }
+  if (next.transform_type === "constant") next.source_field_ids = [];
+  return next;
+}
 
 const typeLabel = (f: HopField) => (f.length !== null ? `${f.data_type}(${f.length})` : f.data_type);
 
@@ -83,6 +114,8 @@ interface GridProps {
 function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: GridProps) {
   const [hop, setHop] = useState<Hop | null>(null);
   const [mappings, setMappings] = useState<Map<string, Mapping>>(new Map());
+  /** US-402: rows edited into a state that can't be saved yet (a concat with no rule). */
+  const [drafts, setDrafts] = useState<Map<string, RowValue>>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState<Set<string>>(new Set());
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
@@ -119,19 +152,56 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
     if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, rows.length);
   }, [hop, mappedCount, rows.length, target.id, source.dataset, target.dataset, onCounts]);
 
+  const valueFor = (id: string): RowValue => drafts.get(id) ?? valueOf(mappings.get(id));
+
+  function setDraft(id: string, value: RowValue | null) {
+    setDrafts((old) => {
+      const next = new Map(old);
+      if (value) next.set(id, value);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   /**
-   * Saves some rows in one call. The grid shows the new picks at once (so a second pick made
+   * US-402: one edit of a row (sources, type or rule). A row that passes the API's checks is saved;
+   * one that doesn't yet (a concat with no rule) waits in `drafts` with a hint instead.
+   */
+  function edit(field: HopField, patch: Partial<RowValue>) {
+    const saved = valueOf(mappings.get(field.id));
+    const next = applyEdit(valueFor(field.id), patch);
+    if (ruleProblem(next)) {
+      setDraft(field.id, next);
+      setRowErrors((errs) => {
+        const e = new Map(errs);
+        e.delete(field.id);
+        return e;
+      });
+      return;
+    }
+    if (isUnmapped(next) && !mappings.has(field.id)) {
+      // A rule typed on a row with nothing mapped yet waits for its first source.
+      setDraft(field.id, next.rule ? next : null);
+      return;
+    }
+    setDraft(field.id, null);
+    if (sameValue(next, saved)) return;
+    const done = isUnmapped(next) ? `Cleared ${field.path}.` : patch.source_field_ids ? `Mapped ${field.path}.` : `Saved ${field.path} as ${next.transform_type}.`;
+    void save(new Map([[field.id, next]]), done);
+  }
+
+  /**
+   * Saves some rows in one call. The grid shows the new values at once (so a second pick made
    * while the first is saving builds on it) and goes back to the old ones if the save fails.
    */
-  async function save(changed: MappingRow[], done: string): Promise<void> {
-    const ids = changed.map((r) => r.target_field_id);
+  async function save(changed: Map<string, RowValue>, done: string): Promise<void> {
+    const ids = [...changed.keys()];
     const before = new Map(ids.map((id) => [id, mappings.get(id)]));
     setMappings((old) => {
       const next = new Map(old);
-      for (const r of changed) {
-        const m = old.get(r.target_field_id);
-        if (r.source_field_ids.length) next.set(r.target_field_id, { ...(m ?? draft(r.target_field_id)), source_field_ids: r.source_field_ids });
-        else next.delete(r.target_field_id);
+      for (const [id, v] of changed) {
+        if (isUnmapped(v)) next.delete(id);
+        else next.set(id, { ...(old.get(id) ?? draft(id)), ...v });
       }
       return next;
     });
@@ -142,7 +212,8 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
       return next;
     });
     try {
-      const fresh = await hopApi.save(flowId, source.id, target.id, changed);
+      const rows = [...changed].map(([target_field_id, v]) => ({ target_field_id, ...v }));
+      const fresh = await hopApi.save(flowId, source.id, target.id, rows);
       const byTarget = new Map(fresh.mappings.map((m) => [m.target_field_id, m]));
       // Only the saved rows take the server's answer, so overlapping saves can't undo each other.
       setMappings((old) => {
@@ -174,7 +245,8 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
 
   /** AC4: an Excel column pasted into row `start` fills that row and the ones below it. */
   function paste(start: number, cells: string[]) {
-    const changed: MappingRow[] = [];
+    const changed = new Map<string, RowValue>();
+    const held: [string, RowValue][] = [];
     const problems: string[] = [];
     let overflow = 0;
     cells.forEach((cell, i) => {
@@ -185,12 +257,24 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
       }
       if (!cell) return; // a blank cell leaves the row as it is
       const { ids, unknown } = resolveSources(cell, hop?.source_fields ?? []);
-      if (unknown.length) problems.push(`${row.field.path}: no source field ${unknown.map((u) => `"${u}"`).join(", ")}`);
-      else changed.push({ target_field_id: row.field.id, source_field_ids: ids });
+      if (unknown.length) {
+        problems.push(`${row.field.path}: no source field ${unknown.map((u) => `"${u}"`).join(", ")}`);
+        return;
+      }
+      const next = applyEdit(valueFor(row.field.id), { source_field_ids: ids });
+      const problem = ruleProblem(next);
+      if (problem) {
+        held.push([row.field.id, next]);
+        problems.push(`${row.field.path}: ${problem}. Finish it in its row to save it.`);
+      } else changed.set(row.field.id, next);
     });
+    if (held.length) setDrafts((old) => new Map([...old, ...held]));
     if (overflow) problems.push(`${overflow} pasted ${overflow === 1 ? "line goes" : "lines go"} past the last row and ${overflow === 1 ? "was" : "were"} skipped.`);
     setPasteProblems(problems);
-    if (changed.length) void save(changed, `Filled ${changed.length} ${changed.length === 1 ? "row" : "rows"} from the paste.`);
+    if (changed.size) {
+      setDrafts((old) => new Map([...old].filter(([id]) => !changed.has(id))));
+      void save(changed, `Filled ${changed.size} ${changed.size === 1 ? "row" : "rows"} from the paste.`);
+    }
     else setNotice(null);
   }
 
@@ -227,7 +311,8 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
     <div className="stack stack--tight">
       <p className="muted">
         {mapped} of {rows.length} target fields mapped.
-        {canWrite && " Type in a source cell to pick fields; Tab takes the highlighted one and moves down. Paste a column from Excel to fill rows."}
+        {canWrite &&
+          " Type in a source cell to pick fields; Tab takes the highlighted one and moves down, Shift+Tab reaches the row's transformation. Paste a column from Excel to fill rows."}
       </p>
       <div role="status" aria-live="polite">
         {notice && <p className="alert alert--ok">{notice}</p>}
@@ -248,6 +333,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
             <tr>
               <th scope="col">Target field ({target.dataset?.name})</th>
               <th scope="col">Type</th>
+              <th scope="col">Transformation</th>
               <th scope="col">Source fields ({source.dataset?.name})</th>
             </tr>
           </thead>
@@ -255,7 +341,10 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
             {rows.map((row, i) => {
               const f = row.field;
               const m = mappings.get(f.id);
-              const isHighlighted = f.id === highlightTarget;
+              const value = valueFor(f.id);
+              const pending = drafts.has(f.id) ? ruleProblem(value) : null;
+              // Saved before US-402: a direct mapping with several sources. Left as it was, flagged.
+              const legacy = !pending && m?.transform_type === "direct" && m.source_field_ids.length > 1;              const isHighlighted = f.id === highlightTarget;
               return (
                 <tr key={f.id} ref={isHighlighted ? highlighted : undefined} className={isHighlighted ? "is-highlighted" : undefined}>
                   <th scope="row" className="mapping-grid__target">
@@ -272,18 +361,34 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
                   <td>
                     <code>{typeLabel(f)}</code>
                   </td>
-                  <td className="mapping-grid__source">
-                    <SourceCell
-                      row={row}
-                      sources={hop.source_fields}
-                      sourceById={sourceById}
-                      selected={m?.source_field_ids ?? []}
+                  <td className="mapping-grid__transform">
+                    <TransformCell
+                      field={f}
+                      value={value}
                       readOnly={!canWrite}
-                      busy={saving.has(f.id)}
-                      error={rowErrors.get(f.id) ?? null}
-                      onChange={(ids) => void save([{ target_field_id: f.id, source_field_ids: ids }], ids.length ? `Mapped ${f.path}.` : `Cleared ${f.path}.`)}
-                      onPaste={(cells) => paste(i, cells)}
+                      pending={pending}
+                      legacy={legacy}
+                      onChange={(patch) => edit(f, patch)}
+                      onDiscard={() => setDraft(f.id, null)}
                     />
+                  </td>
+                  <td className="mapping-grid__source">
+                    {value.transform_type === "constant" ? (
+                      <span className="muted">No source: a constant</span>
+                    ) : (
+                      <SourceCell
+                        row={row}
+                        sources={hop.source_fields}
+                        sourceById={sourceById}
+                        selected={value.source_field_ids}
+                        readOnly={!canWrite}
+                        busy={saving.has(f.id)}
+                        error={rowErrors.get(f.id) ?? null}
+                        onChange={(ids) => edit(f, { source_field_ids: ids })}
+                        onPaste={(cells) => paste(i, cells)}
+                      />
+                    )}
+                    {value.transform_type === "constant" && rowErrors.get(f.id) && <span className="source-cell__error">{rowErrors.get(f.id)}</span>}
                   </td>
                 </tr>
               );
@@ -367,11 +472,20 @@ function SourceCell({ row, sources, sourceById, selected, readOnly, busy, error,
           pick(current);
         }
         break;
-      case "Tab":
-        // Excel-like: typed text commits its best match, then focus moves to the next row.
+      case "Tab": {
+        // Excel-like: typed text commits its best match, then focus moves to the next row's
+        // source cell (past that row's transformation, which Shift+Tab reaches).
         if (query.trim() && current) pick(current);
         else setOpen(false);
+        if (e.shiftKey) break;
+        const cells = [...(e.currentTarget.closest("table")?.querySelectorAll<HTMLInputElement>(".source-cell__input") ?? [])];
+        const nextCell = cells[cells.indexOf(e.currentTarget) + 1];
+        if (nextCell) {
+          e.preventDefault();
+          nextCell.focus();
+        }
         break;
+      }
       case "Escape":
         if (open || query) {
           e.preventDefault();
@@ -462,6 +576,99 @@ function SourceCell({ row, sources, sourceById, selected, readOnly, busy, error,
       {error && (
         <span id={`${id}-error`} className="source-cell__error">
           {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface TransformProps {
+  field: HopField;
+  value: RowValue;
+  readOnly: boolean;
+  /** Why the row's edit isn't saved yet, or null. */
+  pending: string | null;
+  legacy: boolean;
+  onChange: (patch: Partial<RowValue>) => void;
+  onDiscard: () => void;
+}
+
+/** US-402: the transformation type and its rule. The rule is saved on Enter or when it loses focus. */
+function TransformCell({ field, value, readOnly, pending, legacy, onChange, onDiscard }: TransformProps) {
+  const id = useId();
+  const ruleRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(value.rule ?? "");
+  // A saved or reverted rule replaces what's in the box (React's "adjust state on prop change").
+  const [shown, setShown] = useState(value.rule);
+  if (shown !== value.rule) {
+    setShown(value.rule);
+    setText(value.rule ?? "");
+  }
+  const meta = TRANSFORM_TYPES.find((t) => t.value === value.transform_type) ?? TRANSFORM_TYPES[0]!;
+
+  if (readOnly) {
+    return (
+      <span className="transform-cell">
+        <span className="tag">{meta.label}</span>
+        {value.rule && <code className="transform-cell__rule">{value.rule}</code>}
+      </span>
+    );
+  }
+
+  const commit = () => {
+    if (text.trim() !== (value.rule ?? "").trim()) onChange({ rule: text.trim() || null });
+  };
+  const hintId = `${id}-hint`;
+  return (
+    <div className="transform-cell">
+      <select
+        aria-label={`Transformation for ${field.path}`}
+        value={value.transform_type}
+        onChange={(e) => {
+          const type = e.target.value as TransformType;
+          onChange({ transform_type: type, rule: text.trim() || null });
+          if (type !== "direct" && !text.trim()) ruleRef.current?.focus();
+        }}
+      >
+        {TRANSFORM_TYPES.map((t) => (
+          <option key={t.value} value={t.value}>
+            {t.label}
+          </option>
+        ))}
+      </select>
+      <input
+        ref={ruleRef}
+        type="text"
+        className="transform-cell__rule-input"
+        aria-label={`Rule for ${field.path}`}
+        aria-describedby={pending || legacy ? hintId : undefined}
+        aria-invalid={pending ? true : undefined}
+        placeholder={meta.placeholder}
+        maxLength={4000}
+        value={text}
+        title={text || undefined}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          } else if (e.key === "Escape") {
+            setText(value.rule ?? "");
+          }
+        }}
+      />
+      {pending && (
+        <span id={hintId} className="transform-cell__hint">
+          Not saved: {pending}.{" "}
+          <button type="button" className="btn btn--ghost btn--sm" onClick={onDiscard}>
+            Undo
+          </button>
+        </span>
+      )}
+      {legacy && (
+        <span id={hintId} className="transform-cell__hint">
+          Saved before types existed: a direct mapping takes one source. Choose concat or expression and write the rule.
         </span>
       )}
     </div>
