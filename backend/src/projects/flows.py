@@ -9,11 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audit import load_audit_info
 from src.mappings import queries
+from src.mappings.models import Mapping, MappingSource
 from src.projects.constants import SCENARIO_TEMPLATES
 from src.projects.exceptions import FlowNameTaken, FlowNotFound, ProjectNotFound
 from src.projects.models import Flow, FlowNode, Project
 from src.projects.nodes import node_outs
 from src.projects.schemas import (
+    FlowClone,
     FlowCreate,
     FlowOut,
     FlowSummary,
@@ -172,3 +174,89 @@ async def delete_flow(db: AsyncSession, flow_id: uuid.UUID) -> None:
     if result.rowcount == 0:  # type: ignore[attr-defined]
         raise FlowNotFound()
     await db.commit()
+
+
+def _copy_name(name: str, taken: set[str]) -> str:
+    """First free one of: name, "name (copy)", "name (copy 2)", ... within 128 characters."""
+    n = 1
+    candidate = name
+    while candidate.lower() in taken:
+        suffix = " (copy)" if n == 1 else f" (copy {n})"
+        candidate = name[: 128 - len(suffix)].rstrip() + suffix
+        n += 1
+    return candidate
+
+
+async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> Flow:
+    """US-305: copies a flow, its nodes (same dataset links) and its mappings (same catalogue
+    fields, sources in order, transform type and rule) into the same or another project.
+
+    The source flow row is locked FOR SHARE, so node and mapping writes (which lock it FOR
+    UPDATE) wait and the copy is a consistent snapshot. The copy starts as a draft; its audit
+    stamps are the cloner's (AuditMixin stamps new rows with the current user)."""
+    source = await db.scalar(select(Flow).where(Flow.id == flow_id).with_for_update(read=True))
+    if source is None:
+        raise FlowNotFound()
+    project_id = data.project_id or source.project_id
+    if await db.get(Project, project_id) is None:
+        raise ProjectNotFound()
+    if data.name is not None:
+        if await _name_taken(db, project_id, data.name):
+            raise FlowNameTaken()
+        name = data.name
+    else:
+        taken = set(
+            await db.scalars(select(func.lower(Flow.name)).where(Flow.project_id == project_id))
+        )
+        name = _copy_name(source.name, taken)
+
+    copy = Flow(
+        project_id=project_id, name=name, scenario=source.scenario, description=source.description
+    )
+    db.add(copy)
+    await db.flush()
+
+    # Ids are set here so each table is inserted in one flush (nodes, then mappings, then
+    # their sources), whatever the flow's size.
+    node_ids: dict[uuid.UUID, uuid.UUID] = {}
+    for n in await db.scalars(select(FlowNode).where(FlowNode.flow_id == source.id)):
+        node_ids[n.id] = uuid.uuid4()
+        db.add(
+            FlowNode(
+                id=node_ids[n.id],
+                flow_id=copy.id,
+                position=n.position,
+                node_type=n.node_type,
+                dataset_id=n.dataset_id,
+                label=n.label,
+            )
+        )
+    await db.flush()
+
+    mapping_ids: dict[uuid.UUID, uuid.UUID] = {}
+    for m in await db.scalars(select(Mapping).where(Mapping.flow_id == source.id)):
+        mapping_ids[m.id] = uuid.uuid4()
+        db.add(
+            Mapping(
+                id=mapping_ids[m.id],
+                flow_id=copy.id,
+                source_node_id=node_ids[m.source_node_id],
+                target_node_id=node_ids[m.target_node_id],
+                target_field_id=m.target_field_id,
+                transform_type=m.transform_type,
+                rule=m.rule,
+            )
+        )
+    if mapping_ids:
+        await db.flush()
+        db.add_all(
+            MappingSource(
+                mapping_id=mapping_ids[s.mapping_id], position=s.position, field_id=s.field_id
+            )
+            for s in await db.scalars(
+                select(MappingSource).where(MappingSource.mapping_id.in_(mapping_ids))
+            )
+        )
+    await _commit(db)
+    await db.refresh(copy)
+    return copy

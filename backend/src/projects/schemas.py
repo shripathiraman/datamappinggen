@@ -48,6 +48,21 @@ class FlowCreate(CustomModel):
     )
 
 
+class FlowClone(CustomModel):
+    """US-305: copy a flow with its nodes and mappings."""
+
+    project_id: uuid.UUID | None = Field(
+        default=None, description="Project to clone into; omitted = the source flow's project"
+    )
+    name: Name | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Name of the copy. Omitted: the source name if free in the target project, "
+        "else '<name> (copy)', '<name> (copy 2)', ... A given name that is taken is refused (409).",
+    )
+
+
 class FlowUpdate(CustomModel):
     name: Name | None = Field(default=None, min_length=1, max_length=128)
     description: OptionalText = Field(default=None, max_length=4000)
