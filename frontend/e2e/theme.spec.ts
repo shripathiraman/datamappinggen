@@ -203,6 +203,9 @@ test.describe("theme", () => {
       await page.evaluate(([k, v]) => localStorage.setItem(k, v), [THEME_KEY, theme]);
       const check = async (where: string) => {
         await expect(html(page)).toHaveAttribute("data-theme", theme);
+        // Let entry animations (dialog fade-in, wire draw) finish: mid-fade text is semi-transparent
+        // and axe would measure that blended colour instead of the real one.
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
         const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
         expect(results.violations.map((v) => `${where}: ${v.id} (${v.nodes.length})`)).toEqual([]);
       };
