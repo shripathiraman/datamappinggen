@@ -7,6 +7,7 @@ import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
 import { SystemDetailPage } from "./pages/SystemDetailPage";
 import { SystemsPage } from "./pages/SystemsPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -25,6 +26,7 @@ export function App() {
             }
           >
             <Route index element={<HomePage />} />
+            <Route path="projects" element={<ProjectsPage />} />
             <Route path="catalogue" element={<CataloguePage />} />
             <Route path="systems" element={<SystemsPage />} />
             <Route path="systems/:systemId" element={<SystemDetailPage />} />
