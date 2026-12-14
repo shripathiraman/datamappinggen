@@ -12,6 +12,7 @@ docker compose up --build
 
 Open http://localhost:8080 and sign in as `admin` with the password from `.env`.
 The first admin is only created when there are no users yet; after that, manage users in the app.
+To browse and try the API in Swagger, set `ENVIRONMENT=local` in `.env`, run `docker compose up -d`, sign in to the web app, then open http://localhost:8080/api/docs. Leave it at `production` on shared servers.
 Data lives in the `dmg-data` Docker volume and survives restarts. `docker compose down -v` deletes it.
 
 ## Develop
