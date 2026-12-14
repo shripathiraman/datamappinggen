@@ -4,7 +4,14 @@ from fastapi import APIRouter, Response
 
 from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.catalogue import service
-from src.catalogue.schemas import SystemCreate, SystemOut, SystemUpdate
+from src.catalogue.schemas import (
+    DatasetCreate,
+    DatasetOut,
+    DatasetUpdate,
+    SystemCreate,
+    SystemOut,
+    SystemUpdate,
+)
 
 router = APIRouter(prefix="/systems", tags=["catalogue"])
 
@@ -38,4 +45,43 @@ async def update_system(
 )
 async def delete_system(system_id: uuid.UUID, _: Writer, db: DbSession) -> Response:
     await service.delete_system(db, system_id)
+    return Response(status_code=204)
+
+
+datasets_router = APIRouter(tags=["catalogue"])
+
+
+@datasets_router.get("/systems/{system_id}/datasets", response_model=list[DatasetOut])
+async def list_datasets(system_id: uuid.UUID, _: CurrentUser, db: DbSession) -> list[DatasetOut]:
+    return await service.datasets_to_out(db, await service.list_datasets(db, system_id))
+
+
+@datasets_router.post("/systems/{system_id}/datasets", response_model=DatasetOut, status_code=201)
+async def create_dataset(
+    system_id: uuid.UUID, body: DatasetCreate, _: Writer, db: DbSession
+) -> DatasetOut:
+    dataset = await service.create_dataset(db, system_id, body)
+    return (await service.datasets_to_out(db, [dataset]))[0]
+
+
+@datasets_router.get("/datasets/{dataset_id}", response_model=DatasetOut)
+async def get_dataset(dataset_id: uuid.UUID, _: CurrentUser, db: DbSession) -> DatasetOut:
+    return (await service.datasets_to_out(db, [await service.get_dataset(db, dataset_id)]))[0]
+
+
+@datasets_router.patch("/datasets/{dataset_id}", response_model=DatasetOut)
+async def update_dataset(
+    dataset_id: uuid.UUID, body: DatasetUpdate, _: Writer, db: DbSession
+) -> DatasetOut:
+    dataset = await service.update_dataset(db, dataset_id, body)
+    return (await service.datasets_to_out(db, [dataset]))[0]
+
+
+@datasets_router.delete(
+    "/datasets/{dataset_id}",
+    status_code=204,
+    responses={409: {"description": "Used by flows; detail lists them"}},
+)
+async def delete_dataset(dataset_id: uuid.UUID, _: Writer, db: DbSession) -> Response:
+    await service.delete_dataset(db, dataset_id)
     return Response(status_code=204)

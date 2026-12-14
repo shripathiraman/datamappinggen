@@ -68,3 +68,27 @@ export interface FlowRef {
   project_id: string;
   project_name: string;
 }
+
+export type DatasetKind = "table" | "view" | "api_endpoint" | "ui_screen" | "file" | "message";
+
+export const DATASET_KINDS: DatasetKind[] = ["table", "view", "api_endpoint", "ui_screen", "file", "message"];
+
+export const DATASET_KIND_LABEL: Record<DatasetKind, string> = {
+  table: "Table",
+  view: "View",
+  api_endpoint: "API endpoint",
+  ui_screen: "UI screen",
+  file: "File",
+  message: "Message",
+};
+
+/** A table, view, endpoint, screen, file or message of one system (US-202). */
+export interface Dataset {
+  id: string;
+  system_id: string;
+  name: string;
+  kind: DatasetKind;
+  physical_name: string | null;
+  description: string | null;
+  audit: AuditInfo;
+}

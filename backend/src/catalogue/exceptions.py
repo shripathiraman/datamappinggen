@@ -22,3 +22,24 @@ class SystemInUse(Conflict):
             "Remove it from those flows first.",
             "flows": [f.model_dump(mode="json") for f in flows],
         }
+
+
+class DatasetNotFound(NotFound):
+    DETAIL = "Dataset not found"
+
+
+class DatasetNameTaken(Conflict):
+    DETAIL = "This system already has a dataset with that name"
+
+
+class DatasetInUse(Conflict):
+    """Deletion is blocked while flows map this dataset's fields (FR-7)."""
+
+    def __init__(self, flows: list[Any]) -> None:
+        super().__init__()
+        n = len(flows)
+        self.detail = {
+            "message": f"This dataset is used by {n} flow{'s' if n != 1 else ''}. "
+            "Remove it from those flows first.",
+            "flows": [f.model_dump(mode="json") for f in flows],
+        }
