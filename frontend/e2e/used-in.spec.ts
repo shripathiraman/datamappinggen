@@ -97,34 +97,22 @@ test("US-205: the dataset lists every use of its fields; an unused field says so
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(page.getByText("No flow uses this dataset yet.")).toBeVisible();
 
+  // One mapping that reads `amount` and writes `order_code` of the same dataset counts once.
   const toDwh = flow("Orders to DWH");
+  const mappingId = crypto.randomUUID();
+  const hop = { mapping_id: mappingId, flow: toDwh, source_node: node("Orders DB"), target_node: node("Orders DB") };
   await page.route(/\/api\/datasets\/[^/]+\/usage$/, (route) =>
     route.fulfill({
       json: [
-        {
-          mapping_id: crypto.randomUUID(),
-          flow: toDwh,
-          source_node: node("Orders DB"),
-          target_node: node("Staging"),
-          side: "source",
-          field_id: crypto.randomUUID(),
-          field_path: "amount",
-        },
-        {
-          mapping_id: crypto.randomUUID(),
-          flow: toDwh,
-          source_node: node("Orders DB"),
-          target_node: node("Staging"),
-          side: "source",
-          field_id: crypto.randomUUID(),
-          field_path: "order_code",
-        },
+        { ...hop, side: "source", field_id: crypto.randomUUID(), field_path: "amount" },
+        { ...hop, side: "target", field_id: crypto.randomUUID(), field_path: "order_code" },
       ],
     }),
   );
   await page.reload();
   const section = page.getByRole("region", { name: "Used in" });
-  await expect(section.getByText("Used by 2 mappings in 1 flow.")).toBeVisible();
+  await expect(section.getByText("Used by 1 mapping in 1 flow.")).toBeVisible();
   await expect(section.getByRole("columnheader", { name: "Field" })).toBeVisible();
+  await expect(section.getByRole("row")).toHaveCount(3); // header + one row per field
   await expect(section.getByRole("cell", { name: "order_code", exact: true })).toBeVisible();
 });

@@ -271,7 +271,8 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
           <h2 id="used-in-heading" className="section-title">
             Used in
           </h2>
-          <UsedIn path={`/datasets/${datasetId}/usage`} noun="dataset" showField />
+          {/* Keyed on the fields so adding, renaming or deleting one reloads the list. */}
+          <UsedIn key={fields.map((f) => `${f.id}:${f.path}`).join("|")} path={`/datasets/${datasetId}/usage`} noun="dataset" showField />
         </section>
       )}
 

@@ -1,11 +1,17 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 /**
- * WAI-ARIA tabs: arrow keys move between tabs, only the active tab is in the tab order. Hidden
- * panels stay mounted, so unsaved edits in one tab survive a look at another.
+ * WAI-ARIA tabs: arrow keys move between tabs, only the active tab is in the tab order. A panel
+ * mounts the first time its tab is opened (so it loads nothing until then) and stays mounted
+ * after, so unsaved edits in one tab survive a look at another.
  */
 export function Tabs({ label, tabs }: { label: string; tabs: { name: string; panel: ReactNode }[] }) {
-  const [active, setActive] = useState(0);
+  const [active, setActiveTab] = useState(0);
+  const [visited, setVisited] = useState<Set<number>>(new Set([0]));
+  const setActive = (i: number) => {
+    setActiveTab(i);
+    setVisited((v) => (v.has(i) ? v : new Set(v).add(i)));
+  };
   const base = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -44,7 +50,7 @@ export function Tabs({ label, tabs }: { label: string; tabs: { name: string; pan
       </div>
       {tabs.map((t, i) => (
         <div key={t.name} role="tabpanel" id={`${base}-panel-${i}`} aria-labelledby={`${base}-tab-${i}`} hidden={i !== active}>
-          {t.panel}
+          {visited.has(i) && t.panel}
         </div>
       ))}
     </div>

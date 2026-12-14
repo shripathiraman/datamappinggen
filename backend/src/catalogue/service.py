@@ -563,13 +563,16 @@ async def usages_for_fields(db: AsyncSession, field_ids: list[uuid.UUID]) -> lis
     return []
 
 
-def _usage_order(u: FieldUsage) -> tuple[str, str, str, str, str]:
+def _usage_order(u: FieldUsage) -> tuple[str, ...]:
     return (
         u.flow.project_name.lower(),
         u.flow.name.lower(),
         u.source_node.name.lower(),
         u.target_node.name.lower(),
         u.field_path,
+        u.side,
+        str(u.flow.id),  # stable ties: same-named flows, both sides of one mapping
+        str(u.mapping_id),
     )
 
 

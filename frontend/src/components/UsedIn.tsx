@@ -39,12 +39,14 @@ export function UsedIn({ path, noun, showField = false }: { path: string; noun: 
       </div>
     );
   }
+  // One mapping can use several fields of a dataset (or read one and write another): count it once.
+  const mappings = new Set(usages.map((u) => u.mapping_id)).size;
   const flows = new Set(usages.map((u) => u.flow.id)).size;
   return (
     <div className="stack stack--tight">
       <p>
-        Used by {usages.length} {usages.length === 1 ? "mapping" : "mappings"} in {flows} {flows === 1 ? "flow" : "flows"}. Check them before you change or
-        delete this {noun}.
+        Used by {mappings} {mappings === 1 ? "mapping" : "mappings"} in {flows} {flows === 1 ? "flow" : "flows"}. Check them before you change or delete this{" "}
+        {noun}.
       </p>
       <div className="table-wrap">
         <table className="table">
@@ -72,7 +74,8 @@ export function UsedIn({ path, noun, showField = false }: { path: string; noun: 
                 <td>
                   <span className="hop">
                     {u.source_node.name}
-                    <ArrowRight aria-label="to" size={14} />
+                    <ArrowRight aria-hidden size={14} />
+                    <span className="sr-only"> to </span>
                     {u.target_node.name}
                   </span>
                 </td>
