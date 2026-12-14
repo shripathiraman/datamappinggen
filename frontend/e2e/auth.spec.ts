@@ -48,7 +48,10 @@ test("security headers are sent for pages, assets and the API", async ({ request
   await page.goto("/login");
   const asset = await page.evaluate(() => document.querySelector<HTMLScriptElement>("script[src^='/assets/']")?.getAttribute("src"));
   expect(asset).toBeTruthy();
-  for (const path of ["/login", asset!, "/api/health"]) {
+  // /theme-init.js (US-1202) must be the real script, not the SPA's index.html fallback.
+  const init = await request.get("/theme-init.js");
+  expect(init.headers()["content-type"]).toContain("javascript");
+  for (const path of ["/login", asset!, "/theme-init.js", "/api/health"]) {
     const res = await request.get(path);
     expect(res.headers()["content-security-policy"], path).toContain("default-src 'self'");
     expect(res.headers()["x-frame-options"], path).toBe("DENY");

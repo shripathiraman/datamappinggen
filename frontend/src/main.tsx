@@ -6,6 +6,12 @@ import "./styles/app.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { applyTheme, readThemePref, watchTheme } from "./theme";
+
+// theme-init.js already set the theme before paint; this re-applies it (in case that script
+// was missing) and keeps following the OS and other tabs.
+applyTheme(readThemePref());
+watchTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

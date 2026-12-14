@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, signIn, signOut } from "./helpers";
+import { ADMIN, signIn, signOut, userMenuButton } from "./helpers";
 
 // US-1201 (#64): collapse the sidebar into a 64px icon-only rail, remembered per browser.
 
@@ -94,12 +94,12 @@ test.describe("collapsible sidebar", () => {
     expect(await page.evaluate(() => localStorage.getItem("dmg.sidebar.collapsed"))).toBe("1");
   });
 
-  test("collapsed user block shows only the sign-out icon, and sign-out works", async ({ page }) => {
+  test("collapsed user block shows only the avatar button, which still opens the menu and signs out", async ({ page }) => {
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     const me = page.locator(".rail__me");
-    await expect(me.locator(".rail__who")).toBeHidden();
-    await expect(me.getByRole("button")).toHaveCount(1);
-    await expect(me.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(me.locator(".rail__who")).toHaveCSS("clip", "rect(0px, 0px, 0px, 0px)"); // name is visually hidden
+    await expect(me.getByRole("button")).toHaveCount(1); // only the user menu button until it opens
+    await expect(userMenuButton(page)).toHaveAccessibleName(/Admin/); // ...and keeps the user's name for screen readers
     await signOut(page);
   });
 
