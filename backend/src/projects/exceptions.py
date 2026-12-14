@@ -30,3 +30,27 @@ class ProjectHasFlows(Conflict):
             "flow_count": count,
             "flows": [f.model_dump(mode="json") for f in flows],
         }
+
+
+class NodeNotFound(NotFound):
+    DETAIL = "Node not found"
+
+
+class InvalidNodeChange(Conflict):
+    """The request no longer matches the flow (e.g. a stale node order) or breaks a limit."""
+
+
+class NodeChangeDropsMappings(Conflict):
+    """US-303 AC2: moving, removing, inserting next to or relinking a node breaks the mappings
+    of the node pairs that stop being adjacent. The caller must confirm how many it saw
+    (``?confirm=<n>``); a count that no longer matches is refused, like a project delete."""
+
+    def __init__(self, mappings: list[Any]) -> None:
+        super().__init__()
+        n = len(mappings)
+        self.detail = {
+            "message": f"This change deletes {n} mapping{'s' if n != 1 else ''}. "
+            "Confirm to go ahead.",
+            "mapping_count": n,
+            "mappings": [m.model_dump(mode="json") for m in mappings],
+        }

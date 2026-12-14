@@ -1,7 +1,18 @@
 import re
 import uuid
 
-from sqlalchemy import String, Uuid, case, func, literal, or_, select, union_all, update
+from sqlalchemy import (
+    ColumnElement,
+    String,
+    Uuid,
+    case,
+    func,
+    literal,
+    or_,
+    select,
+    union_all,
+    update,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -119,14 +130,33 @@ async def update_system(db: AsyncSession, system_id: uuid.UUID, data: SystemUpda
     return system
 
 
-async def flows_using_system(db: AsyncSession, system_id: uuid.UUID) -> list[FlowRef]:
-    """Flows whose mappings touch any field of this system's datasets.
+async def _flows_with_nodes_on(db: AsyncSession, where: ColumnElement[bool]) -> list[FlowRef]:
+    """Flows with at least one node on a dataset matching ``where`` (US-303)."""
+    from src.projects.models import Flow, FlowNode, Project  # projects depends on catalogue
 
-    Flows and mappings don't exist yet (E3/E4), so nothing can reference a system and this
-    returns no flows. The mapping story replaces the body with the real join; the delete
-    contract (409 + flow list) is already in place and tested.
-    """
-    return []
+    rows = await db.execute(
+        select(Flow.id, Flow.name, Project.id, Project.name)
+        .join(Project, Project.id == Flow.project_id)
+        .where(
+            Flow.id.in_(
+                select(FlowNode.flow_id)
+                .join(Dataset, Dataset.id == FlowNode.dataset_id)
+                .where(where)
+            )
+        )
+        .order_by(func.lower(Project.name), func.lower(Flow.name))
+        .limit(BLOCKER_LIMIT)
+    )
+    return [
+        FlowRef(id=fid, name=fname, project_id=pid, project_name=pname)
+        for fid, fname, pid, pname in rows.all()
+    ]
+
+
+async def flows_using_system(db: AsyncSession, system_id: uuid.UUID) -> list[FlowRef]:
+    """Flows with a node on one of this system's datasets (US-303). E4 adds flows whose
+    mappings touch the system's fields, which today always have a node too."""
+    return await _flows_with_nodes_on(db, Dataset.system_id == system_id)
 
 
 async def delete_system(db: AsyncSession, system_id: uuid.UUID) -> None:
@@ -244,12 +274,9 @@ async def update_dataset(db: AsyncSession, dataset_id: uuid.UUID, data: DatasetU
 
 
 async def flows_using_dataset(db: AsyncSession, dataset_id: uuid.UUID) -> list[FlowRef]:
-    """Flows with a node on this dataset or a mapping on its fields.
-
-    Same placeholder as ``flows_using_system``: flows don't exist yet (E3/E4). The flow and
-    mapping stories replace this body with the real join.
-    """
-    return []
+    """Flows with a node on this dataset (US-303). The node's FK is RESTRICT, so deleting
+    the dataset must be refused with this list rather than fail at commit."""
+    return await _flows_with_nodes_on(db, Dataset.id == dataset_id)
 
 
 async def delete_dataset(db: AsyncSession, dataset_id: uuid.UUID) -> None:
@@ -262,9 +289,12 @@ async def delete_dataset(db: AsyncSession, dataset_id: uuid.UUID) -> None:
     await db.delete(dataset)
     try:
         await db.commit()
-    except IntegrityError:  # a field was added meanwhile; the FK is RESTRICT
+    except IntegrityError:  # a field or a flow node was added meanwhile; both FKs RESTRICT
         await db.rollback()
         await _raise_if_dataset_has_fields(db, dataset_id)
+        flows = await flows_using_dataset(db, dataset_id)
+        if flows:
+            raise DatasetInUse(flows) from None
         raise
 
 
