@@ -1,5 +1,5 @@
-import { ArrowRight, ChevronLeft, ChevronRight, Database, FileText, Monitor, Pencil, Webhook, type LucideIcon } from "lucide-react";
-import type { FlowNode, NodeType } from "../api/types";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Database, FileText, Monitor, Pencil, Webhook, type LucideIcon } from "lucide-react";
+import type { FlowHop, FlowNode, NodeType } from "../api/types";
 
 const NODE_ICON: Record<NodeType, LucideIcon> = {
   UI: Monitor,
@@ -21,8 +21,19 @@ interface Edit {
   busy: boolean;
 }
 
-/** US-302/303: the flow's nodes, left to right in position order; writers get edit and move buttons. */
-export function NodeChain({ nodes, edit }: { nodes: FlowNode[]; edit?: Edit }) {
+interface Hops {
+  counts: FlowHop[];
+  /** Target node id of the hop whose grid is open. */
+  selected: string | undefined;
+  onOpen: (targetNodeId: string) => void;
+}
+
+/**
+ * US-302/303/304: the flow's nodes, left to right in position order, with each hop's
+ * "mapped / total target fields" between them; a hop opens its mapping grid.
+ * Writers get edit and move buttons.
+ */
+export function NodeChain({ nodes, edit, hops }: { nodes: FlowNode[]; edit?: Edit; hops?: Hops }) {
   return (
     <ol className="chain" aria-label="Nodes in order">
       {nodes.map((n, i) => {
@@ -69,10 +80,67 @@ export function NodeChain({ nodes, edit }: { nodes: FlowNode[]; edit?: Edit }) {
                 </span>
               )}
             </div>
-            {i < nodes.length - 1 && <ArrowRight aria-hidden className="chain__arrow" size={20} />}
+            {i < nodes.length - 1 &&
+              (hops ? (
+                <HopButton
+                  source={n}
+                  target={nodes[i + 1]!}
+                  count={hops.counts.find((h) => h.source_node_id === n.id && h.target_node_id === nodes[i + 1]!.id)}
+                  selected={hops.selected === nodes[i + 1]!.id}
+                  onOpen={hops.onOpen}
+                />
+              ) : (
+                <ArrowRight aria-hidden className="chain__arrow" size={20} />
+              ))}
           </li>
         );
       })}
     </ol>
+  );
+}
+
+interface HopProps {
+  source: FlowNode;
+  target: FlowNode;
+  count: FlowHop | undefined;
+  selected: boolean;
+  onOpen: (targetNodeId: string) => void;
+}
+
+/** "What does this hop still need?" in words, so the state never rests on colour alone. */
+function hopState(source: FlowNode, target: FlowNode, count: FlowHop | undefined) {
+  if (!source.dataset || !target.dataset || !count || count.total === null) return { state: "unlinked", label: "Link datasets" } as const;
+  if (count.total === 0) return { state: "empty", label: "No target fields" } as const;
+  if (count.mapped >= count.total) return { state: "done", label: "All mapped" } as const;
+  return { state: "partial", label: "mapped" } as const;
+}
+
+/** US-304: one hop of the diagram: its completeness, and a button that opens its grid. */
+function HopButton({ source, target, count, selected, onOpen }: HopProps) {
+  const { state, label } = hopState(source, target, count);
+  const mapped = count?.mapped ?? 0;
+  const total = count?.total ?? 0;
+  const share = total === 0 ? 0 : Math.min(1, mapped / total);
+  return (
+    <button type="button" className="hop" data-state={state} aria-pressed={selected} onClick={() => onOpen(target.id)}>
+      <span className="sr-only">
+        Hop {source.position} to {target.position}:{" "}
+      </span>
+      <ArrowRight aria-hidden className="hop__arrow" size={20} />
+      {state !== "unlinked" && (
+        <span className="hop__count">
+          {mapped} / {total}
+        </span>
+      )}
+      <span className="hop__label">
+        {state === "done" && <Check aria-hidden size={14} />}
+        {label}
+      </span>
+      {state !== "unlinked" && (
+        <span className="hop__meter" aria-hidden>
+          <span className="hop__fill" style={{ inlineSize: `${share * 100}%` }} />
+        </span>
+      )}
+    </button>
   );
 }

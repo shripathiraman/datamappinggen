@@ -232,7 +232,19 @@ export interface FlowSummary {
   audit: AuditInfo;
 }
 
+/** US-304: completeness of one hop (node N → node N+1). */
+export interface FlowHop {
+  source_node_id: string;
+  target_node_id: string;
+  /** Target fields with a mapping. */
+  mapped: number;
+  /** Fields of the target node's dataset; null while that node has no dataset. */
+  total: number | null;
+}
+
 export interface Flow extends FlowSummary {
   project_name: string;
   nodes: FlowNode[];
+  /** One per adjacent node pair, in chain order. */
+  hops: FlowHop[];
 }
