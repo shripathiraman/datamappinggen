@@ -1,5 +1,5 @@
 import { Eye, FileText, Monitor, MessageSquare, Plus, Table2, Webhook, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { api, errorText } from "../api/client";
 import { DATASET_KIND_LABEL, DATASET_KINDS, type Dataset, type DatasetKind, type System } from "../api/types";
@@ -40,6 +40,11 @@ function DatasetKindBadge({ kind }: { kind: DatasetKind }) {
 /** US-202: one system and the datasets it exposes. Fields (US-203) will hang off each dataset. */
 export function SystemDetailPage() {
   const { systemId = "" } = useParams();
+  // Keyed so moving to another system starts from a clean slate, never showing the old one.
+  return <SystemDetail key={systemId} systemId={systemId} />;
+}
+
+function SystemDetail({ systemId }: { systemId: string }) {
   const { canWrite } = useAuth();
   const [system, setSystem] = useState<System | null>(null);
   const [datasets, setDatasets] = useState<Dataset[] | null>(null);
@@ -48,16 +53,20 @@ export function SystemDetailPage() {
   const [selected, setSelected] = useState<Dataset | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const load = useCallback(() => {
+  useEffect(() => {
+    let current = true; // ignore a slow answer after unmount
     Promise.all([api<System>(`/systems/${systemId}`), api<Dataset[]>(`/systems/${systemId}/datasets`)]).then(
       ([s, d]) => {
+        if (!current) return;
         setSystem(s);
         setDatasets(d);
       },
-      (e) => setLoadError(errorText(e)),
+      (e) => current && setLoadError(errorText(e)),
     );
+    return () => {
+      current = false;
+    };
   }, [systemId]);
-  useEffect(load, [load]);
 
   function saved(dataset: Dataset, message: string) {
     setDatasets((list) => [...(list ?? []).filter((d) => d.id !== dataset.id), dataset].sort(byName));

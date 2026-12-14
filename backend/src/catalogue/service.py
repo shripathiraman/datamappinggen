@@ -93,7 +93,10 @@ async def update_system(db: AsyncSession, system_id: uuid.UUID, data: SystemUpda
 
 
 async def flows_using_system(db: AsyncSession, system_id: uuid.UUID) -> list[FlowRef]:
-    """Flows whose mappings touch any field of this system's datasets.
+    """Flows with a node on any of this system's datasets, or a mapping on their fields.
+
+    Must cover everything ``flows_using_dataset`` covers: deleting a system cascades to its
+    datasets without asking each one.
 
     Flows and mappings don't exist yet (E3/E4), so nothing can reference a system and this
     returns no flows. The mapping story replaces the body with the real join; the delete
@@ -157,9 +160,13 @@ async def _dataset_name_taken(
 async def _commit_dataset(db: AsyncSession) -> None:
     try:
         await db.commit()
-    except IntegrityError as e:  # same name written concurrently
+    except IntegrityError as e:
         await db.rollback()
-        raise DatasetNameTaken() from e
+        if "dataset_system_name_lower_key" in str(e.orig):  # same name written concurrently
+            raise DatasetNameTaken() from e
+        if "dataset_system_id_fkey" in str(e.orig):  # system deleted meanwhile
+            raise SystemNotFound() from e
+        raise
 
 
 async def create_dataset(db: AsyncSession, system_id: uuid.UUID, data: DatasetCreate) -> Dataset:
