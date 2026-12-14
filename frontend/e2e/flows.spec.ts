@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { addProject, ADMIN, createUser, signIn, signOut, unique } from "./helpers";
+import { addProject, ADMIN, createUser, settleAnimations, signIn, signOut, unique } from "./helpers";
 
 // US-302 (#18): create a flow from one of the five scenario templates, or blank.
 
@@ -96,8 +96,7 @@ test("US-302: a viewer sees flows but can't create them", async ({ page }) => {
 
 test("US-302: project, new-flow dialog and flow pages have no axe violations", async ({ page }) => {
   const check = async (where: string) => {
-    // Wait for entry animations (dialog fade-in) so axe measures real colours.
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    await settleAnimations(page);
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(results.violations.map((v) => `${where}: ${v.id} (${v.nodes.length})`)).toEqual([]);
   };

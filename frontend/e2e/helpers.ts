@@ -87,3 +87,18 @@ export async function addProject(page: Page, opts: { name: string; description?:
   await dialog.getByRole("button", { name: "Add project" }).click();
   return dialog;
 }
+
+/**
+ * Wait until no entry animation or transition is running, so axe measures final colours.
+ * A transition that gets replaced mid-way (e.g. a :has(:checked) style flipping as a dialog
+ * opens) rejects its `finished` promise with AbortError; that's not a failure, so wait again.
+ */
+export async function settleAnimations(page: Page) {
+  await page.evaluate(async () => {
+    for (let i = 0; i < 10; i++) {
+      const running = document.getAnimations().filter((a) => a.playState === "running" || a.pending);
+      if (running.length === 0) return;
+      await Promise.allSettled(running.map((a) => a.finished));
+    }
+  });
+}
