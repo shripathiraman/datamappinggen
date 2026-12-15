@@ -183,6 +183,8 @@ def _type_warning(src: FieldType, dst: FieldType) -> str | None:
     if dst.family == Family.STRING or (src.family, dst.family) in _SAFE:
         return None
     if dst.family == Family.INTEGER and src.family in (Family.DECIMAL, Family.FLOAT):
+        if src.family == Family.DECIMAL and src.scale == 0:
+            return None
         return f"{src.label} → {dst.label}: the fraction is lost"
     if src.family == Family.DATETIME and dst.family == Family.DATE:
         return f"{src.label} → {dst.label}: the time of day is lost"
@@ -194,6 +196,13 @@ _INT_DIGITS = {1: 3, 2: 5, 3: 7, 4: 10, 8: 19}
 
 
 def _size_warning(src: FieldType, dst: FieldType) -> str | None:
+    if src.family == Family.DECIMAL and dst.family == Family.INTEGER:
+        # A scale-zero decimal has no fractional loss, but its precision may exceed the target.
+        size = _INT_SIZE.get(dst.base)
+        whole_digits = src.precision - (src.scale or 0) if src.precision is not None else None
+        if size and whole_digits is not None and whole_digits > _INT_DIGITS[size]:
+            return f"{src.label} → {dst.label}: large values overflow"
+        return None
     if src.family == Family.INTEGER and dst.family == Family.DECIMAL:
         # An integer fits a decimal only if the decimal has room for all its whole digits.
         size = _INT_SIZE.get(src.base)
