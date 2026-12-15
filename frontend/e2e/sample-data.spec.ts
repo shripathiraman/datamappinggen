@@ -1,0 +1,21 @@
+import { expect, test } from "@playwright/test";
+import { ADMIN, apiCall, signIn } from "./helpers";
+
+test("admin loads and removes the five sample projects", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  await apiCall(page, "DELETE", "/projects/sample-data");
+  await page.reload();
+  const load = page.getByRole("button", { name: "Load sample data" });
+  await expect(load).toBeEnabled();
+  await load.click();
+  await expect(page.getByRole("status")).toHaveText("Sample projects loaded.");
+  await expect(page.getByRole("button", { name: "Remove sample data" })).toBeEnabled();
+
+  const projects = await apiCall<Array<{ name: string }>>(page, "GET", "/projects");
+  expect(projects.filter((project) => project.name.startsWith("BlueHarbor Retail —"))).toHaveLength(5);
+
+  await page.getByRole("button", { name: "Remove sample data" }).click();
+  await expect(page.getByRole("status")).toHaveText("Sample projects removed.");
+  const remaining = await apiCall<Array<{ name: string }>>(page, "GET", "/projects");
+  expect(remaining.some((project) => project.name.startsWith("BlueHarbor Retail —"))).toBe(false);
+});
