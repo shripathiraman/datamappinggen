@@ -1,3 +1,4 @@
+import uuid
 from typing import Literal
 
 from src.imports.templates import TemplateKind
@@ -80,3 +81,22 @@ class MappingImportResult(CustomModel):
     counts: MappingImportCounts
     fields_created: int
     rows: list[MappingImportRow]
+
+
+class ImportJobOut(CustomModel):
+    """US-504: an import running in the background. ``total`` is null until the file has been
+    read; ``processed`` counts the rows checked so far. When ``status`` is done, ``result`` is
+    what the preview or import route would have returned, and ``error_report_url`` (when some
+    rows were rejected) downloads those rows with an ``error`` column. When it is failed,
+    ``error`` says why and nothing was saved."""
+
+    id: uuid.UUID
+    kind: TemplateKind
+    preview: bool
+    status: Literal["queued", "running", "done", "failed"]
+    processed: int
+    total: int | None
+    error: str | None
+    result: FieldImportResult | MappingImportResult | None
+    error_rows: int
+    error_report_url: str | None

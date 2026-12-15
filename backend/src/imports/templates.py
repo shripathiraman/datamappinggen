@@ -26,6 +26,9 @@ YES_NO = ("yes", "no")
 # The Excel dropdowns cover every row of the sheet (Excel's maximum).
 _LAST_ROW = 1_048_576
 README_SHEET = "README"
+# US-504: the column the error report adds after the file's own columns. Importers ignore it,
+# so a fixed report can be uploaded as it is.
+ERROR_COLUMN = "error"
 
 
 class TemplateKind(StrEnum):

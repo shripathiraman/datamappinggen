@@ -68,3 +68,35 @@ export interface MappingImportResult {
 
 export const mappingImportUrl = (flowId: string, sourceNodeId: string, targetNodeId: string, preview: boolean, createMissing: boolean) =>
   `/imports/flows/${flowId}/hops/${sourceNodeId}/${targetNodeId}/mappings${preview ? "/preview" : ""}?create_missing=${createMissing}`;
+
+/**
+ * US-504: imports run as background jobs on the server. Start one, then poll it: `total` is
+ * null until the file is read, `processed` counts rows checked. When done, `result` is what the
+ * preview or import returned and `error_report_url` (if rows were rejected) downloads them with
+ * an `error` column.
+ */
+export type ImportJobStatus = "queued" | "running" | "done" | "failed";
+
+export interface ImportJob<R> {
+  id: string;
+  kind: TemplateKind;
+  preview: boolean;
+  status: ImportJobStatus;
+  processed: number;
+  total: number | null;
+  error: string | null;
+  result: R | null;
+  error_rows: number;
+  error_report_url: string | null;
+}
+
+export const fieldImportJobUrl = (preview: boolean, createMissing: boolean) =>
+  `/imports/jobs/fields?preview=${preview}&create_missing=${createMissing}`;
+
+export const mappingImportJobUrl = (flowId: string, sourceNodeId: string, targetNodeId: string, preview: boolean, createMissing: boolean) =>
+  `/imports/jobs/flows/${flowId}/hops/${sourceNodeId}/${targetNodeId}/mappings?preview=${preview}&create_missing=${createMissing}`;
+
+export const importJobUrl = (id: string) => `/imports/jobs/${id}`;
+
+/** A preview of a big file lists this many rows; the counts and the error report cover all. */
+export const MAX_ROWS_SHOWN = 1000;
