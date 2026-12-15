@@ -1,4 +1,4 @@
-import { ArrowRight, CircleHelp, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, CircleHelp, FileUp, TriangleAlert, X } from "lucide-react";
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 import { errorText } from "../api/client";
@@ -20,6 +20,8 @@ import {
 } from "../api/mappings";
 import { completeness, selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
+import { Dialog } from "./Dialog";
+import { MappingImport } from "./MappingImport";
 
 /** Short node name for the hop picker: "2. POST /orders", or "2. API" before a dataset is linked. */
 const shortName = (n: FlowNode) => `${n.position}. ${n.dataset?.name ?? n.node_type}`;
@@ -119,20 +121,45 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
   const [params] = useSearchParams();
   const selected = selectedHop(flow.nodes, params.get("hop"));
   const highlight = params.get("mapping");
+  // US-503: import a mappings file into the selected hop; each import reloads the grid.
+  const [importing, setImporting] = useState(false);
+  const [imports, setImports] = useState(0);
+  const canImport = canWrite && selected !== undefined && selected[0].dataset !== null && selected[1].dataset !== null;
 
   return (
     <section aria-labelledby="mappings-heading" className="stack stack--tight">
-      <h2 id="mappings-heading" className="section-title" ref={headingRef} tabIndex={-1}>
-        Mappings
-        {selected && (
-          <span className="section-title__sub">
-            {shortName(selected[0])}
-            <ArrowRight aria-hidden size={16} />
-            <span className="sr-only"> to </span>
-            {shortName(selected[1])}
-          </span>
+      <div className="section-head">
+        <h2 id="mappings-heading" className="section-title" ref={headingRef} tabIndex={-1}>
+          Mappings
+          {selected && (
+            <span className="section-title__sub">
+              {shortName(selected[0])}
+              <ArrowRight aria-hidden size={16} />
+              <span className="sr-only"> to </span>
+              {shortName(selected[1])}
+            </span>
+          )}
+        </h2>
+        {canImport && (
+          <button type="button" className="btn btn--secondary" onClick={() => setImporting(true)}>
+            <FileUp aria-hidden size={18} />
+            Import from file
+          </button>
         )}
-      </h2>
+      </div>
+      {selected && (
+        <Dialog open={importing} wide title={`Import mappings: ${shortName(selected[0])} to ${shortName(selected[1])}`} onClose={() => setImporting(false)}>
+          <MappingImport
+            flowId={flow.id}
+            sourceNodeId={selected[0].id}
+            targetNodeId={selected[1].id}
+            onImported={() => {
+              setImports((n) => n + 1);
+              onSaved?.();
+            }}
+          />
+        </Dialog>
+      )}
       {!selected ? (
         <div className="empty">
           <p>Add at least two nodes to map fields between them.</p>
@@ -140,7 +167,7 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
       ) : (
         <HopGrid
           // A relink or move gives a new hop: start clean rather than show stale rows.
-          key={`${selected[0].id}:${selected[0].dataset_id}:${selected[1].id}:${selected[1].dataset_id}`}
+          key={`${selected[0].id}:${selected[0].dataset_id}:${selected[1].id}:${selected[1].dataset_id}:${imports}`}
           flowId={flow.id}
           source={selected[0]}
           target={selected[1]}

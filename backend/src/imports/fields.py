@@ -20,6 +20,7 @@ Rules per row:
 
 import unicodedata
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -38,7 +39,7 @@ from src.catalogue.paths import PathError, Segment, parse_path
 from src.catalogue.service import PATH_MAX, path_segment
 from src.imports.exceptions import ImportFileInvalid
 from src.imports.reader import Row, Table
-from src.imports.templates import FIELDS
+from src.imports.templates import FIELDS, Template
 
 RowStatus = Literal["new", "update", "unchanged", "error"]
 
@@ -89,42 +90,45 @@ class ImportOutcome:
     datasets_created: list[str]
 
 
-class _RowError(Exception):
-    pass
+class RowError(Exception):
+    """One row can't be imported; the message is fit to show the user."""
 
 
-def check_header(table: Table) -> None:
+def check_header(table: Table, template: Template = FIELDS) -> None:
+    """The header must use the template's column names, each once, with the required ones."""
+    columns = [c.name for c in template.columns]
+    required = [c.name for c in template.columns if c.required]
     seen: set[str] = set()
     dupes = sorted({h for h in table.header if h and (h in seen or seen.add(h))})
     if dupes:
         raise ImportFileInvalid(f"The header names these columns twice: {', '.join(dupes)}.")
-    unknown = [h for h in table.header if h not in COLUMNS]
+    unknown = [h for h in table.header if h not in columns]
     if unknown:
         shown = ", ".join(f'"{h}"' if h else "(empty)" for h in unknown)
         raise ImportFileInvalid(
             f"Unknown columns in the header: {shown}. "
-            f"Use the template's column names: {', '.join(COLUMNS)}."
+            f"Use the template's column names: {', '.join(columns)}."
         )
-    missing = [c for c in REQUIRED if c not in table.header]
+    missing = [c for c in required if c not in table.header]
     if missing:
         raise ImportFileInvalid(f"The header is missing required columns: {', '.join(missing)}.")
 
 
-def _flag(value: str, column: str) -> bool:
+def flag(value: str, column: str) -> bool:
     v = value.lower()
     if v in _TRUE:
         return True
     if v in _FALSE:
         return False
-    raise _RowError(f'{column} must be yes or no, not "{value}"')
+    raise RowError(f'{column} must be yes or no, not "{value}"')
 
 
 def _size(value: str, column: str) -> int:
     if not value.isascii() or not value.isdigit():
-        raise _RowError(f'{column} must be a whole number, not "{value}"')
+        raise RowError(f'{column} must be a whole number, not "{value}"')
     n = int(value)
     if n > SIZE_MAX:
-        raise _RowError(f"{column} is larger than {SIZE_MAX:,}")
+        raise RowError(f"{column} is larger than {SIZE_MAX:,}")
     return n
 
 
@@ -135,13 +139,13 @@ def _kind[K: (SystemKind, DatasetKind)](value: str, enum: type[K], column: str) 
         return enum(value.lower())
     except ValueError:
         allowed = ", ".join(k.value for k in enum)
-        raise _RowError(f'{column} "{value}" isn\'t one of: {allowed}') from None
+        raise RowError(f'{column} "{value}" isn\'t one of: {allowed}') from None
 
 
-def _no_control_chars(value: str, column: str) -> None:
+def no_control_chars(value: str, column: str) -> None:
     # Same test as the catalogue forms: control chars and Unicode line/paragraph separators.
     if any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in value):
-        raise _RowError(f"{column} has a line break, tab or control character")
+        raise RowError(f"{column} has a line break, tab or control character")
 
 
 @dataclass
@@ -169,7 +173,7 @@ def _parse_row(header: list[str], line: Row) -> tuple[dict[str, str], _Parsed | 
     def attempt(fn, *args):
         try:
             return fn(*args)
-        except _RowError as e:
+        except RowError as e:
             errors.append(str(e))
             return None
 
@@ -181,7 +185,7 @@ def _parse_row(header: list[str], line: Row) -> tuple[dict[str, str], _Parsed | 
             errors.append(f"{column} is longer than {limit} characters")
     for column in ("system", "dataset", "data_type"):
         if raw.get(column):
-            attempt(_no_control_chars, raw[column], column)
+            attempt(no_control_chars, raw[column], column)
 
     path_is_number = "path" in header and header.index("path") in line.decimal_cells
     if path_is_number:
@@ -210,7 +214,7 @@ def _parse_row(header: list[str], line: Row) -> tuple[dict[str, str], _Parsed | 
     for column in ("nullable", "is_key"):
         if column in raw:
             values[column] = (
-                attempt(_flag, raw[column], column) if raw[column] else _DEFAULTS[column]
+                attempt(flag, raw[column], column) if raw[column] else _DEFAULTS[column]
             )
     for column in ("description", "example"):
         if column in raw:
@@ -236,6 +240,72 @@ class _DatasetFields:
         self.by_path: dict[str, Field] = {f.path: f for f in fields}
         self.by_lower: dict[str, str] = {f.path.lower(): f.path for f in fields}
 
+    def check_new_path(self, segments: list[Segment]) -> None:
+        """Raises RowError if creating this path (and its missing parents) would break the
+        catalogue's rules. Writes nothing."""
+        built = ""
+        for seg in segments:
+            seg_path = path_segment(seg.name, seg.is_array)
+            twin_seg = path_segment(seg.name, not seg.is_array)
+            path = f"{built}{PATH_SEPARATOR}{seg_path}" if built else seg_path
+            twin = f"{built}{PATH_SEPARATOR}{twin_seg}" if built else twin_seg
+            if path not in self.by_path:
+                self.check_new(path, twin)
+            built = path
+
+    def create(
+        self,
+        db: AsyncSession,
+        dataset_id: uuid.UUID,
+        segments: list[Segment],
+        leaf_values: dict[str, object],
+        tick: Callable[[], datetime],
+        created: set[uuid.UUID],
+        created_parents: list[str],
+    ) -> Field:
+        """Adds the path's missing parents (as "object" fields) and the leaf. Call
+        ``check_new_path`` first. Parent ids go into ``created``, their paths into
+        ``created_parents``."""
+        parent_id = None
+        built = ""
+        for seg in segments[:-1]:
+            seg_path = path_segment(seg.name, seg.is_array)
+            path = f"{built}{PATH_SEPARATOR}{seg_path}" if built else seg_path
+            parent = self.by_path.get(path)
+            if parent is None:
+                parent = Field(
+                    id=uuid.uuid4(),
+                    dataset_id=dataset_id,
+                    parent_field_id=parent_id,
+                    name=seg.name,
+                    path=path,
+                    is_array=seg.is_array,
+                    data_type="object",
+                    created_at=tick(),
+                )
+                db.add(parent)
+                self.add(parent)
+                created.add(parent.id)
+                created_parents.append(path)
+            parent_id = parent.id
+            built = path
+        leaf = segments[-1]
+        made = Field(
+            id=uuid.uuid4(),
+            dataset_id=dataset_id,
+            parent_field_id=parent_id,
+            name=leaf.name,
+            path=built + PATH_SEPARATOR + path_segment(leaf.name, leaf.is_array)
+            if built
+            else path_segment(leaf.name, leaf.is_array),
+            is_array=leaf.is_array,
+            created_at=tick(),
+            **leaf_values,
+        )
+        db.add(made)
+        self.add(made)
+        return made
+
     def add(self, f: Field) -> None:
         self.by_path[f.path] = f
         self.by_lower.setdefault(f.path.lower(), f.path)
@@ -243,14 +313,14 @@ class _DatasetFields:
     def check_new(self, path: str, twin_path: str) -> None:
         """Same rules as typing the path by hand (US-203/204)."""
         if twin_path in self.by_path:
-            raise _RowError(
+            raise RowError(
                 f"{twin_path} already exists, so {path} would start a second branch. "
                 f"Use {twin_path}, or change that field's array flag."
             )
         if self.case_insensitive:
             twin = self.by_lower.get(path.lower())
             if twin is not None and twin != path:
-                raise _RowError(
+                raise RowError(
                     f"{twin} already exists. Tables and views treat names that differ only "
                     "in case as the same column."
                 )
@@ -335,7 +405,7 @@ class FieldImporter:
         result.path = parsed.path
         try:
             await self._apply(parsed, number, result)
-        except _RowError as e:
+        except RowError as e:
             result.status = "error"
             result.messages = [str(e)]
         return result
@@ -366,27 +436,19 @@ class FieldImporter:
 
         first = self.seen.get((dataset.id, p.path))
         if first is not None:
-            raise _RowError(f"Row {first} already has this field; keep one of the two rows")
+            raise RowError(f"Row {first} already has this field; keep one of the two rows")
 
         existing = fields.by_path.get(p.path)
         if existing is None:
             if "data_type" not in p.values:  # header check makes this unreachable today
-                raise _RowError("data_type is required for a new field")
-            built = ""
-            for seg in p.segments:
-                seg_path = path_segment(seg.name, seg.is_array)
-                twin_seg = path_segment(seg.name, not seg.is_array)
-                path = f"{built}{PATH_SEPARATOR}{seg_path}" if built else seg_path
-                twin = f"{built}{PATH_SEPARATOR}{twin_seg}" if built else twin_seg
-                if path not in fields.by_path:
-                    fields.check_new(path, twin)
-                built = path
+                raise RowError("data_type is required for a new field")
+            fields.check_new_path(p.segments)
             sizes = {**_DEFAULTS, **p.values}
         else:
             sizes = {c: p.values.get(c, getattr(existing, c)) for c in _FIELD_COLUMNS}
         precision, scale = sizes.get("precision"), sizes.get("scale")
         if precision is not None and scale is not None and scale > precision:
-            raise _RowError("scale can't be larger than precision")
+            raise RowError("scale can't be larger than precision")
 
         # 2. The row is valid: write it.
         self.seen[(dataset.id, p.path)] = number
@@ -415,54 +477,21 @@ class FieldImporter:
                 result.status = "update" if changed else "unchanged"
             return
 
-        parent_id = None
-        built = ""
-        for seg in p.segments[:-1]:
-            seg_path = path_segment(seg.name, seg.is_array)
-            path = f"{built}{PATH_SEPARATOR}{seg_path}" if built else seg_path
-            parent = fields.by_path.get(path)
-            if parent is None:
-                parent = Field(
-                    id=uuid.uuid4(),
-                    dataset_id=dataset.id,
-                    parent_field_id=parent_id,
-                    name=seg.name,
-                    path=path,
-                    is_array=seg.is_array,
-                    data_type="object",
-                    created_at=self._tick(),
-                )
-                self.db.add(parent)
-                fields.add(parent)
-                self.created.add(parent.id)
-                result.creates_parents.append(path)
-            parent_id = parent.id
-            built = path
-        leaf = p.segments[-1]
-        created = Field(
-            id=uuid.uuid4(),
-            dataset_id=dataset.id,
-            parent_field_id=parent_id,
-            name=leaf.name,
-            path=p.path,
-            is_array=leaf.is_array,
-            created_at=self._tick(),
-            **sizes,
+        fields.create(
+            self.db, dataset.id, p.segments, sizes, self._tick, self.created, result.creates_parents
         )
-        self.db.add(created)
-        fields.add(created)
         result.status = "new"
 
     def _require_create[K: (SystemKind, DatasetKind)](
         self, what: str, name: str, kind: str, enum: type[K], kind_column: str
     ) -> K:
         if not self.create_missing:
-            raise _RowError(
+            raise RowError(
                 f'{what} "{name}" doesn\'t exist. Add it in the catalogue first, '
                 'or tick "Create missing systems and datasets".'
             )
         if not kind:
-            raise _RowError(f'{kind_column} is needed to create {what.lower()} "{name}"')
+            raise RowError(f'{kind_column} is needed to create {what.lower()} "{name}"')
         parsed = _kind(kind, enum, kind_column)
         assert parsed is not None  # noqa: S101 - kind is not empty here
         return parsed

@@ -300,6 +300,25 @@ async def save_hop(
     edit or a pasted column). A ``direct`` row with no sources is "not mapped": its mapping
     goes, unless it holds a note or an open question (US-405). Every other row must pass
     ``rule_problem`` (US-402), or nothing is saved."""
+    try:
+        await write_hop(db, flow_id, source_id, target_id, data)
+        await db.commit()
+    except IntegrityError as e:  # a field was deleted since the checks
+        await db.rollback()
+        raise InvalidMapping(
+            "A field changed while saving. Reload the mappings and try again."
+        ) from e
+
+
+async def write_hop(
+    db: AsyncSession,
+    flow_id: uuid.UUID,
+    source_id: uuid.UUID,
+    target_id: uuid.UUID,
+    data: HopSave,
+) -> None:
+    """``save_hop`` without the commit, so the mapping import (US-503) can preview a file by
+    rolling the same writes back. May raise IntegrityError on flush."""
     source, target = await _hop_nodes(db, flow_id, source_id, target_id, lock=True)
     source_ds, target_ds = source.dataset_id, target.dataset_id
     if source_ds is None or target_ds is None:
@@ -380,19 +399,13 @@ async def save_hop(
         mapping.note = note
         mapping.open_question = open_question
         kept.append((mapping, source_ids))
-    try:
-        await db.flush()  # mappings first: sources reference them
-        db.add_all(
-            MappingSource(mapping_id=m.id, position=i, field_id=f)
-            for m, source_ids in kept
-            for i, f in enumerate(source_ids, start=1)
-        )
-        await db.commit()
-    except IntegrityError as e:  # a field was deleted since the checks above
-        await db.rollback()
-        raise InvalidMapping(
-            "A field changed while saving. Reload the mappings and try again."
-        ) from e
+    await db.flush()  # mappings first: sources reference them
+    db.add_all(
+        MappingSource(mapping_id=m.id, position=i, field_id=f)
+        for m, source_ids in kept
+        for i, f in enumerate(source_ids, start=1)
+    )
+    await db.flush()
 
 
 async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuestion]:
