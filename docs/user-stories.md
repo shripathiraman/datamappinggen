@@ -323,3 +323,48 @@ As a **BA or engineer** spending long sessions in the tool, I want to pick a lig
 - Given either theme, then every text pair meets 4.5:1 and non-text UI meets 3:1, checked by an axe run in Playwright for each theme. [UI]
 - Given either theme, then native controls (inputs, scrollbars) follow it through `color-scheme`. [UI]
 - Given the sidebar is collapsed (US-1201) or the screen is narrower than 900px, then the user menu, and with it the theme control, is still reachable by mouse and keyboard. [UI]
+
+## E13 — Tech debt (MVP1 and MVP2)
+Epic issue [#99](https://github.com/shripathiraman/datamappinggen/issues/99). Shortcuts and hardening left from earlier epics, found in the 2026-12-15 status review. Planned after E5. US-1304 and US-1305 are MVP2 and must ship before the shared server.
+
+### US-1301 Build the app without a .env file — P1
+Issue [#100](https://github.com/shripathiraman/datamappinggen/issues/100). MVP1. Today `docker-compose.yml` uses `${ADMIN_PASSWORD:?...}`, which Compose checks for every command, so even `build` and `config` fail without `.env`. The API already refuses to create the first admin without a valid `ADMIN_PASSWORD` (`backend/src/auth/service.py`).
+As an **admin installing the app**, I want `docker compose build` to work before I have created `.env` so that a missing password is reported once, at first start, with a clear message.
+- Given no `.env` file, when I run `docker compose build`, then it succeeds. [CI]
+- Given no users exist and `ADMIN_PASSWORD` is unset or shorter than 12 characters, when the stack starts, then the API stops with one message that names `ADMIN_PASSWORD`, the 12-character minimum and `cp .env.example .env`. [API]
+- Given at least one user exists, when the stack starts without `ADMIN_PASSWORD`, then it starts normally. [API]
+- Given the README install steps, then they still say to set `ADMIN_PASSWORD` before the first `up`. [CI]
+
+### US-1302 Move the web image back to nginx stable — P2
+Issue [#101](https://github.com/shripathiraman/datamappinggen/issues/101). MVP1. The web image uses `nginxinc/nginx-unprivileged:1.31-alpine` (mainline) because stable 1.30.6 had critical CVEs when E1 shipped. Build this only when a stable tag passes the scan.
+As an **admin**, I want the web image on the nginx stable line so that it gets fewer breaking changes while staying free of known critical vulnerabilities.
+- Given a stable `nginx-unprivileged` alpine tag with no critical or high findings in Trivy, then `frontend/Dockerfile` uses it. [CI]
+- Given the change, then the required "Trivy image scan" check and the E2E job stay green. [CI]
+- Given no stable tag passes Trivy, then the image stays on mainline and this issue says which tag was checked and when.
+
+### US-1303 Cap the dataset list when a system delete is blocked — P2
+Issue [#102](https://github.com/shripathiraman/datamappinggen/issues/102). MVP1. Every other delete guard caps its list at `BLOCKER_LIMIT` (50). `_raise_if_system_has_datasets` in `backend/src/catalogue/service.py` returns every dataset.
+As an **editor** deleting a system that still has many datasets, I want the blocking message to stay short so that the API answer and the dialog stay usable.
+- Given a system with more than 50 datasets, when I delete it, then the API answers 409 with at most 50 datasets plus the total count. [API]
+- Given that answer, then the delete dialog lists those datasets and says how many more there are. [UI]
+- Given a system with 50 or fewer datasets, then the answer and dialog are unchanged. [API]
+
+### US-1304 Limit repeated failed sign-ins — P1
+Issue [#103](https://github.com/shripathiraman/datamappinggen/issues/103). MVP2. `POST /api/auth/login` has no limit today. Acceptable on one laptop (MVP1), needed before the MVP2 shared server. Local login stays for the admin account even after SSO.
+As an **admin** running the app on a shared server, I want repeated failed sign-ins slowed down so that passwords can't be guessed by brute force.
+- Given 5 failed sign-ins for the same username from the same client within 15 minutes, when another attempt is made, then the API answers 429 with `Retry-After`, even if the password is right. [API]
+- Given many failed sign-ins from one client across different usernames, then that client is limited too (default 50 per 15 minutes). [API]
+- Given a successful sign-in, then that username's failure count for that client resets. [API]
+- Given a limit from another client, then a user signing in from their own client is not locked out (no account-wide lockout). [API]
+- Given the API is behind the bundled nginx, then the client address comes from the proxy header that nginx sets, not from one the caller sends. [API]
+- Given a 429, then the login page shows when to try again. [UI]
+- Given the limits, then they can be changed through environment variables documented in `.env.example`. [API]
+
+### US-1305 Keep an audit log of deletes — P1
+Issue [#104](https://github.com/shripathiraman/datamappinggen/issues/104). MVP2. Records only carry created/updated stamps (US-104), so a deleted record leaves no trace. **Open decision:** keep this as its own log, or fold it into E10 US-1001 Mapping history as one audit log.
+As an **admin** on a shared server, I want every delete recorded so that I can find out who removed a system, dataset, field, project, flow, node, mapping or user, and what went with it.
+- Given any delete of a system, dataset, field, project, flow, node, mapping or user, then an audit entry is written in the same transaction with who, when, the entity type, its id and name or path, and the number of records removed with it. [API]
+- Given the delete fails or is blocked (409), then no entry is written. [API]
+- Given I am an admin, then I can list entries filtered by entity type, user and date range, newest first. [API] [UI]
+- Given I am an editor or viewer, then the audit log API answers 403 and the page is not in the menu. [API] [UI]
+- Given an entry, then no API can change or delete it. [API]
