@@ -141,7 +141,9 @@ def _warn(source: str, target: str, kind: TransformType = TransformType.DIRECT) 
         ("integer", "varchar(10)", []),  # anything can be written as text
         ("int", "bigint", []),
         ("bigint", "int", ["length: bigint → int: large values overflow"]),
-        ("int", "decimal(10,2)", []),
+        ("int", "decimal(12,2)", []),
+        ("int", "decimal(10,2)", ["length: int → decimal(10,2): large values overflow"]),
+        ("bigint", "decimal(10,2)", ["length: bigint → decimal(10,2): large values overflow"]),
         ("decimal(10,2)", "int", ["type: decimal(10,2) → int: the fraction is lost"]),
         ("decimal(12,2)", "decimal(10,2)", ["length: decimal(12,2) → decimal(10,2): " "large values overflow"]),  # noqa: E501
         ("decimal(10,4)", "decimal(12,2)", ["length: decimal(10,4) → decimal(12,2): " "decimals are rounded to 2 places"]),  # noqa: E501

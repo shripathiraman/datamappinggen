@@ -122,3 +122,18 @@ async def test_hops_without_fields_have_no_percent(admin: AsyncClient) -> None:
 def test_percent_rounds_down(done: int, total: int | None, percent: int | None) -> None:
     """AC2: (mapped + not needed) / total; 99.5% shows as 99, never as a false 100."""
     assert completeness(done, total) == percent
+
+
+async def test_sources_sent_with_no_type_map_a_not_needed_row(admin: AsyncClient) -> None:
+    """Review fix: like the grid, sources sent for a "not needed" row with no type make it a
+    direct mapping and drop the reason (it used to fail with 422)."""
+    c = await chain(admin)
+    api, db = c.fields[1], c.fields[2]
+    await save(admin, c.hop(1), {db["status"]: _not_needed()})
+    hop = await save(admin, c.hop(1), {db["status"]: [api["order.name"]]})
+    [m] = hop["mappings"]
+    assert (m["transform_type"], m["rule"], m["source_field_ids"]) == (
+        "direct",
+        None,
+        [api["order.name"]],
+    )

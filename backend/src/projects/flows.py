@@ -6,8 +6,10 @@ from itertools import pairwise
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.exc import StaleDataError
 
 from src.audit import load_audit_info
+from src.catalogue.exceptions import DatasetNotFound
 from src.mappings import queries
 from src.mappings.models import Mapping, MappingSource
 from src.projects.constants import SCENARIO_TEMPLATES
@@ -132,16 +134,42 @@ async def _name_taken(
     return (await db.scalar(stmt)) is not None
 
 
+def _integrity_error(e: IntegrityError) -> Exception | None:
+    """Maps a flow write's IntegrityError to the API error, or None for an unexpected one
+    (re-raised as is: a 500 is more honest than a wrong 404)."""
+    text = str(e.orig)
+    if "flow_project_name_lower_key" in text:
+        return FlowNameTaken()
+    if "flow_project_id_fkey" in text:  # project deleted since it was checked
+        return ProjectNotFound()
+    if "flow_node_dataset_id_fkey" in text:  # clone: a node's dataset deleted meanwhile
+        return DatasetNotFound()
+    return None
+
+
+async def _flush(db: AsyncSession) -> None:
+    """A flush inserts rows before the commit, so a name clash or a deleted project can
+    surface here; map it the same way as _commit (else it is a 500)."""
+    try:
+        await db.flush()
+    except IntegrityError as e:
+        await db.rollback()
+        if (err := _integrity_error(e)) is None:
+            raise
+        raise err from e
+
+
 async def _commit(db: AsyncSession) -> None:
     try:
         await db.commit()
     except IntegrityError as e:
         await db.rollback()
-        # Only the per-project name index can clash: positions are generated here and the
-        # project FK was checked under the same transaction (a delete since then -> 404 below).
-        if "flow_project_name_lower_key" in str(e.orig):
-            raise FlowNameTaken() from e
-        raise ProjectNotFound() from e
+        if (err := _integrity_error(e)) is None:
+            raise
+        raise err from e
+    except StaleDataError as e:  # flow deleted by someone else since it was read
+        await db.rollback()
+        raise FlowNotFound() from e
 
 
 async def create_flow(db: AsyncSession, project_id: uuid.UUID, data: FlowCreate) -> Flow:
@@ -153,7 +181,7 @@ async def create_flow(db: AsyncSession, project_id: uuid.UUID, data: FlowCreate)
         raise FlowNameTaken()
     flow = Flow(project_id=project_id, **data.model_dump())
     db.add(flow)
-    await db.flush()
+    await _flush(db)
     if data.scenario is not None:
         _, types = SCENARIO_TEMPLATES[data.scenario]
         db.add_all(
@@ -227,7 +255,7 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
         project_id=project_id, name=name, scenario=source.scenario, description=source.description
     )
     db.add(copy)
-    await db.flush()
+    await _flush(db)
 
     # Ids are set here so each table is inserted in one flush (nodes, then mappings, then
     # their sources), whatever the flow's size.
@@ -244,7 +272,7 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
                 label=n.label,
             )
         )
-    await db.flush()
+    await _flush(db)
 
     mapping_ids: dict[uuid.UUID, uuid.UUID] = {}
     for m in await db.scalars(select(Mapping).where(Mapping.flow_id == source.id)):
@@ -261,7 +289,7 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
             )
         )
     if mapping_ids:
-        await db.flush()
+        await _flush(db)
         db.add_all(
             MappingSource(
                 mapping_id=mapping_ids[s.mapping_id], position=s.position, field_id=s.field_id

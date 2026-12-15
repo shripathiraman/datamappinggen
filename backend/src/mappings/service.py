@@ -177,13 +177,22 @@ def rule_problem(transform_type: TransformType, rule: str | None, source_count: 
 
 def _resolve(row: MappingRow, mapping: Mapping | None) -> tuple[TransformType, str | None]:
     """The type and rule a row ends up with: what it sends, else what the mapping had."""
+    rule = row.rule if "rule" in row.model_fields_set else (mapping.rule if mapping else None)
     if row.transform_type is not None:
         transform_type = row.transform_type
     elif mapping is not None:
         transform_type = TransformType(mapping.transform_type)
+        # Same as the grid: with no type sent, emptying a concat/lookup's sources unmaps it,
+        # and sources sent for a "not needed" row map it after all (direct, reason dropped).
+        if not row.source_field_ids and transform_type in (
+            TransformType.CONCAT,
+            TransformType.LOOKUP,
+        ):
+            transform_type, rule = TransformType.DIRECT, None
+        elif row.source_field_ids and transform_type == TransformType.NOT_NEEDED:
+            transform_type, rule = TransformType.DIRECT, None
     else:
         transform_type = TransformType.DIRECT
-    rule = row.rule if "rule" in row.model_fields_set else (mapping.rule if mapping else None)
     return transform_type, (rule.strip() or None) if rule else None
 
 

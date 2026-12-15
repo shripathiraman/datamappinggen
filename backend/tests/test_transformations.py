@@ -221,3 +221,24 @@ async def test_legacy_multi_source_direct_rows_load_and_must_be_fixed_on_next_ed
     # Re-saving that row as it is does.
     r = await _put(admin, c, _row(db["full_name"], [api["order.name"], api["order.email"]]))
     assert r.status_code == 422 and "use concat or expression" in r.json()["detail"]
+
+
+async def test_emptying_a_concat_or_lookup_with_no_type_sent_unmaps(admin: AsyncClient) -> None:
+    """Review fix: as before US-402 (and as the grid does), an empty source list with no type
+    sent removes a concat or lookup mapping instead of failing with 422."""
+    c = await chain(admin)
+    api, db = c.fields[1], c.fields[2]
+    for kind in ("concat", "lookup"):
+        await save(
+            admin,
+            c.hop(1),
+            {
+                db["full_name"]: {
+                    "source_field_ids": [api["order.name"]],
+                    "transform_type": kind,
+                    "rule": "x",
+                }
+            },
+        )
+        hop = await save(admin, c.hop(1), {db["full_name"]: []})
+        assert hop["mappings"] == []

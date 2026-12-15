@@ -278,3 +278,50 @@ test("US-402: a direct mapping saved with two sources before types existed is fl
   await transform(page, "customer.name").selectOption("concat");
   await expect(page.getByText("Not saved: a concat mapping needs a rule.")).toBeVisible();
 });
+
+test("Review fixes: clearing, not needed, paste and Undo don't lose or save the wrong thing", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { flow } = await seedFlow(page);
+  await page.goto(`/flows/${flow.id}`);
+  await expect(grid(page)).toBeVisible();
+
+  // Removing the only source of a lookup clears the row, as on a direct row.
+  await cell(page, "customer.id").fill("customer_id");
+  await cell(page, "customer.id").press("Enter");
+  await transform(page, "customer.id").selectOption("lookup");
+  await page.keyboard.type("ref.keys");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").getByText("Saved customer.id as lookup.")).toBeVisible();
+  await page.getByRole("button", { name: "Remove customer_id from customer.id" }).click();
+  await expect(page.getByRole("status").getByText("Cleared customer.id.")).toBeVisible();
+  await expect(transform(page, "customer.id")).toHaveValue("direct");
+
+  // "Not needed" on a row with a rule asks for a reason instead of reusing the rule.
+  await cell(page, "customer.email").fill("email");
+  await cell(page, "customer.email").press("Enter");
+  await transform(page, "customer.email").selectOption("expression");
+  await rule(page, "customer.email").fill("lower(email)");
+  await rule(page, "customer.email").press("Enter");
+  await expect(page.getByRole("status").getByText("Saved customer.email as expression.")).toBeVisible();
+  await transform(page, "customer.email").selectOption("not_needed");
+  await expect(page.getByText("Not saved: a field marked not needed needs a reason.")).toBeVisible();
+  await expect(rule(page, "customer.email")).toHaveValue("");
+  // Undo after typing (without Enter) drops the text: the blur must not save it first.
+  await rule(page, "customer.email").fill("Not used");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(transform(page, "customer.email")).toHaveValue("expression");
+  await expect(rule(page, "customer.email")).toHaveValue("lower(email)");
+  await page.reload();
+  await expect(transform(page, "customer.email")).toHaveValue("expression");
+  await expect(chips(page, "customer.email")).toHaveText(["email"]);
+
+  // A pasted cell of separators only is blank (the mapping stays); a constant row is skipped and said.
+  await rule(page, "status").fill("'ACTIVE'");
+  await transform(page, "status").selectOption("constant");
+  await expect(page.getByRole("status").getByText("Saved status as constant.")).toBeVisible();
+  await pasteInto(page, "customer.email", ",\nfirst_name");
+  await expect(page.getByText("status: a constant takes no source fields, so this row was skipped")).toBeVisible();
+  await page.reload();
+  await expect(chips(page, "customer.email")).toHaveText(["email"]);
+  await expect(transform(page, "status")).toHaveValue("constant");
+});

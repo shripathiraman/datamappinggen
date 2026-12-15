@@ -208,7 +208,18 @@ export function DatasetPicker({ value, onChange }: { value: PickedDataset | null
         <>
           <div className="field">
             <label htmlFor={searchId}>Search datasets</label>
-            <input id={searchId} type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder="Name, system or description" />
+            <input
+              id={searchId}
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter here means "search", not "save the node" (this box sits inside the node form).
+                if (e.key === "Enter") e.preventDefault();
+              }}
+              autoComplete="off"
+              placeholder="Name, system or description"
+            />
           </div>
           {error && (
             <p className="alert alert--error" role="alert">
