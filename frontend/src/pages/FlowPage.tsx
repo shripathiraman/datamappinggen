@@ -514,6 +514,7 @@ function CloneForm({
   onDone: (copy: Flow) => void;
 }) {
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projectId, setProjectId] = useState(flow.project_id);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -521,7 +522,11 @@ function CloneForm({
     let current = true;
     api<Project[]>("/projects").then(
       (p) => current && setProjects(p),
-      (e) => current && setError(errorText(e)),
+      (e) => {
+        if (!current) return;
+        setError(errorText(e));
+        setProjects([]);
+      },
     );
     return () => {
       current = false;
@@ -564,15 +569,18 @@ function CloneForm({
       <SelectField
         label="Project"
         name="project"
-        defaultValue={flow.project_id}
+        value={projectId}
+        onChange={(e) => setProjectId(e.target.value)}
         disabled={projects === null}
       >
-        {(projects ?? [{ id: flow.project_id, name: flow.project_name }]).map(
-          (p) => (
+        {projects?.length ? (
+          projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
-          ),
+          ))
+        ) : (
+          <option value={flow.project_id}>{flow.project_name}</option>
         )}
       </SelectField>
       <TextField
