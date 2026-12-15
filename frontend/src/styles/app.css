@@ -485,3 +485,10 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .import-rows__notes { margin: 0; padding-inline-start: var(--space-4); }
 .import-rows td { vertical-align: top; }
 .import-rows code { word-break: break-all; }
+
+/* US-504 background import progress and error report */
+.import-progress { display: grid; gap: var(--space-1); max-width: 60ch; }
+.import-progress progress { inline-size: 100%; block-size: 8px; accent-color: var(--accent); }
+.import-progress p { margin: 0; }
+.import-report { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.import-report p { margin: 0; max-width: 60ch; }

@@ -5,19 +5,24 @@ as text, but people paste into other files too, so numbers and booleans typed in
 non-text cell are turned back into the text they showed (10, not 10.0; yes/no for TRUE/FALSE).
 """
 
+import asyncio
 import csv
 import io
 import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Awaitable, Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from typing import Literal
 
 from openpyxl import load_workbook
 
 from src.imports.exceptions import ImportFileInvalid
 
-MAX_BYTES = 5 * 1024 * 1024
-MAX_ROWS = 5000
+# US-504 raised these from 5 MB / 5,000 rows: files over BACKGROUND_ROWS rows are why imports
+# run as background jobs with progress (imports/jobs.py).
+MAX_BYTES = 20 * 1024 * 1024
+MAX_ROWS = 50_000
+BACKGROUND_ROWS = 10_000
 MAX_COLUMNS = 50
 # An .xlsx is a zip; refuse one that would unpack to more than this (zip bombs).
 MAX_UNZIPPED = 100 * 1024 * 1024
@@ -39,6 +44,26 @@ class Row:
 class Table:
     header: list[str]
     rows: list[Row]
+
+
+# Told how many rows an importer has checked so far (US-504 progress).
+OnRow = Callable[[int], Awaitable[None]]
+# How often an importer hands the event loop back while checking rows. Rows whose system,
+# dataset and fields are cached touch no database, so a long file would otherwise hold the
+# loop (and every other request, including the progress poll) until it finished.
+_YIELD_EVERY = 200
+
+
+async def report_row(on_row: OnRow | None, done: int) -> None:
+    if on_row is not None:
+        await on_row(done)
+    if done % _YIELD_EVERY == 0:
+        await asyncio.sleep(0)
+
+
+def file_format(body: bytes) -> Literal["xlsx", "csv"]:
+    """What read_table reads the upload as (an .xlsx is a zip; anything else is CSV)."""
+    return "xlsx" if body.startswith(_ZIP) else "csv"
 
 
 def read_table(body: bytes, sheet: str) -> Table:

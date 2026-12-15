@@ -1,8 +1,11 @@
 import { Upload } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { api, errorText } from "../api/client";
-import { mappingImportUrl, type MappingImportResult, type MappingImportRow, type MappingImportStatus } from "../api/imports";
+import { errorText } from "../api/client";
+import { MAX_ROWS_SHOWN, mappingImportJobUrl, type ImportJob, type MappingImportResult, type MappingImportRow, type MappingImportStatus } from "../api/imports";
+import { ErrorReportLink } from "./ErrorReportLink";
 import { CheckboxField } from "./Field";
+import { ImportProgress } from "./ImportProgress";
+import { useImportJob } from "./useImportJob";
 
 const STATUS_LABEL: Record<MappingImportStatus, string> = {
   new: "New",
@@ -12,7 +15,7 @@ const STATUS_LABEL: Record<MappingImportStatus, string> = {
   error: "Error",
 };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 function summary(r: MappingImportResult): string {
   const { counts } = r;
@@ -22,8 +25,8 @@ function summary(r: MappingImportResult): string {
     if (counts.error) parts.push(`${plural(counts.error, "row")} with errors skipped`);
     return `Imported: ${parts.join(", ")}.`;
   }
-  const parts = [plural(counts.new, "new mapping"), plural(counts.update, "update"), `${counts.unchanged} unchanged`];
-  if (counts.skip) parts.push(`${counts.skip} skipped`);
+  const parts = [plural(counts.new, "new mapping"), plural(counts.update, "update"), `${counts.unchanged.toLocaleString("en-US")} unchanged`];
+  if (counts.skip) parts.push(`${counts.skip.toLocaleString("en-US")} skipped`);
   parts.push(plural(counts.error, "error"));
   const fields = r.fields_created ? ` Will create ${plural(r.fields_created, "field")}.` : "";
   return `${parts.join(", ")}.${fields}`;
@@ -64,12 +67,15 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
   const [file, setFile] = useState<File | null>(null);
   const [createMissing, setCreateMissing] = useState(false);
   const [result, setResult] = useState<MappingImportResult | null>(null);
+  const [job, setJob] = useState<ImportJob<MappingImportResult> | null>(null);
+  const { run, progress, isUnmounted } = useImportJob<MappingImportResult>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"preview" | "import" | null>(null);
   const [problemsOnly, setProblemsOnly] = useState(false);
 
   const reset = () => {
     setResult(null);
+    setJob(null);
     setError(null);
     setProblemsOnly(false);
   };
@@ -79,15 +85,19 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
     setBusy(preview ? "preview" : "import");
     setError(null);
     try {
-      const r = await api<MappingImportResult>(mappingImportUrl(flowId, sourceNodeId, targetNodeId, preview, createMissing), { method: "POST", file });
+      const job = await run(mappingImportJobUrl(flowId, sourceNodeId, targetNodeId, preview, createMissing), file);
+      const r = job.result;
+      setJob(job);
       setResult(r);
       if (!preview) {
         setFile(null);
         if (inputRef.current) inputRef.current.value = "";
-        if (r.counts.new + r.counts.update > 0) onImported();
+        if (r && r.counts.new + r.counts.update > 0) onImported();
       }
     } catch (e) {
+      if (isUnmounted(e)) return;
       setResult(null);
+      setJob(null);
       setError(errorText(e));
     } finally {
       setBusy(null);
@@ -138,6 +148,8 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
         </div>
       </form>
 
+      {progress && <ImportProgress job={progress} />}
+
       {error && (
         <p className="alert alert--error" role="alert">
           {error}
@@ -149,6 +161,8 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
           <div role="status" className={result.committed ? "alert alert--ok" : undefined}>
             <p className={result.committed ? undefined : "import-summary"}>{summary(result)}</p>
           </div>
+
+          {job && <ErrorReportLink job={job} />}
 
           {result.rows.length === 0 ? (
             <p className="muted">The file has a header but no rows.</p>
@@ -171,7 +185,7 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r) => (
+                    {rows.slice(0, MAX_ROWS_SHOWN).map((r) => (
                       <tr key={r.row} className={r.status === "error" ? "import-rows__error" : undefined}>
                         <td>{r.row}</td>
                         <td>
@@ -197,6 +211,12 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
                   </tbody>
                 </table>
               </div>
+              {rows.length > MAX_ROWS_SHOWN && (
+                <p className="muted">
+                  Showing the first {MAX_ROWS_SHOWN.toLocaleString("en-US")} of {rows.length.toLocaleString("en-US")} rows.
+                  {result.counts.error > 0 && " Download the rows with errors to see every rejected row."}
+                </p>
+              )}
             </>
           )}
 

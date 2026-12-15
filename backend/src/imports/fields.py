@@ -38,8 +38,8 @@ from src.catalogue.models import Dataset, Field, System
 from src.catalogue.paths import PathError, Segment, parse_path
 from src.catalogue.service import PATH_MAX, path_segment
 from src.imports.exceptions import ImportFileInvalid
-from src.imports.reader import Row, Table
-from src.imports.templates import FIELDS, Template
+from src.imports.reader import OnRow, Row, Table, report_row
+from src.imports.templates import ERROR_COLUMN, FIELDS, Template
 
 RowStatus = Literal["new", "update", "unchanged", "error"]
 
@@ -95,14 +95,16 @@ class RowError(Exception):
 
 
 def check_header(table: Table, template: Template = FIELDS) -> None:
-    """The header must use the template's column names, each once, with the required ones."""
+    """The header must use the template's column names, each once, with the required ones.
+    An ``error`` column is allowed and ignored: the error report (US-504) adds it, and people
+    fix the rows in that file and upload it again."""
     columns = [c.name for c in template.columns]
     required = [c.name for c in template.columns if c.required]
     seen: set[str] = set()
     dupes = sorted({h for h in table.header if h and (h in seen or seen.add(h))})
     if dupes:
         raise ImportFileInvalid(f"The header names these columns twice: {', '.join(dupes)}.")
-    unknown = [h for h in table.header if h not in columns]
+    unknown = [h for h in table.header if h not in columns and h != ERROR_COLUMN]
     if unknown:
         shown = ", ".join(f'"{h}"' if h else "(empty)" for h in unknown)
         raise ImportFileInvalid(
@@ -345,9 +347,12 @@ class FieldImporter:
         self.clock += timedelta(microseconds=1)
         return self.clock
 
-    async def run(self, table: Table) -> ImportOutcome:
+    async def run(self, table: Table, on_row: OnRow | None = None) -> ImportOutcome:
         check_header(table)
-        results = [await self._row(table.header, line) for line in table.rows]
+        results = []
+        for done, line in enumerate(table.rows, start=1):
+            results.append(await self._row(table.header, line))
+            await report_row(on_row, done)
         await self.db.flush()
         return ImportOutcome(results, self.systems_created, self.datasets_created)
 

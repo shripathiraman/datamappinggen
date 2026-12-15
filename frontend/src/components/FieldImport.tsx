@@ -1,9 +1,12 @@
 import { Upload } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { api, errorText } from "../api/client";
-import { fieldImportUrl, type FieldImportResult, type FieldImportRow, type ImportRowStatus } from "../api/imports";
+import { errorText } from "../api/client";
+import { MAX_ROWS_SHOWN, fieldImportJobUrl, type FieldImportResult, type FieldImportRow, type ImportJob, type ImportRowStatus } from "../api/imports";
+import { ErrorReportLink } from "./ErrorReportLink";
 import { CheckboxField } from "./Field";
+import { ImportProgress } from "./ImportProgress";
+import { useImportJob } from "./useImportJob";
 
 const STATUS_LABEL: Record<ImportRowStatus, string> = {
   new: "New",
@@ -12,7 +15,7 @@ const STATUS_LABEL: Record<ImportRowStatus, string> = {
   error: "Error",
 };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 function summary(r: FieldImportResult): string {
   const { counts } = r;
@@ -21,7 +24,7 @@ function summary(r: FieldImportResult): string {
     if (counts.error) parts.push(`${plural(counts.error, "row")} with errors skipped`);
     return `Imported: ${parts.join(", ")}.`;
   }
-  const parts = [plural(counts.new, "new field"), plural(counts.update, "update"), `${counts.unchanged} unchanged`, plural(counts.error, "error")];
+  const parts = [plural(counts.new, "new field"), plural(counts.update, "update"), `${counts.unchanged.toLocaleString("en-US")} unchanged`, plural(counts.error, "error")];
   return `${parts.join(", ")}.`;
 }
 
@@ -66,12 +69,15 @@ export function FieldImport() {
   const [file, setFile] = useState<File | null>(null);
   const [createMissing, setCreateMissing] = useState(false);
   const [result, setResult] = useState<FieldImportResult | null>(null);
+  const [job, setJob] = useState<ImportJob<FieldImportResult> | null>(null);
+  const { run, progress, isUnmounted } = useImportJob<FieldImportResult>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"preview" | "import" | null>(null);
   const [errorsOnly, setErrorsOnly] = useState(false);
 
   const reset = () => {
     setResult(null);
+    setJob(null);
     setError(null);
     setErrorsOnly(false);
   };
@@ -81,14 +87,17 @@ export function FieldImport() {
     setBusy(preview ? "preview" : "import");
     setError(null);
     try {
-      const r = await api<FieldImportResult>(fieldImportUrl(preview, createMissing), { method: "POST", file });
-      setResult(r);
+      const job = await run(fieldImportJobUrl(preview, createMissing), file);
+      setJob(job);
+      setResult(job.result);
       if (!preview) {
         setFile(null);
         if (inputRef.current) inputRef.current.value = "";
       }
     } catch (e) {
+      if (isUnmounted(e)) return;
       setResult(null);
+      setJob(null);
       setError(errorText(e));
     } finally {
       setBusy(null);
@@ -110,7 +119,7 @@ export function FieldImport() {
           Import catalogue fields
         </h2>
         <p className="muted">
-          Upload a filled-in fields template (.xlsx or .csv, up to 5 MB and 5,000 rows). You see what each row will do before anything is saved.
+          Upload a filled-in fields template (.xlsx or .csv, up to 20 MB and 50,000 rows). You see what each row will do before anything is saved, and big files show their progress while they are checked.
         </p>
       </div>
       <form className="import-upload" onSubmit={onPreview}>
@@ -143,6 +152,8 @@ export function FieldImport() {
         </div>
       </form>
 
+      {progress && <ImportProgress job={progress} />}
+
       {error && (
         <p className="alert alert--error" role="alert">
           {error}
@@ -160,6 +171,8 @@ export function FieldImport() {
               </p>
             )}
           </div>
+
+          {job && <ErrorReportLink job={job} />}
 
           {result.rows.length === 0 ? (
             <p className="muted">The file has a header but no rows.</p>
@@ -182,7 +195,7 @@ export function FieldImport() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r) => (
+                    {rows.slice(0, MAX_ROWS_SHOWN).map((r) => (
                       <tr key={r.row} className={r.status === "error" ? "import-rows__error" : undefined}>
                         <td>{r.row}</td>
                         <td>
@@ -201,6 +214,12 @@ export function FieldImport() {
                   </tbody>
                 </table>
               </div>
+              {rows.length > MAX_ROWS_SHOWN && (
+                <p className="muted">
+                  Showing the first {MAX_ROWS_SHOWN.toLocaleString("en-US")} of {rows.length.toLocaleString("en-US")} rows.
+                  {result.counts.error > 0 && " Download the rows with errors to see every rejected row."}
+                </p>
+              )}
             </>
           )}
 

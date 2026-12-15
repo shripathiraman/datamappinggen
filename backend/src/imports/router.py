@@ -1,6 +1,6 @@
 """E5 bulk import. US-501: template downloads and the column guide the import page shows.
 US-502: preview and import of catalogue fields. US-503: preview and import of one hop's
-mappings."""
+mappings. US-504: the same as background jobs with progress, and the error report."""
 
 import uuid
 from collections import Counter
@@ -9,20 +9,24 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.auth.dependencies import CurrentUser, DbSession, Writer
+from src.imports import jobs, report
 from src.imports.exceptions import (
     CatalogueChangedDuringImport,
     CatalogueChangedDuringPreview,
     ImportFileTooLarge,
+    ImportJobNotFinished,
 )
 from src.imports.fields import FieldImporter, ImportOutcome
-from src.imports.mappings import MappingImporter, MappingImportOutcome
-from src.imports.reader import MAX_BYTES, read_table
+from src.imports.mappings import MappingImporter, MappingImportOutcome, linked_hop
+from src.imports.reader import MAX_BYTES, OnRow, Table, read_table
 from src.imports.schemas import (
     FieldImportCounts,
     FieldImportResult,
     FieldImportRow,
+    ImportJobOut,
     MappingImportCounts,
     MappingImportResult,
     MappingImportRow,
@@ -149,12 +153,11 @@ def _result(outcome: ImportOutcome, committed: bool) -> FieldImportResult:
     )
 
 
-async def _import_fields(
-    request: Request, db: DbSession, create_missing: bool, commit: bool
+async def run_field_import(
+    db: AsyncSession, table: Table, create_missing: bool, commit: bool, on_row: OnRow | None = None
 ) -> FieldImportResult:
-    table = read_table(await _read_body(request), FIELDS.sheet)
     try:
-        outcome = await FieldImporter(db, create_missing).run(table)
+        outcome = await FieldImporter(db, create_missing).run(table, on_row)
         if commit:
             await db.commit()
         else:
@@ -165,6 +168,13 @@ async def _import_fields(
             raise CatalogueChangedDuringImport() from e
         raise CatalogueChangedDuringPreview() from e
     return _result(outcome, committed=commit)
+
+
+async def _import_fields(
+    request: Request, db: DbSession, create_missing: bool, commit: bool
+) -> FieldImportResult:
+    table = read_table(await _read_body(request), FIELDS.sheet)
+    return await run_field_import(db, table, create_missing, commit)
 
 
 @router.post(
@@ -216,19 +226,17 @@ def _mapping_result(outcome: MappingImportOutcome, committed: bool) -> MappingIm
     )
 
 
-async def _import_mappings(
-    request: Request,
-    db: DbSession,
-    flow_id: uuid.UUID,
-    source_node_id: uuid.UUID,
-    target_node_id: uuid.UUID,
+async def run_mapping_import(
+    db: AsyncSession,
+    table: Table,
+    hop: tuple[uuid.UUID, uuid.UUID, uuid.UUID],
     create_missing: bool,
     commit: bool,
+    on_row: OnRow | None = None,
 ) -> MappingImportResult:
-    table = read_table(await _read_body(request), MAPPINGS.sheet)
-    importer = MappingImporter(db, flow_id, source_node_id, target_node_id, create_missing)
+    importer = MappingImporter(db, *hop, create_missing)
     try:
-        outcome = await importer.run(table)
+        outcome = await importer.run(table, on_row)
         if commit:
             await db.commit()
         else:
@@ -239,6 +247,20 @@ async def _import_mappings(
             raise CatalogueChangedDuringImport() from e
         raise CatalogueChangedDuringPreview() from e
     return _mapping_result(outcome, committed=commit)
+
+
+async def _import_mappings(
+    request: Request,
+    db: DbSession,
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    create_missing: bool,
+    commit: bool,
+) -> MappingImportResult:
+    table = read_table(await _read_body(request), MAPPINGS.sheet)
+    hop = (flow_id, source_node_id, target_node_id)
+    return await run_mapping_import(db, table, hop, create_missing, commit)
 
 
 @router.post(
@@ -282,3 +304,124 @@ async def import_mappings(
     return await _import_mappings(
         request, db, flow_id, source_node_id, target_node_id, create_missing, commit=True
     )
+
+
+# --- US-504 background jobs and error report --------------------------------------------------
+
+Preview = Annotated[bool, Query(description="Check the file and save nothing.")]
+_JOB_ERRORS = {
+    429: {"description": "The caller already has imports running"},
+}
+
+
+def _job_out(request: Request, job: jobs.ImportJob) -> ImportJobOut:
+    error_rows = len(job.report.rows) if job.report else 0
+    url = None
+    if job.status == "done" and error_rows:
+        root = request.scope.get("root_path", "")
+        url = root + str(request.app.url_path_for("download_error_report", job_id=job.id))
+    return ImportJobOut(
+        id=job.id,
+        kind=job.kind,
+        preview=job.preview,
+        status=job.status,
+        processed=job.processed,
+        total=job.total,
+        error=job.error,
+        result=job.result,
+        error_rows=error_rows,
+        error_report_url=url,
+    )
+
+
+def _errors(rows: list[FieldImportRow] | list[MappingImportRow]) -> dict[int, list[str]]:
+    return {r.row: r.messages for r in rows if r.status == "error"}
+
+
+@router.post(
+    "/jobs/fields",
+    status_code=202,
+    response_model=ImportJobOut,
+    responses=_JOB_ERRORS,
+    openapi_extra={"requestBody": _UPLOAD_BODY},
+)
+async def start_field_import_job(
+    request: Request,
+    user: Writer,
+    preview: Preview = True,
+    create_missing: CreateMissing = False,
+) -> ImportJobOut:
+    """US-504: the field preview or import (US-502) as a background job. Poll the job."""
+    body = await _read_body(request)
+
+    async def work(db: AsyncSession, table: Table, on_row: OnRow):
+        result = await run_field_import(db, table, create_missing, not preview, on_row)
+        return result, _errors(result.rows)
+
+    return _job_out(request, jobs.start(user.id, TemplateKind.FIELDS, preview, body, work))
+
+
+@router.post(
+    f"/jobs{_HOP}",
+    status_code=202,
+    response_model=ImportJobOut,
+    responses={**_HOP_ERRORS, **_JOB_ERRORS},
+    openapi_extra={"requestBody": _UPLOAD_BODY},
+)
+async def start_mapping_import_job(
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    request: Request,
+    user: Writer,
+    db: DbSession,
+    preview: Preview = True,
+    create_missing: CreateMissingFields = False,
+) -> ImportJobOut:
+    """US-504: the mapping preview or import (US-503) as a background job. Poll the job. A
+    missing or unusable hop is refused here, before the file is read."""
+    await linked_hop(db, flow_id, source_node_id, target_node_id)
+    await db.rollback()
+    body = await _read_body(request)
+    hop = (flow_id, source_node_id, target_node_id)
+
+    async def work(db: AsyncSession, table: Table, on_row: OnRow):
+        result = await run_mapping_import(db, table, hop, create_missing, not preview, on_row)
+        return result, _errors(result.rows)
+
+    return _job_out(request, jobs.start(user.id, TemplateKind.MAPPINGS, preview, body, work))
+
+
+@router.get(
+    "/jobs/{job_id}",
+    response_model=ImportJobOut,
+    responses={404: {"description": "No such import for this user, or it expired"}},
+)
+async def get_import_job(job_id: uuid.UUID, request: Request, user: CurrentUser) -> ImportJobOut:
+    """US-504: how far an import has got, and its result once done. Only its starter sees it."""
+    return _job_out(request, jobs.get(job_id, user.id))
+
+
+@router.get(
+    "/jobs/{job_id}/errors",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {_XLSX: {}, "text/csv": {}},
+            "description": "The rejected rows in the uploaded format",
+        },
+        404: {"description": "No such import for this user, or it expired"},
+        409: {"description": "The import hasn't finished"},
+    },
+)
+async def download_error_report(job_id: uuid.UUID, user: CurrentUser) -> Response:
+    """US-504 AC1: the rows the import rejected, as they were in the file, plus an ``error``
+    column with the reasons. Same format as the upload; fix the rows and upload it again."""
+    job = jobs.get(job_id, user.id)
+    if job.status != "done" or job.report is None:
+        raise ImportJobNotFinished()
+    t = TEMPLATES[job.kind]
+    stem = f"dmg-{t.kind.value}-{'preview-' if job.preview else ''}errors"
+    if job.format == "xlsx":
+        return _download(report.to_xlsx(job.report, t.sheet), _XLSX, f"{stem}.xlsx")
+    return _download(report.to_csv(job.report), "text/csv; charset=utf-8", f"{stem}.csv")

@@ -33,9 +33,14 @@ from src.catalogue.models import Dataset, Field
 from src.catalogue.paths import PathError, Segment, parse_path
 from src.catalogue.service import PATH_MAX, path_segment
 from src.imports.fields import RowError, _DatasetFields, check_header, flag
-from src.imports.reader import Row, Table
+from src.imports.reader import OnRow, Row, Table, report_row
 from src.imports.templates import MAPPINGS
-from src.mappings.constants import MAX_NOTE_LENGTH, MAX_RULE_LENGTH, TransformType
+from src.mappings.constants import (
+    MAX_NOTE_LENGTH,
+    MAX_ROWS_PER_SAVE,
+    MAX_RULE_LENGTH,
+    TransformType,
+)
 from src.mappings.exceptions import InvalidMapping
 from src.mappings.models import Mapping
 from src.mappings.schemas import HopOut, HopSave, MappingRow
@@ -151,6 +156,22 @@ class _Ref:
     is_target: bool
 
 
+async def linked_hop(
+    db: AsyncSession,
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    *,
+    lock: bool = False,
+) -> tuple[FlowNode, FlowNode]:
+    """The hop's two nodes; 404 or 422 when the hop can't take an import."""
+    source, target = await _hop_nodes(db, flow_id, source_node_id, target_node_id, lock=lock)
+    if source.dataset_id is None or target.dataset_id is None:
+        unlinked = source if source.dataset_id is None else target
+        raise InvalidMapping(f"Link a dataset to node {unlinked.position} before importing.")
+    return source, target
+
+
 class MappingImporter:
     def __init__(
         self,
@@ -174,15 +195,12 @@ class MappingImporter:
         self.clock += timedelta(microseconds=1)
         return self.clock
 
-    async def run(self, table: Table) -> MappingImportOutcome:
+    async def run(self, table: Table, on_row: OnRow | None = None) -> MappingImportOutcome:
         check_header(table, MAPPINGS)
         # Lock the flow like a grid save, so nodes can't move under the import.
-        source, target = await _hop_nodes(
+        source, target = await linked_hop(
             self.db, self.flow_id, self.source_node_id, self.target_node_id, lock=True
         )
-        if source.dataset_id is None or target.dataset_id is None:
-            unlinked = source if source.dataset_id is None else target
-            raise InvalidMapping(f"Link a dataset to node {unlinked.position} before importing.")
         self.source = await self._side(source)
         # A hop may link one dataset to both nodes; then both sides share its fields.
         self.target = (
@@ -193,19 +211,22 @@ class MappingImporter:
 
         results: list[MappingRowResult] = []
         writes: list[MappingRow] = []
-        for line in table.rows:
+        for done, line in enumerate(table.rows, start=1):
             result, write = await self._row(table.header, line, existing, saved_sources)
             results.append(result)
             if write is not None:
                 writes.append(write)
+            await report_row(on_row, done)
         await self.db.flush()
-        if writes:
+        # One grid save takes at most MAX_ROWS_PER_SAVE rows, and a file may hold more. Each
+        # target appears once in the file, so the batches don't overlap.
+        for start in range(0, len(writes), MAX_ROWS_PER_SAVE):
             await write_hop(
                 self.db,
                 self.flow_id,
                 self.source_node_id,
                 self.target_node_id,
-                HopSave(rows=writes),
+                HopSave(rows=writes[start : start + MAX_ROWS_PER_SAVE]),
             )
         return MappingImportOutcome(results, self.fields_created)
 
