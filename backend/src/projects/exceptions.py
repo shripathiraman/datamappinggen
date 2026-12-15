@@ -19,6 +19,10 @@ class FlowNameTaken(Conflict):
     DETAIL = "This project already has a flow with that name"
 
 
+class FlowCloneFieldChanged(Conflict):
+    DETAIL = "A field changed while cloning. Try again."
+
+
 class ProjectHasFlows(Conflict):
     """US-301 AC2: deleting a project with flows must confirm their count (``?confirm=<n>``)."""
 

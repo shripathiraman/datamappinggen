@@ -13,7 +13,12 @@ from src.catalogue.exceptions import DatasetNotFound
 from src.mappings import queries
 from src.mappings.models import Mapping, MappingSource
 from src.projects.constants import SCENARIO_TEMPLATES
-from src.projects.exceptions import FlowNameTaken, FlowNotFound, ProjectNotFound
+from src.projects.exceptions import (
+    FlowCloneFieldChanged,
+    FlowNameTaken,
+    FlowNotFound,
+    ProjectNotFound,
+)
 from src.projects.models import Flow, FlowNode, Project
 from src.projects.nodes import node_outs
 from src.projects.schemas import (
@@ -144,6 +149,8 @@ def _integrity_error(e: IntegrityError) -> Exception | None:
         return ProjectNotFound()
     if "flow_node_dataset_id_fkey" in text:  # clone: a node's dataset deleted meanwhile
         return DatasetNotFound()
+    if "mapping_target_field_id_fkey" in text or "mapping_source_field_id_fkey" in text:
+        return FlowCloneFieldChanged()
     return None
 
 
