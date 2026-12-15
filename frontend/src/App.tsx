@@ -11,6 +11,7 @@ import { ImportPage } from "./pages/ImportPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { SearchPage } from "./pages/SearchPage";
 import { SystemDetailPage } from "./pages/SystemDetailPage";
 import { SystemsPage } from "./pages/SystemsPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -37,6 +38,7 @@ export function App() {
             <Route path="systems/:systemId" element={<SystemDetailPage />} />
             <Route path="datasets/:datasetId" element={<DatasetDetailPage />} />
             <Route path="import" element={<ImportPage />} />
+            <Route path="search" element={<SearchPage />} />
             <Route
               path="users"
               element={

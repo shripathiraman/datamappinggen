@@ -2,6 +2,7 @@ import { Boxes, FileSpreadsheet, FolderKanban, Network, PanelLeftClose, PanelLef
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthContext";
+import { GlobalSearch } from "./GlobalSearch";
 import { UserMenu } from "./UserMenu";
 
 // US-1201: per-browser preference, deliberately not stored on the user account.
@@ -100,6 +101,9 @@ export function AppShell() {
         <UserMenu onSignOut={handleSignOut} />
       </header>
       <main id="main" className="main" tabIndex={-1}>
+        <div className="main__topbar">
+          <GlobalSearch />
+        </div>
         <Outlet />
       </main>
     </div>
