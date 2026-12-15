@@ -273,15 +273,17 @@ def _resolve(
         transform_type = row.transform_type
     elif mapping is not None:
         transform_type = TransformType(mapping.transform_type)
-        # Same as the grid: with no type sent, emptying a concat/lookup's sources unmaps it,
-        # and sources sent for a "not needed" row map it after all (direct, reason dropped).
+        # Same as the grid: with no type sent, emptying a concat/lookup's sources unmaps it.
+        # Sources sent for a "not needed" row map it after all; multiple sources mean concat.
         if not source_ids and transform_type in (
             TransformType.CONCAT,
             TransformType.LOOKUP,
         ):
             transform_type, rule = TransformType.DIRECT, None
         elif source_ids and transform_type == TransformType.NOT_NEEDED:
-            transform_type, rule = TransformType.DIRECT, None
+            transform_type = TransformType.CONCAT if len(source_ids) > 1 else TransformType.DIRECT
+            if "rule" not in row.model_fields_set:
+                rule = None
     else:
         transform_type = TransformType.DIRECT
     return transform_type, _clean(rule)
