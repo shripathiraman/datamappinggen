@@ -242,6 +242,11 @@ As a **tech lead**, I want an impact report for a field or dataset so that I can
 - Given a field or dataset, then the report lists affected projects, flows, hops, mappings and transform rules. [UI]
 - Given the report, when I export it, then I get an .xlsx file with the same rows. [API]
 
+### US-704 Impact report menu and hub page — P1
+As a **tech lead**, I want a dedicated Impact menu item in the main navigation and a hub page where I can search for any dataset or field so that I can run an impact report in one click without drilling through Systems.
+- Given any signed-in user, then an **Impact** link is visible in the main navigation rail and opens `/impact`. [UI]
+- Given `/impact`, when I filter and select a dataset or field, then its impact report is displayed on the page with an **Export .xlsx** action. [UI]
+
 ---
 
 ## E8 — Excel export (MVP1)

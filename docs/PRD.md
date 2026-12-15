@@ -92,7 +92,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E4 | Field mapping & transformations | MVP1 | US-401 – US-406, US-106 |
 | E5 | Bulk import (Excel/CSV) | MVP1 | US-501 – US-504 |
 | E6 | Schema auto-discovery | MVP1 | US-601 – US-606 |
-| E7 | Search, lineage & impact | MVP1 | US-701 – US-703 |
+| E7 | Search, lineage & impact | MVP1 | US-701 – US-704 |
 | E8 | Excel export | MVP1 | US-801 – US-803 |
 | E9 | Shared deployment & SSO | MVP2 | US-901 – US-904 |
 | E10 | Change control: versioning & approvals | MVP2 | US-1001 – US-1002 |
@@ -185,7 +185,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 #### Search & impact (E7)
 - FR-23: One search box finds systems, datasets, fields (by name, path, description) and flows.
 - FR-24: For any field, users see upstream and downstream lineage across all flows, following chained mappings.
-- FR-25: For any field or dataset, users get an impact list (flows, nodes, mappings) and can export it.
+- FR-25: For any field or dataset, users get an impact list (flows, nodes, mappings) from a dedicated Impact menu or the catalogue and can export it.
 
 #### Export (E8)
 - FR-26: Users export a flow, a dataset, or a whole project to .xlsx; the flow export can be re-imported (round trip).
