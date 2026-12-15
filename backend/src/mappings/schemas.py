@@ -71,10 +71,12 @@ class HopOut(CustomModel):
 
 class MappingRow(CustomModel):
     target_field_id: uuid.UUID
-    source_field_ids: list[uuid.UUID] = Field(
+    source_field_ids: list[uuid.UUID] | None = Field(
+        default=None,
         max_length=100,
         description="Source fields in order. An empty list on a direct row removes its mapping; "
-        "constant and expression rows may have none (US-402).",
+        "constant and expression rows may have none (US-402). Left out: the row keeps its "
+        "sources (US-405: a note or flag edit).",
     )
     transform_type: TransformType | None = Field(
         default=None,

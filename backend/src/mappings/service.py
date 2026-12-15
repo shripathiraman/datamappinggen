@@ -149,6 +149,19 @@ async def get_hop(
     )
 
 
+async def _sources_of(
+    db: AsyncSession, mapping_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    if not mapping_ids:
+        return {}
+    rows = await db.execute(
+        select(MappingSource.mapping_id, MappingSource.field_id)
+        .where(MappingSource.mapping_id.in_(mapping_ids))
+        .order_by(MappingSource.mapping_id, MappingSource.position)
+    )
+    return {mid: [r[1] for r in group] for mid, group in groupby(rows.all(), key=lambda r: r[0])}
+
+
 async def _field_paths(db: AsyncSession, dataset_id: uuid.UUID) -> dict[uuid.UUID, str]:
     rows = await db.execute(select(Field.id, Field.path).where(Field.dataset_id == dataset_id))
     return {fid: path for fid, path in rows.all()}
@@ -199,8 +212,11 @@ def _annotations(row: MappingRow, mapping: Mapping | None) -> tuple[str | None, 
     return _clean(note), flag
 
 
-def _resolve(row: MappingRow, mapping: Mapping | None) -> tuple[TransformType, str | None]:
-    """The type and rule a row ends up with: what it sends, else what the mapping had."""
+def _resolve(
+    row: MappingRow, mapping: Mapping | None, source_ids: list[uuid.UUID]
+) -> tuple[TransformType, str | None]:
+    """The type and rule a row ends up with: what it sends, else what the mapping had.
+    ``source_ids`` are the sources it ends up with (sent, or kept when left out)."""
     rule = row.rule if "rule" in row.model_fields_set else (mapping.rule if mapping else None)
     if row.transform_type is not None:
         transform_type = row.transform_type
@@ -208,12 +224,12 @@ def _resolve(row: MappingRow, mapping: Mapping | None) -> tuple[TransformType, s
         transform_type = TransformType(mapping.transform_type)
         # Same as the grid: with no type sent, emptying a concat/lookup's sources unmaps it,
         # and sources sent for a "not needed" row map it after all (direct, reason dropped).
-        if not row.source_field_ids and transform_type in (
+        if not source_ids and transform_type in (
             TransformType.CONCAT,
             TransformType.LOOKUP,
         ):
             transform_type, rule = TransformType.DIRECT, None
-        elif row.source_field_ids and transform_type == TransformType.NOT_NEEDED:
+        elif source_ids and transform_type == TransformType.NOT_NEEDED:
             transform_type, rule = TransformType.DIRECT, None
     else:
         transform_type = TransformType.DIRECT
@@ -245,7 +261,25 @@ async def save_hop(
         raise InvalidMapping(
             f"{_plural(len(stray), 'target field')} not in node {target.position}'s dataset."
         )
-    rows = {r.target_field_id: list(dict.fromkeys(r.source_field_ids)) for r in data.rows}
+    existing = {m.target_field_id: m for m in await _hop_mappings(db, source, target)}
+    # US-405: a row that leaves its sources out (a note or flag edit) keeps the saved ones, so
+    # it can't undo someone else's mapping with a stale copy.
+    kept_sources = await _sources_of(
+        db,
+        [
+            existing[r.target_field_id].id
+            for r in data.rows
+            if r.source_field_ids is None and r.target_field_id in existing
+        ],
+    )
+    rows = {
+        r.target_field_id: list(dict.fromkeys(r.source_field_ids))
+        if r.source_field_ids is not None
+        else kept_sources.get(m.id, [])
+        if (m := existing.get(r.target_field_id))
+        else []
+        for r in data.rows
+    }
     data_rows = {r.target_field_id: r for r in data.rows}
     picked = {f for ids in rows.values() for f in ids}
     if stray := picked - (await _field_paths(db, source_ds)).keys():
@@ -253,8 +287,7 @@ async def save_hop(
             f"{_plural(len(stray), 'source field')} not in node {source.position}'s dataset."
         )
 
-    existing = {m.target_field_id: m for m in await _hop_mappings(db, source, target)}
-    resolved = {r.target_field_id: _resolve(r, existing.get(r.target_field_id)) for r in data.rows}
+    resolved = {t: _resolve(data_rows[t], existing.get(t), rows[t]) for t in rows}
     problems = [
         f"{target_paths[t]}: {problem}"
         for t, (kind, rule) in resolved.items()

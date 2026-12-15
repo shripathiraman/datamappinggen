@@ -121,3 +121,18 @@ test("US-403 AC3: a complete flow is marked done without a warning", async ({ pa
   await expect(page.getByRole("status").first().getByText("Saved Customers.")).toBeVisible();
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 });
+
+test("US-403: switching a not-needed row to another type doesn't reuse the reason as its rule", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { flow } = await seedFlow(page);
+  await page.goto(`/flows/${flow.id}`);
+
+  await transform(page, "legacy_code").selectOption("not_needed");
+  await reason(page, "legacy_code").fill("Dropped in the new hub");
+  await reason(page, "legacy_code").press("Enter");
+  await expect(page.getByRole("status").last().getByText("Marked legacy_code as not needed.")).toBeVisible();
+
+  await transform(page, "legacy_code").selectOption("constant");
+  await expect(reason(page, "legacy_code")).toHaveValue("");
+  await expect(page.getByText("Not saved: a constant mapping needs a rule.")).toBeVisible();
+});

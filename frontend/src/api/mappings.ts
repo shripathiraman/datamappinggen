@@ -93,8 +93,8 @@ export interface Hop {
 
 export interface MappingRow {
   target_field_id: string;
-  /** Empty on a direct row removes its mapping; constant and expression rows may have none. */
-  source_field_ids: string[];
+  /** Empty on a direct row removes its mapping; constant and expression rows may have none. Left out: kept (US-405). */
+  source_field_ids?: string[];
   /** Left out: the mapping keeps its type (a new one is direct). */
   transform_type?: TransformType;
   /** Left out: the mapping keeps its rule. Blank or null clears it. */

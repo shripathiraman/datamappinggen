@@ -44,7 +44,7 @@ const isUnmapped = (v: RowValue) => v.transform_type === "direct" && v.source_fi
 /** US-405: an unmapped row is only kept while it has a note or an open question. */
 const isEmpty = (m: Mapping) => isUnmapped(valueOf(m)) && !m.note && !m.open_question;
 /** A row's change in one save: its value (US-402) and/or its note and flag (US-405). */
-type RowChange = Pick<RowValue, "source_field_ids"> & Partial<RowValue> & { note?: string | null; open_question?: boolean };
+type RowChange = Partial<RowValue> & { note?: string | null; open_question?: boolean };
 const sameValue = (a: RowValue, b: RowValue) =>
   a.transform_type === b.transform_type && (a.rule ?? "") === (b.rule ?? "") && a.source_field_ids.join() === b.source_field_ids.join();
 
@@ -63,6 +63,16 @@ function applyEdit(current: RowValue, patch: Partial<RowValue>): RowValue {
     current.rule &&
     (next.rule ?? "").trim() === current.rule.trim()
   ) {
+    next.rule = null;
+  }
+  if (
+    patch.transform_type &&
+    patch.transform_type !== "not_needed" &&
+    current.transform_type === "not_needed" &&
+    current.rule &&
+    (next.rule ?? "").trim() === current.rule.trim()
+  ) {
+    // The reason isn't a rule: a constant or expression mustn't save it as its value.
     next.rule = null;
   }
   if (
@@ -255,7 +265,6 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
    * (a half-done draft keeps waiting); an unmapped row is kept while it has either one.
    */
   function annotate(field: HopField, patch: { note?: string | null; open_question?: boolean }) {
-    const saved = mappings.get(field.id);
     const done =
       patch.open_question === true
         ? `Flagged ${field.path} as an open question.`
@@ -264,7 +273,8 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
           : patch.note
             ? `Saved the note on ${field.path}.`
             : `Removed the note on ${field.path}.`;
-    void save(new Map([[field.id, { source_field_ids: saved?.source_field_ids ?? [], ...patch }]]), done);
+    // Sources left out: the server keeps its own, so a stale copy here can't undo another edit.
+    void save(new Map([[field.id, patch]]), done);
   }
 
   /**
@@ -295,7 +305,8 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
       const rows = [...changed].map(([target_field_id, v]) => ({ target_field_id, ...v }));
       const fresh = await hopApi.save(flowId, source.id, target.id, rows);
       const byTarget = new Map(fresh.mappings.map((m) => [m.target_field_id, m]));
-      for (const id of ids) {
+      // An older save answering late must not replace what a newer one confirmed.
+      for (const id of ids.filter(latest)) {
         const m = byTarget.get(id);
         if (m) confirmed.current.set(id, m);
         else confirmed.current.delete(id);

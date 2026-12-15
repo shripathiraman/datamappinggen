@@ -202,3 +202,26 @@ async def test_clone_copies_notes_and_open_questions(admin: AsyncClient) -> None
     assert [(i["target_path"], i["note"], i["mapped"]) for i in items] == [
         ("status", "Which enum?", False)
     ]
+
+
+async def test_a_flag_edit_that_leaves_sources_out_keeps_the_saved_sources(
+    admin: AsyncClient,
+) -> None:
+    """A note or flag edit sends no sources, so a stale grid can't undo someone else's
+    mapping; on a row with no mapping yet it creates an unmapped row."""
+    c = await chain(admin)
+    ui, api, _ = c.fields
+    await save(admin, c.hop(0), {api["order.name"]: concat(ui["customer.name"], ui["total"])})
+    hop = await save(admin, c.hop(0), {api["order.name"]: {"open_question": True}})
+    row = _row(hop, api["order.name"])
+    assert row is not None
+    assert (row["source_field_ids"], row["transform_type"], row["open_question"]) == (
+        [ui["customer.name"], ui["total"]],
+        "concat",
+        True,
+    )
+
+    hop = await save(admin, c.hop(0), {api["order.amount"]: {"note": "Cents or euros?"}})
+    row = _row(hop, api["order.amount"])
+    assert row is not None
+    assert (row["source_field_ids"], row["mapped"], row["note"]) == ([], False, "Cents or euros?")
