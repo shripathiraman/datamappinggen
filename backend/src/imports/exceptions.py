@@ -18,3 +18,7 @@ class CatalogueChangedDuringImport(Conflict):
         "Someone changed the catalogue while the import ran, so nothing was saved. "
         "Preview the file again, then import."
     )
+
+
+class CatalogueChangedDuringPreview(Conflict):
+    DETAIL = "Someone changed the catalogue while the preview ran. Preview the file again."

@@ -9,7 +9,11 @@ from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy.exc import IntegrityError
 
 from src.auth.dependencies import CurrentUser, DbSession, Writer
-from src.imports.exceptions import CatalogueChangedDuringImport, ImportFileTooLarge
+from src.imports.exceptions import (
+    CatalogueChangedDuringImport,
+    CatalogueChangedDuringPreview,
+    ImportFileTooLarge,
+)
 from src.imports.fields import FieldImporter, ImportOutcome
 from src.imports.reader import MAX_BYTES, read_table
 from src.imports.schemas import (
@@ -143,7 +147,9 @@ async def _import_fields(
             await db.rollback()
     except IntegrityError as e:  # a name or path written by someone else meanwhile
         await db.rollback()
-        raise CatalogueChangedDuringImport() from e
+        if commit:
+            raise CatalogueChangedDuringImport() from e
+        raise CatalogueChangedDuringPreview() from e
     return _result(outcome, committed=commit)
 
 

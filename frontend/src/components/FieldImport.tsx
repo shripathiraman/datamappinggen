@@ -67,7 +67,7 @@ export function FieldImport() {
   const [createMissing, setCreateMissing] = useState(false);
   const [result, setResult] = useState<FieldImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"preview" | "import" | null>(null);
   const [errorsOnly, setErrorsOnly] = useState(false);
 
   const reset = () => {
@@ -78,7 +78,7 @@ export function FieldImport() {
 
   async function send(preview: boolean) {
     if (!file) return;
-    setBusy(true);
+    setBusy(preview ? "preview" : "import");
     setError(null);
     try {
       const r = await api<FieldImportResult>(fieldImportUrl(preview, createMissing), { method: "POST", file });
@@ -91,7 +91,7 @@ export function FieldImport() {
       setResult(null);
       setError(errorText(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -137,8 +137,8 @@ export function FieldImport() {
           }}
         />
         <div className="actions actions--start">
-          <button type="submit" className="btn btn--secondary" disabled={!file || busy}>
-            {busy && !result ? "Checking…" : "Preview"}
+          <button type="submit" className="btn btn--secondary" disabled={!file || busy !== null}>
+            {busy === "preview" ? "Checking…" : "Preview"}
           </button>
         </div>
       </form>
@@ -206,9 +206,9 @@ export function FieldImport() {
 
           {!result.committed && (
             <div className="actions actions--start">
-              <button type="button" className="btn btn--primary" disabled={busy || writable === 0} onClick={() => void send(false)}>
+              <button type="button" className="btn btn--primary" disabled={busy !== null || writable === 0} onClick={() => void send(false)}>
                 <Upload aria-hidden size={18} />
-                {busy ? "Importing…" : writable === 0 ? "Nothing to import" : `Import ${plural(writable, "row")}`}
+                {busy === "import" ? "Importing…" : writable === 0 ? "Nothing to import" : `Import ${plural(writable, "row")}`}
               </button>
               {result.counts.error > 0 && writable > 0 && <p className="muted">Rows with errors are skipped.</p>}
             </div>

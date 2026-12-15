@@ -126,7 +126,6 @@ async def test_preview_lists_every_problem_of_a_row(admin: AsyncClient) -> None:
     assert "data_type is required" in messages
     assert 'length must be a whole number, not "-1"' in messages
     assert 'nullable must be yes or no, not "maybe"' in messages
-    assert any(m.startswith('system_kind "mainframe" isn\'t one of') for m in messages)
 
 
 async def test_identical_row_is_unchanged(admin: AsyncClient) -> None:
@@ -325,8 +324,10 @@ async def test_parent_row_after_child_updates_the_created_parent(admin: AsyncCli
         ]
     )
     out = (await upload(admin, body, commit=True)).json()
-    # A parent the import itself created is updated by a later row that names it.
-    assert [x["status"] for x in out["rows"]] == ["new", "update"], out
+    # A parent the import itself created is filled in by a later row that names it; both
+    # rows are new to the catalogue.
+    assert [x["status"] for x in out["rows"]] == ["new", "new"], out
+    assert out["counts"]["update"] == 0
     stored = await fields_of(admin, ds)
     assert stored["customer"]["description"] == "Buyer"
     assert set(await fields_of(admin, ds)) == {"customer", "customer.name"}
@@ -377,3 +378,61 @@ async def test_editor_can_import(login_as: LoginAs, admin: AsyncClient) -> None:
     editor = await login_as("editor")
     out = (await upload(editor, csv_file([row("CRM", "customer", "id")]), commit=True)).json()
     assert out["rows"][0]["status"] == "new"
+
+
+# --- Review fixes ---------------------------------------------------------------------------
+
+
+async def test_kind_columns_are_ignored_for_existing_systems(admin: AsyncClient) -> None:
+    await make_dataset(admin, "CRM", "customer")
+    body = csv_file([row("CRM", "customer", "id", system_kind="crm-app", dataset_kind="tbl")])
+    out = (await upload(admin, body, create_missing=True)).json()
+    assert out["rows"][0]["status"] == "new", out
+    body = csv_file([row("New", "d", "id", system_kind="crm-app", dataset_kind="table")])
+    out = (await upload(admin, body, create_missing=True)).json()
+    assert out["rows"][0]["messages"][0].startswith('system_kind "crm-app" isn\'t one of')
+
+
+async def test_decimal_path_typed_as_a_number_in_excel_is_refused(admin: AsyncClient) -> None:
+    await make_dataset(admin, "CRM", "customer")
+    values = dict(zip(HEADER, row("CRM", "customer", "x"), strict=True))
+    values["path"] = 2.1  # the user typed 2.10 into a General cell
+    out = (await upload(admin, xlsx_file([[values[c] or None for c in HEADER]]))).json()
+    assert out["rows"][0]["status"] == "error"
+    assert "stored as a number in Excel" in out["rows"][0]["messages"][0]
+
+
+async def test_zip_bomb_is_refused_before_parsing(admin: AsyncClient) -> None:
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/sharedStrings.xml", b"\0" * (101 * 1024 * 1024))
+    body = buf.getvalue()
+    assert len(body) < MAX_BYTES
+    r = await upload(admin, body)
+    assert r.status_code == 422 and "100 MB" in r.json()["detail"]
+
+
+async def test_workbook_openpyxl_cant_read_is_a_422(admin: AsyncClient) -> None:
+    wb = Workbook()
+    wb.remove(wb.active)
+    wb.create_chartsheet("Chart1")
+    wb.create_sheet("Data").append(HEADER)
+    out = io.BytesIO()
+    wb.save(out)
+    r = await upload(admin, out.getvalue())
+    assert r.status_code == 422, r.text
+
+
+async def test_semicolon_csv_with_blank_first_line(admin: AsyncClient) -> None:
+    await make_dataset(admin, "CRM", "customer")
+    body = "\ufeff\r\n".encode() + csv_file([row("CRM", "customer", "city")], delimiter=";")[3:]
+    out = (await upload(admin, body)).json()
+    assert out["rows"][0]["status"] == "new", out
+
+
+async def test_unicode_line_separator_is_refused(admin: AsyncClient) -> None:
+    await make_dataset(admin, "CRM", "customer")
+    out = (await upload(admin, csv_file([row("CRM", "customer", "x", "str\u2028ing")]))).json()
+    assert out["rows"][0]["messages"] == ["data_type has a line break, tab or control character"]

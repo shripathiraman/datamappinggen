@@ -8,27 +8,37 @@ non-text cell are turned back into the text they showed (10, not 10.0; yes/no fo
 import csv
 import io
 import zipfile
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, time
 
 from openpyxl import load_workbook
-from openpyxl.utils.exceptions import InvalidFileException
 
 from src.imports.exceptions import ImportFileInvalid
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_COLUMNS = 50
+# An .xlsx is a zip; refuse one that would unpack to more than this (zip bombs).
+MAX_UNZIPPED = 100 * 1024 * 1024
 
 _ZIP = b"PK\x03\x04"
 _OLE = b"\xd0\xcf\x11\xe0"  # legacy .xls
 
 
 @dataclass(frozen=True)
+class Row:
+    number: int  # as the spreadsheet shows it; the header is row 1
+    cells: list[str]
+    # Columns whose Excel cell held a decimal number rather than text, so the text shown
+    # may not be what was typed (2.10 is stored as 2.1).
+    decimal_cells: frozenset[int] = frozenset()
+
+
+@dataclass(frozen=True)
 class Table:
     header: list[str]
-    # (row number as the spreadsheet shows it, cells); the header is row 1.
-    rows: list[tuple[int, list[str]]]
+    rows: list[Row]
 
 
 def read_table(body: bytes, sheet: str) -> Table:
@@ -57,22 +67,52 @@ def _text(v: object) -> str:
     return str(v)
 
 
+_NOT_EXCEL = "This file couldn't be read as an Excel workbook. Save it as .xlsx or CSV UTF-8."
+
+
+def _check_unzipped_size(body: bytes) -> None:
+    """openpyxl reads some parts (shared strings) whole, so a small zip that unpacks to
+    gigabytes would exhaust memory. Refuse it from the zip directory before parsing."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(body)) as z:
+            total = sum(i.file_size for i in z.infolist())
+    except (zipfile.BadZipFile, OSError, ValueError) as e:
+        raise ImportFileInvalid(_NOT_EXCEL) from e
+    if total > MAX_UNZIPPED:
+        raise ImportFileInvalid(
+            "This workbook unpacks to more than 100 MB. Split it into smaller files."
+        )
+
+
+def _xlsx_rows(ws) -> Iterator[Row]:
+    it = ws.iter_rows(values_only=True, max_col=MAX_COLUMNS + 1)
+    for number, values in enumerate(it, start=1):
+        decimals = frozenset(
+            i for i, v in enumerate(values) if isinstance(v, float) and not v.is_integer()
+        )
+        yield Row(number, [_text(v) for v in values], decimals)
+
+
 def _read_xlsx(body: bytes, sheet: str) -> Table:
+    _check_unzipped_size(body)
     try:
         wb = load_workbook(io.BytesIO(body), read_only=True, data_only=True)
-    except (InvalidFileException, zipfile.BadZipFile, KeyError, ValueError, OSError) as e:
-        raise ImportFileInvalid(
-            "This file couldn't be read as an Excel workbook. Save it as .xlsx or CSV UTF-8."
-        ) from e
+    except Exception as e:  # openpyxl raises many types for files it can't parse
+        raise ImportFileInvalid(_NOT_EXCEL) from e
     try:
         names = wb.sheetnames
         # The template's data sheet; otherwise the first sheet that isn't the guide.
         name = sheet if sheet in names else next((n for n in names if n != "README"), None)
         if name is None:
             raise ImportFileInvalid(f"The workbook has no {sheet} sheet.")
-        it = wb[name].iter_rows(values_only=True, max_col=MAX_COLUMNS + 1)
-        lines = ((number, [_text(v) for v in values]) for number, values in enumerate(it, start=1))
-        return _table(lines)
+        ws = wb[name]
+        if not hasattr(ws, "iter_rows"):  # a chart sheet
+            raise ImportFileInvalid(f'Sheet "{name}" is a chart, not a table of rows.')
+        return _table(_xlsx_rows(ws))
+    except ImportFileInvalid:
+        raise
+    except Exception as e:  # broken sheet XML surfaces as many different exception types
+        raise ImportFileInvalid(_NOT_EXCEL) from e
     finally:
         wb.close()
 
@@ -85,22 +125,23 @@ def _read_csv(body: bytes) -> Table:
             "This file isn't UTF-8 text. In Excel use Save As, then CSV UTF-8, "
             "or upload the .xlsx file."
         ) from e
-    first = text.split("\n", 1)[0]
+    first = next((line for line in text.splitlines() if line.strip()), "")
     # Excel in many European locales saves CSV with ; instead of a comma.
     delimiter = max((",", ";", "\t"), key=first.count)
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
     try:
-        return _table((reader.line_num, cells) for cells in reader)
+        return _table(Row(reader.line_num, cells) for cells in reader)
     except csv.Error as e:
         raise ImportFileInvalid(
             f"Line {reader.line_num} of the CSV file can't be read: {e}."
         ) from e
 
 
-def _table(lines) -> Table:
+def _table(lines: Iterable[Row]) -> Table:
     header: list[str] | None = None
-    rows: list[tuple[int, list[str]]] = []
-    for number, cells in lines:
+    rows: list[Row] = []
+    for line in lines:
+        cells = line.cells
         if header is None:
             if not any(c.strip() for c in cells):
                 continue  # blank lines above the header
@@ -116,7 +157,7 @@ def _table(lines) -> Table:
             raise ImportFileInvalid(
                 f"The file has more than {MAX_ROWS} rows. Split it into smaller files."
             )
-        rows.append((number, cells))
+        rows.append(line)
     if header is None:
         raise ImportFileInvalid("The file has no header row.")
     return Table(header=header, rows=rows)

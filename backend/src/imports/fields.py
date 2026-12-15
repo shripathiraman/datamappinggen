@@ -18,12 +18,13 @@ Rules per row:
 - the same field twice in one file is an error on the second row.
 """
 
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import String, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalogue.constants import (
@@ -36,7 +37,7 @@ from src.catalogue.models import Dataset, Field, System
 from src.catalogue.paths import PathError, Segment, parse_path
 from src.catalogue.service import PATH_MAX, path_segment
 from src.imports.exceptions import ImportFileInvalid
-from src.imports.reader import Table
+from src.imports.reader import Row, Table
 from src.imports.templates import FIELDS
 
 RowStatus = Literal["new", "update", "unchanged", "error"]
@@ -138,7 +139,8 @@ def _kind[K: (SystemKind, DatasetKind)](value: str, enum: type[K], column: str) 
 
 
 def _no_control_chars(value: str, column: str) -> None:
-    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+    # Same test as the catalogue forms: control chars and Unicode line/paragraph separators.
+    if any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in value):
         raise _RowError(f"{column} has a line break, tab or control character")
 
 
@@ -148,14 +150,16 @@ class _Parsed:
     dataset: str
     segments: list[Segment]
     path: str
-    system_kind: SystemKind | None
-    dataset_kind: DatasetKind | None
+    # Raw cells: a kind is only read (and checked) when the row creates a system or dataset.
+    system_kind: str
+    dataset_kind: str
     values: dict[str, object]  # only the field columns the file has
 
 
-def _parse_row(header: list[str], cells: list[str]) -> tuple[dict[str, str], _Parsed | list[str]]:
+def _parse_row(header: list[str], line: Row) -> tuple[dict[str, str], _Parsed | list[str]]:
     """Check one row's cells on their own (no database). Returns the raw cells and either
     the parsed row or every problem found, so people can fix them all in one go."""
+    cells = line.cells
     extra = cells[len(header) :]
     raw = {h: (cells[i].strip() if i < len(cells) else "") for i, h in enumerate(header)}
     errors: list[str] = []
@@ -179,9 +183,15 @@ def _parse_row(header: list[str], cells: list[str]) -> tuple[dict[str, str], _Pa
         if raw.get(column):
             attempt(_no_control_chars, raw[column], column)
 
+    path_is_number = "path" in header and header.index("path") in line.decimal_cells
+    if path_is_number:
+        errors.append(
+            f"path {raw['path']} is stored as a number in Excel, which may have dropped digits "
+            "(2.10 becomes 2.1). Format the column as text and type the path again"
+        )
     segments: list[Segment] = []
     path = ""
-    if raw.get("path"):
+    if raw.get("path") and not path_is_number:
         try:
             segments = parse_path(raw["path"])
         except PathError as e:
@@ -205,9 +215,6 @@ def _parse_row(header: list[str], cells: list[str]) -> tuple[dict[str, str], _Pa
     for column in ("description", "example"):
         if column in raw:
             values[column] = raw[column] or None
-    system_kind = attempt(_kind, raw.get("system_kind", ""), SystemKind, "system_kind")
-    dataset_kind = attempt(_kind, raw.get("dataset_kind", ""), DatasetKind, "dataset_kind")
-
     if errors:
         return raw, errors
     return raw, _Parsed(
@@ -215,8 +222,8 @@ def _parse_row(header: list[str], cells: list[str]) -> tuple[dict[str, str], _Pa
         dataset=raw["dataset"],
         segments=segments,
         path=path,
-        system_kind=system_kind,
-        dataset_kind=dataset_kind,
+        system_kind=raw.get("system_kind", ""),
+        dataset_kind=raw.get("dataset_kind", ""),
         values=values,
     )
 
@@ -257,6 +264,8 @@ class FieldImporter:
         self.datasets: dict[tuple[uuid.UUID, str], Dataset] = {}
         self.fields: dict[uuid.UUID, _DatasetFields] = {}
         self.seen: dict[tuple[uuid.UUID, str], int] = {}
+        # Parent fields this run created; a later row naming one is still "new" to the user.
+        self.created: set[uuid.UUID] = set()
         self.systems_created: list[str] = []
         self.datasets_created: list[str] = []
         # New fields keep the file's order in the catalogue, which lists by created_at.
@@ -268,14 +277,17 @@ class FieldImporter:
 
     async def run(self, table: Table) -> ImportOutcome:
         check_header(table)
-        results = [await self._row(table.header, number, cells) for number, cells in table.rows]
+        results = [await self._row(table.header, line) for line in table.rows]
         await self.db.flush()
         return ImportOutcome(results, self.systems_created, self.datasets_created)
 
     async def _system(self, name: str) -> System | None:
         key = name.lower()
         if key not in self.systems:
-            found = await self.db.scalar(select(System).where(func.lower(System.name) == key))
+            # Lowercase both sides in SQL: Python and Postgres disagree on a few letters.
+            found = await self.db.scalar(
+                select(System).where(func.lower(System.name) == func.lower(literal(name, String)))
+            )
             if found is None:
                 return None
             self.systems[key] = found
@@ -286,7 +298,8 @@ class FieldImporter:
         if key not in self.datasets:
             found = await self.db.scalar(
                 select(Dataset).where(
-                    Dataset.system_id == system.id, func.lower(Dataset.name) == key[1]
+                    Dataset.system_id == system.id,
+                    func.lower(Dataset.name) == func.lower(literal(name, String)),
                 )
             )
             if found is None:
@@ -306,8 +319,9 @@ class FieldImporter:
             self.fields[dataset.id] = _DatasetFields(dataset.kind, existing)
         return self.fields[dataset.id]
 
-    async def _row(self, header: list[str], number: int, cells: list[str]) -> RowResult:
-        raw, parsed = _parse_row(header, cells)
+    async def _row(self, header: list[str], line: Row) -> RowResult:
+        number = line.number
+        raw, parsed = _parse_row(header, line)
         result = RowResult(
             row=number,
             system=raw.get("system", ""),
@@ -331,16 +345,22 @@ class FieldImporter:
         system = await self._system(p.system)
         new_system = system is None
         if new_system:
-            self._require_create("System", p.system, p.system_kind, "system_kind")
-            system = System(id=uuid.uuid4(), name=p.system, kind=p.system_kind)
+            kind = self._require_create(
+                "System", p.system, p.system_kind, SystemKind, "system_kind"
+            )
+            system = System(id=uuid.uuid4(), name=p.system, kind=kind)
         dataset = None if new_system else await self._dataset(system, p.dataset)
         new_dataset = dataset is None
         if new_dataset:
-            self._require_create(
-                "Dataset", f"{system.name} / {p.dataset}", p.dataset_kind, "dataset_kind"
+            dataset_kind = self._require_create(
+                "Dataset",
+                f"{system.name} / {p.dataset}",
+                p.dataset_kind,
+                DatasetKind,
+                "dataset_kind",
             )
             dataset = Dataset(
-                id=uuid.uuid4(), system_id=system.id, name=p.dataset, kind=p.dataset_kind
+                id=uuid.uuid4(), system_id=system.id, name=p.dataset, kind=dataset_kind
             )
         fields = await self._fields(dataset, new_dataset)
 
@@ -389,7 +409,10 @@ class FieldImporter:
             if changed:
                 for c in _FIELD_COLUMNS:
                     setattr(existing, c, sizes[c])
-            result.status = "update" if changed else "unchanged"
+            if existing.id in self.created:
+                result.status = "new"
+            else:
+                result.status = "update" if changed else "unchanged"
             return
 
         parent_id = None
@@ -411,6 +434,7 @@ class FieldImporter:
                 )
                 self.db.add(parent)
                 fields.add(parent)
+                self.created.add(parent.id)
                 result.creates_parents.append(path)
             parent_id = parent.id
             built = path
@@ -429,11 +453,16 @@ class FieldImporter:
         fields.add(created)
         result.status = "new"
 
-    def _require_create(self, what: str, name: str, kind: object | None, kind_column: str) -> None:
+    def _require_create[K: (SystemKind, DatasetKind)](
+        self, what: str, name: str, kind: str, enum: type[K], kind_column: str
+    ) -> K:
         if not self.create_missing:
             raise _RowError(
                 f'{what} "{name}" doesn\'t exist. Add it in the catalogue first, '
                 'or tick "Create missing systems and datasets".'
             )
-        if kind is None:
+        if not kind:
             raise _RowError(f'{kind_column} is needed to create {what.lower()} "{name}"')
+        parsed = _kind(kind, enum, kind_column)
+        assert parsed is not None  # noqa: S101 - kind is not empty here
+        return parsed
