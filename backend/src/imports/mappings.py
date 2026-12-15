@@ -239,26 +239,26 @@ class MappingImporter:
     def _check_new(self, refs: list[_Ref]) -> None:
         """Every field the row would create must be allowed, also next to the others it
         creates (``x`` and ``x[]`` can't both be new). Writes nothing."""
-        planned: dict[uuid.UUID, dict[str, str]] = {}
+        # Per dataset: paths this row will create, and their lowercase forms.
+        planned: dict[uuid.UUID, tuple[set[str], dict[str, str]]] = {}
         for ref in refs:
             if ref.field is not None:
                 continue
             ref.side.fields.check_new_path(ref.segments)
-            mine = planned.setdefault(ref.side.dataset.id, {})
+            paths, lowered = planned.setdefault(ref.side.dataset.id, (set(), {}))
             for path, twin in _prefixes(ref.segments):
-                if ref.side.find(path) is not None:
-                    continue
-                if twin in mine:
+                if path in paths or ref.side.find(path) is not None:
+                    continue  # already planned by this row, or exists
+                if twin in paths:
                     raise RowError(f"{path} and {twin} can't both be created: pick one array flag")
-                other = mine.get(path.lower())
-                if ref.side.case_insensitive and other is not None and other != path:
+                other = lowered.get(path.lower())
+                if ref.side.case_insensitive and other is not None:
                     raise RowError(
                         f"{path} and {other} can't both be created. Tables and views treat "
                         "names that differ only in case as the same column."
                     )
-                mine[twin] = twin  # any key will do: only membership is read
-                mine[path] = path
-                mine[path.lower()] = path
+                paths.add(path)
+                lowered[path.lower()] = path
 
     def _create(self, ref: _Ref, result: MappingRowResult) -> Field:
         if ref.field is not None:
@@ -426,7 +426,7 @@ class MappingImporter:
                 if mapping
                 else "Nothing to map: no source, transformation, note or open question"
             ]
-            self.seen[key] = result.row
+            # Not recorded in ``seen``: a later row for this target that maps it still counts.
             return None
 
         if mapping is not None and (

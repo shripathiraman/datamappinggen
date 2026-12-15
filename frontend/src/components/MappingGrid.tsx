@@ -167,7 +167,7 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
       ) : (
         <HopGrid
           // A relink or move gives a new hop: start clean rather than show stale rows.
-          key={`${selected[0].id}:${selected[0].dataset_id}:${selected[1].id}:${selected[1].dataset_id}:${imports}`}
+          key={`${selected[0].id}:${selected[0].dataset_id}:${selected[1].id}:${selected[1].dataset_id}`}
           flowId={flow.id}
           source={selected[0]}
           target={selected[1]}
@@ -175,6 +175,7 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
           highlight={highlight}
           onCounts={onCounts}
           onSaved={onSaved}
+          reload={imports}
         />
       )}
     </section>
@@ -189,9 +190,11 @@ interface GridProps {
   highlight: string | null;
   onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number) => void;
   onSaved?: () => void;
+  /** US-503: bumped after a file import; reloads the hop in place so unsaved drafts survive. */
+  reload?: number;
 }
 
-function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSaved }: GridProps) {
+function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSaved, reload = 0 }: GridProps) {
   const [hop, setHop] = useState<Hop | null>(null);
   const [suggestions, setSuggestions] = useState<MappingSuggestion[]>([]);
   const [suggestionError, setSuggestionError] = useState<string | null>(null);
@@ -231,7 +234,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
     return () => {
       current = false;
     };
-  }, [canWrite, flowId, source.id, target.id]);
+  }, [canWrite, flowId, source.id, target.id, reload]);
 
   const rows = useMemo(() => (hop ? treeRows(hop.target_fields) : []), [hop]);
   const sourceById = useMemo(() => new Map((hop?.source_fields ?? []).map((f) => [f.id, f])), [hop]);

@@ -182,7 +182,7 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
                         </td>
                         <td>
                           {r.source_paths.map((p, i) => (
-                            <span key={p}>
+                            <span key={`${i}:${p}`}>
                               {i > 0 && ", "}
                               <code>{p}</code>
                             </span>

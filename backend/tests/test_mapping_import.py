@@ -407,3 +407,32 @@ def test_split_sources_respects_quotes() -> None:
     assert split_sources('a; "x;y".b ;c;') == ["a", '"x;y".b', "c"]
     assert split_sources('"say \\"hi;\\"" ; b') == ['"say \\"hi;\\""', "b"]
     assert split_sources("") == []
+
+
+async def test_new_paths_sharing_a_new_parent_are_created_once(admin: AsyncClient) -> None:
+    c = await chain(admin)
+    body = csv_file(
+        [
+            {
+                "source_paths": "lines.a; lines.b",
+                "target_path": "full_name",
+                "transform_type": "concat",
+                "rule": "a then b",
+            }
+        ]
+    )
+    out = (await upload(admin, c, body, commit=True, create_missing=True)).json()
+    assert out["rows"][0]["status"] == "new", out
+    assert out["rows"][0]["creates_fields"] == ["lines", "lines.a", "lines.b"]
+    assert out["fields_created"] == 3
+
+
+async def test_skipped_row_does_not_block_a_later_row_for_its_target(
+    admin: AsyncClient,
+) -> None:
+    c = await chain(admin)
+    body = csv_file(
+        [{"target_path": "email"}, {"source_paths": "order.email", "target_path": "email"}]
+    )
+    out = (await upload(admin, c, body, commit=True)).json()
+    assert [x["status"] for x in out["rows"]] == ["skip", "new"], out
