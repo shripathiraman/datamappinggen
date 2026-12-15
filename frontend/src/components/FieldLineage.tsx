@@ -1,0 +1,171 @@
+import { ArrowRight, ExternalLink, Repeat } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { errorText } from "../api/client";
+import { fetchFieldLineage } from "../api/lineage";
+import type { FieldLineage as FieldLineageData, LineageFieldRef, LineageHopEdge } from "../api/types";
+import { fieldLineageUrl, flowUrl, mappingUrl } from "../routes";
+
+function FieldPathLink({ field }: { field: LineageFieldRef }) {
+  return (
+    <Link to={fieldLineageUrl(field.id)} className="lineage__field-link">
+      {field.system_name} › {field.dataset_name} › <code>{field.path}</code>
+    </Link>
+  );
+}
+
+function LineageTable({
+  edges,
+  direction,
+}: {
+  edges: LineageHopEdge[];
+  direction: "upstream" | "downstream";
+}) {
+  if (edges.length === 0) {
+    return (
+      <p className="empty">
+        No {direction} mappings found for this field.
+      </p>
+    );
+  }
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <caption className="sr-only">
+          {direction === "upstream" ? "Upstream" : "Downstream"} field lineage
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Hop</th>
+            <th scope="col">Source field</th>
+            <th scope="col">Target field</th>
+            <th scope="col">Flow</th>
+            <th scope="col">Transform</th>
+            <th scope="col">
+              <span className="sr-only">Mapping</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {edges.map((e) => (
+            <tr key={`${direction}:${e.hop}:${e.mapping_id}:${e.source_field.id}:${e.target_field.id}`}>
+              <td>
+                <span className="badge">Hop {e.hop}</span>
+                {e.is_cycle && (
+                  <span className="badge lineage__cycle" title="Cycle detected; traversal stopped here">
+                    <Repeat aria-hidden size={12} /> Cycle
+                  </span>
+                )}
+              </td>
+              <td>
+                <FieldPathLink field={e.source_field} />
+              </td>
+              <td>
+                <FieldPathLink field={e.target_field} />
+              </td>
+              <td>
+                <div>
+                  <span className="muted">{e.flow.project_name} › </span>
+                  <Link className="table__link" to={flowUrl(e.flow.id)}>
+                    {e.flow.name}
+                  </Link>
+                </div>
+                <div className="hop muted">
+                  {e.source_node.name}
+                  <ArrowRight aria-hidden size={13} />
+                  {e.target_node.name}
+                </div>
+              </td>
+              <td>
+                <span className="badge">{e.transform_type}</span>
+                {e.rule && <code className="lineage__rule">{e.rule}</code>}
+              </td>
+              <td className="table__action">
+                <Link
+                  className="btn btn--secondary btn--sm"
+                  to={mappingUrl(e.flow.id, e.target_node.id, e.mapping_id)}
+                >
+                  Open mapping
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * US-702: Upstream and downstream hop-by-hop lineage across flows sharing catalogue fields.
+ */
+export function FieldLineage({
+  fieldId,
+  showFullPageLink = false,
+  onLoaded,
+}: {
+  fieldId: string;
+  showFullPageLink?: boolean;
+  onLoaded?: (data: FieldLineageData) => void;
+}) {
+  const [state, setState] = useState<{ id: string; data: FieldLineageData | null; error: string | null }>({
+    id: "",
+    data: null,
+    error: null,
+  });
+
+  useEffect(() => {
+    let current = true;
+    fetchFieldLineage(fieldId).then(
+      (res) => {
+        if (!current) return;
+        setState({ id: fieldId, data: res, error: null });
+        onLoaded?.(res);
+      },
+      (err: unknown) => current && setState({ id: fieldId, data: null, error: errorText(err) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [fieldId, onLoaded]);
+
+  const data = state.id === fieldId ? state.data : null;
+  const error = state.id === fieldId ? state.error : null;
+
+  if (error) {
+    return (
+      <p className="alert alert--error" role="alert">
+        {error}
+      </p>
+    );
+  }
+  if (!data) return <p className="muted">Loading lineage…</p>;
+
+  return (
+    <div className="stack">
+      {showFullPageLink && (
+        <div className="lineage__toolbar">
+          <Link to={fieldLineageUrl(fieldId)} className="btn btn--secondary btn--sm">
+            Open full lineage page <ExternalLink aria-hidden size={14} />
+          </Link>
+        </div>
+      )}
+
+      {data.has_cycles && (
+        <p className="alert alert--warn" role="status">
+          Cycle detected — traversal stopped at visited fields and marked the cycle edge.
+        </p>
+      )}
+
+      <section className="stack stack--tight" aria-label="Upstream lineage">
+        <h3 className="section-title">Upstream ({data.upstream.length})</h3>
+        <LineageTable edges={data.upstream} direction="upstream" />
+      </section>
+
+      <section className="stack stack--tight" aria-label="Downstream lineage">
+        <h3 className="section-title">Downstream ({data.downstream.length})</h3>
+        <LineageTable edges={data.downstream} direction="downstream" />
+      </section>
+    </div>
+  );
+}
