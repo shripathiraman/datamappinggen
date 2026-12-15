@@ -68,7 +68,18 @@ test("US-703: field and dataset impact reports show affected mappings and export
   await expect(dialog.getByRole("link", { name: `ImpFlow ${tok}` })).toBeVisible();
   await expect(dialog.getByText("LOWER(email)")).toBeVisible();
 
-  // 2. Open full dataset impact report page + download .xlsx.
+  // 2. Open Impact from the main navigation rail, pick the dataset, and verify report + axe.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Impact" }).click();
+  await expect(page).toHaveURL(/\/impact$/);
+  await page.getByLabel("Filter datasets or fields").fill(`ImpSrc ${tok}`);
+  await page.getByRole("button", { name: new RegExp(`ImpSys ${tok} › ImpSrc ${tok}`) }).click();
+  await expect(page.getByText(`ImpProj ${tok}`)).toBeVisible();
+  await expect(page.getByText("LOWER(email)")).toBeVisible();
+
+  const hubScan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(hubScan.violations).toEqual([]);
+
+  // 3. Open full dataset impact report page + download .xlsx.
   await page.goto(`/datasets/${dsSrc.id}/impact`);
   await expect(page.getByRole("heading", { level: 1, name: new RegExp(`ImpSrc ${tok}`) })).toBeVisible();
   await expect(page.getByText(`ImpProj ${tok}`)).toBeVisible();
