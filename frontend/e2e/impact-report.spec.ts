@@ -67,6 +67,7 @@ test("US-703: field and dataset impact reports show affected mappings and export
   await expect(dialog.getByText(`ImpProj ${tok}`)).toBeVisible();
   await expect(dialog.getByRole("link", { name: `ImpFlow ${tok}` })).toBeVisible();
   await expect(dialog.getByText("LOWER(email)")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
 
   // 2. Open Impact from the main navigation rail, pick the dataset, and verify report + axe.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Impact" }).click();
