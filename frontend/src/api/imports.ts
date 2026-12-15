@@ -44,3 +44,27 @@ export interface FieldImportResult {
 
 export const fieldImportUrl = (preview: boolean, createMissing: boolean) =>
   `/imports/fields${preview ? "/preview" : ""}?create_missing=${createMissing}`;
+
+/** US-503: what the mapping import does (preview) or did (import) with one row. */
+export type MappingImportStatus = "new" | "update" | "unchanged" | "skip" | "error";
+
+export interface MappingImportRow {
+  row: number;
+  target_path: string;
+  source_paths: string[];
+  transform_type: string | null;
+  status: MappingImportStatus;
+  messages: string[];
+  creates_target: boolean;
+  creates_fields: string[];
+}
+
+export interface MappingImportResult {
+  committed: boolean;
+  counts: Record<MappingImportStatus, number>;
+  fields_created: number;
+  rows: MappingImportRow[];
+}
+
+export const mappingImportUrl = (flowId: string, sourceNodeId: string, targetNodeId: string, preview: boolean, createMissing: boolean) =>
+  `/imports/flows/${flowId}/hops/${sourceNodeId}/${targetNodeId}/mappings${preview ? "/preview" : ""}?create_missing=${createMissing}`;

@@ -50,3 +50,33 @@ class FieldImportResult(CustomModel):
     systems_created: list[str]
     datasets_created: list[str]
     rows: list[FieldImportRow]
+
+
+class MappingImportRow(CustomModel):
+    """US-503: what the mapping import does (or did) with one row of the file."""
+
+    row: int
+    target_path: str
+    source_paths: list[str]
+    transform_type: str | None
+    status: Literal["new", "update", "unchanged", "skip", "error"]
+    messages: list[str]
+    creates_target: bool
+    creates_fields: list[str]
+
+
+class MappingImportCounts(CustomModel):
+    new: int
+    update: int
+    unchanged: int
+    skip: int
+    error: int
+
+
+class MappingImportResult(CustomModel):
+    """``committed`` is false for a preview: nothing was saved."""
+
+    committed: bool
+    counts: MappingImportCounts
+    fields_created: int
+    rows: list[MappingImportRow]

@@ -234,6 +234,7 @@ a { color: var(--accent); }
   color: var(--text); background: var(--surface);
   box-shadow: 0 24px 48px -12px var(--shadow);
 }
+.dialog--wide { width: min(960px, calc(100vw - 32px)); }
 .dialog::backdrop { background: var(--backdrop); }
 .dialog[open] { animation: dialog-in 180ms var(--ease); }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
@@ -479,6 +480,7 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .import-status--new { color: var(--accent-strong); background: var(--accent-wash); }
 .import-status--update { color: var(--text); background: var(--warn-wash); border-color: var(--warn); }
 .import-status--unchanged { color: var(--text-2); background: var(--bg); }
+.import-status--skip { color: var(--text-2); background: var(--bg); border-style: dashed; }
 .import-status--error { color: var(--danger-text); background: var(--danger-wash); border-color: var(--danger); }
 .import-rows__notes { margin: 0; padding-inline-start: var(--space-4); }
 .import-rows td { vertical-align: top; }

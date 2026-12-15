@@ -1,6 +1,8 @@
 """E5 bulk import. US-501: template downloads and the column guide the import page shows.
-US-502: preview and import of catalogue fields."""
+US-502: preview and import of catalogue fields. US-503: preview and import of one hop's
+mappings."""
 
+import uuid
 from collections import Counter
 from dataclasses import asdict
 from typing import Annotated
@@ -15,15 +17,27 @@ from src.imports.exceptions import (
     ImportFileTooLarge,
 )
 from src.imports.fields import FieldImporter, ImportOutcome
+from src.imports.mappings import MappingImporter, MappingImportOutcome
 from src.imports.reader import MAX_BYTES, read_table
 from src.imports.schemas import (
     FieldImportCounts,
     FieldImportResult,
     FieldImportRow,
+    MappingImportCounts,
+    MappingImportResult,
+    MappingImportRow,
     TemplateColumnOut,
     TemplateOut,
 )
-from src.imports.templates import FIELDS, TEMPLATES, Template, TemplateKind, to_csv, to_xlsx
+from src.imports.templates import (
+    FIELDS,
+    MAPPINGS,
+    TEMPLATES,
+    Template,
+    TemplateKind,
+    to_csv,
+    to_xlsx,
+)
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -172,3 +186,99 @@ async def import_fields(
     """US-502 AC2-4: writes the valid rows in one transaction and skips the rest. The file is
     checked again rather than trusting an earlier preview, since the catalogue may have moved."""
     return await _import_fields(request, db, create_missing, commit=True)
+
+
+# --- US-503 mapping import --------------------------------------------------------------------
+
+_HOP = "/flows/{flow_id}/hops/{source_node_id}/{target_node_id}/mappings"
+CreateMissingFields = Annotated[
+    bool,
+    Query(
+        description="Create fields the file names but the hop's datasets lack (data type "
+        '"unknown"), instead of reporting those rows as errors.'
+    ),
+]
+_HOP_ERRORS = {
+    404: {"description": "Flow or node not found"},
+    422: {
+        "description": "The file can't be read, the nodes aren't adjacent, or a node has no dataset"
+    },
+}
+
+
+def _mapping_result(outcome: MappingImportOutcome, committed: bool) -> MappingImportResult:
+    counts = Counter(r.status for r in outcome.rows)
+    return MappingImportResult(
+        committed=committed,
+        counts=MappingImportCounts(**{s: counts[s] for s in MappingImportCounts.model_fields}),
+        fields_created=outcome.fields_created,
+        rows=[MappingImportRow(**asdict(r)) for r in outcome.rows],
+    )
+
+
+async def _import_mappings(
+    request: Request,
+    db: DbSession,
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    create_missing: bool,
+    commit: bool,
+) -> MappingImportResult:
+    table = read_table(await _read_body(request), MAPPINGS.sheet)
+    importer = MappingImporter(db, flow_id, source_node_id, target_node_id, create_missing)
+    try:
+        outcome = await importer.run(table)
+        if commit:
+            await db.commit()
+        else:
+            await db.rollback()
+    except IntegrityError as e:  # a field or mapping changed by someone else meanwhile
+        await db.rollback()
+        if commit:
+            raise CatalogueChangedDuringImport() from e
+        raise CatalogueChangedDuringPreview() from e
+    return _mapping_result(outcome, committed=commit)
+
+
+@router.post(
+    f"{_HOP}/preview",
+    response_model=MappingImportResult,
+    responses=_HOP_ERRORS,
+    openapi_extra={"requestBody": _UPLOAD_BODY},
+)
+async def preview_mapping_import(
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    request: Request,
+    _: Writer,
+    db: DbSession,
+    create_missing: CreateMissingFields = False,
+) -> MappingImportResult:
+    """US-503: every row marked new, update, unchanged, skip or error. Saves nothing."""
+    return await _import_mappings(
+        request, db, flow_id, source_node_id, target_node_id, create_missing, commit=False
+    )
+
+
+@router.post(
+    _HOP,
+    response_model=MappingImportResult,
+    responses=_HOP_ERRORS,
+    openapi_extra={"requestBody": _UPLOAD_BODY},
+)
+async def import_mappings(
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    request: Request,
+    _: Writer,
+    db: DbSession,
+    create_missing: CreateMissingFields = False,
+) -> MappingImportResult:
+    """US-503: writes the valid rows into the hop in one transaction and skips the rest, with
+    the same rules as the mapping grid. Targets the file doesn't name are left as they are."""
+    return await _import_mappings(
+        request, db, flow_id, source_node_id, target_node_id, create_missing, commit=True
+    )
