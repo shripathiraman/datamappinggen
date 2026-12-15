@@ -568,3 +568,9 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .lineage__field-link:hover { color: var(--accent); text-decoration: underline; }
 .lineage__cycle { margin-inline-start: var(--space-1); color: var(--warn, #9a6700); border-color: var(--warn, #9a6700); }
 .lineage__rule { display: block; margin-top: var(--space-1); font-size: 0.78rem; color: var(--text-2); }
+
+/* Impact report (US-703) */
+.impact__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.impact__summary { margin: 0; color: var(--text-2); font-size: var(--step--1); }
+.impact__summary strong { color: var(--text-1); }
+.impact__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }

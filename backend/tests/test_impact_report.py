@@ -1,0 +1,193 @@
+"""US-703 Impact report for a field or dataset, plus .xlsx export."""
+
+import io
+import uuid
+
+from httpx import AsyncClient
+from openpyxl import load_workbook
+
+from tests.conftest import LoginAs
+
+
+async def _system(client: AsyncClient, name: str, kind: str = "database") -> dict:
+    r = await client.post("/api/systems", json={"name": name, "kind": kind})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def _dataset(client: AsyncClient, sys: dict, name: str, kind: str = "table") -> dict:
+    r = await client.post(f"/api/systems/{sys['id']}/datasets", json={"name": name, "kind": kind})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def _field(client: AsyncClient, ds: dict, path: str, data_type: str = "VARCHAR(40)") -> dict:
+    r = await client.post(
+        f"/api/datasets/{ds['id']}/fields", json={"path": path, "data_type": data_type}
+    )
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def _project(client: AsyncClient, name: str) -> dict:
+    r = await client.post("/api/projects", json={"name": name})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def _flow_with_datasets(
+    client: AsyncClient, project: dict, name: str, datasets: list[dict]
+) -> tuple[dict, list[dict]]:
+    r = await client.post(f"/api/projects/{project['id']}/flows", json={"name": name})
+    assert r.status_code == 201, r.text
+    flow = r.json()
+    nodes: list[dict] = []
+    for ds in datasets:
+        nr = await client.post(
+            f"/api/flows/{flow['id']}/nodes",
+            json={"node_type": "DB", "dataset_id": ds["id"], "label": ds["name"]},
+        )
+        assert nr.status_code == 201, nr.text
+        nodes = nr.json()["nodes"]
+    return flow, nodes
+
+
+async def _map(
+    client: AsyncClient,
+    flow: dict,
+    src_node: dict,
+    tgt_node: dict,
+    src_fields: list[dict],
+    tgt_field: dict,
+    transform_type: str = "direct",
+    rule: str | None = None,
+    note: str | None = None,
+    open_question: bool = False,
+) -> None:
+    r = await client.put(
+        f"/api/flows/{flow['id']}/hops/{src_node['id']}/{tgt_node['id']}/mappings",
+        json={
+            "rows": [
+                {
+                    "source_field_ids": [f["id"] for f in src_fields],
+                    "target_field_id": tgt_field["id"],
+                    "transform_type": transform_type,
+                    "rule": rule,
+                    "note": note,
+                    "open_question": open_question,
+                }
+            ]
+        },
+    )
+    assert r.status_code == 200, r.text
+
+
+async def test_field_and_dataset_impact_report_and_xlsx_export(admin: AsyncClient) -> None:
+    """AC1 & AC2: field/dataset impact lists projects, flows, hops, mappings and rules,
+    and exports matching .xlsx rows.
+    """
+    crm = await _system(admin, "CRM")
+    dw = await _system(admin, "Warehouse")
+    api = await _system(admin, "Orders API", "api")
+
+    customers = await _dataset(admin, crm, "Customers")
+    dim_cust = await _dataset(admin, dw, "DimCustomer")
+    order_api = await _dataset(admin, api, "OrderPayload", "api_endpoint")
+
+    c_email = await _field(admin, customers, "email")
+    c_name = await _field(admin, customers, "full_name")
+    dw_email = await _field(admin, dim_cust, "email_addr")
+    api_email = await _field(admin, order_api, "customer.email")
+    api_label = await _field(admin, order_api, "customer.label")
+
+    p1 = await _project(admin, "Alpha Project")
+    p2 = await _project(admin, "Beta Project")
+
+    flow1, n1 = await _flow_with_datasets(admin, p1, "CRM to DW", [customers, dim_cust])
+    await _map(
+        admin,
+        flow1,
+        n1[0],
+        n1[1],
+        [c_email],
+        dw_email,
+        transform_type="expression",
+        rule="=LOWER(email)",
+        note="Normalize email",
+        open_question=True,
+    )
+
+    flow2, n2 = await _flow_with_datasets(admin, p2, "CRM to API", [customers, order_api])
+    await _map(admin, flow2, n2[0], n2[1], [c_email], api_email, transform_type="direct")
+    await _map(
+        admin,
+        flow2,
+        n2[0],
+        n2[1],
+        [c_name, c_email],
+        api_label,
+        transform_type="concat",
+        rule="full_name || ' <' || email || '>'",
+    )
+
+    # Field impact for c_email: 2 projects, 2 flows, 3 mappings.
+    fr = await admin.get(f"/api/fields/{c_email['id']}/impact")
+    assert fr.status_code == 200, fr.text
+    f_body = fr.json()
+    assert f_body["subject_kind"] == "field"
+    assert f_body["subject_name"] == "email"
+    assert f_body["project_count"] == 2
+    assert f_body["flow_count"] == 2
+    assert f_body["mapping_count"] == 3
+    assert len(f_body["rows"]) == 3
+    assert f_body["rows"][0]["rule"] == "=LOWER(email)"
+
+    # Field .xlsx export has the exact same rows (and keeps '=LOWER(email)' as text).
+    fx = await admin.get(f"/api/fields/{c_email['id']}/impact.xlsx")
+    assert fx.status_code == 200
+    assert "spreadsheetml" in fx.headers["content-type"]
+    wb = load_workbook(io.BytesIO(fx.content))
+    ws = wb["Impact report"]
+    xlsx_rows = list(ws.iter_rows(values_only=True))
+    assert len(xlsx_rows) == 1 + len(f_body["rows"])
+    assert xlsx_rows[1][0] == "Alpha Project"
+    assert xlsx_rows[1][1] == "CRM to DW"
+    assert xlsx_rows[1][8] == "expression"
+    assert xlsx_rows[1][9] == "=LOWER(email)"
+    assert ws["J2"].data_type == "s"
+    assert xlsx_rows[1][11] == "Yes"
+
+    # Dataset impact for customers also includes all 3 mappings across both fields.
+    dr = await admin.get(f"/api/datasets/{customers['id']}/impact")
+    assert dr.status_code == 200, dr.text
+    d_body = dr.json()
+    assert d_body["subject_kind"] == "dataset"
+    assert d_body["subject_name"] == "Customers"
+    assert d_body["project_count"] == 2
+    assert d_body["flow_count"] == 2
+    assert d_body["mapping_count"] == 3
+    # c_name + c_email in the concat mapping produces 1 row per impacted field occurrence = 4 rows.
+    assert len(d_body["rows"]) == 4
+
+    dx = await admin.get(f"/api/datasets/{customers['id']}/impact.xlsx")
+    assert dx.status_code == 200
+    d_wb = load_workbook(io.BytesIO(dx.content))
+    d_rows = list(d_wb["Impact report"].iter_rows(values_only=True))
+    assert len(d_rows) == 1 + len(d_body["rows"])
+
+
+async def test_impact_auth_and_not_found(
+    anon: AsyncClient, admin: AsyncClient, login_as: LoginAs
+) -> None:
+    sys = await _system(admin, "AuthSys")
+    ds = await _dataset(admin, sys, "AuthTbl")
+    f = await _field(admin, ds, "id")
+
+    assert (await anon.get(f"/api/fields/{f['id']}/impact")).status_code == 401
+    assert (await anon.get(f"/api/datasets/{ds['id']}/impact.xlsx")).status_code == 401
+    assert (await admin.get(f"/api/fields/{uuid.uuid4()}/impact")).status_code == 404
+    assert (await admin.get(f"/api/datasets/{uuid.uuid4()}/impact")).status_code == 404
+
+    viewer = await login_as("viewer")
+    assert (await viewer.get(f"/api/fields/{f['id']}/impact")).status_code == 200
+    assert (await viewer.get(f"/api/datasets/{ds['id']}/impact.xlsx")).status_code == 200

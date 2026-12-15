@@ -1,0 +1,92 @@
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import { ADMIN, apiCall, signIn } from "./helpers";
+import { readXlsx } from "./xlsx";
+
+test("US-703: field and dataset impact reports show affected mappings and export matching .xlsx", async ({
+  page,
+}) => {
+  const tok = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+  await signIn(page, ADMIN.username, ADMIN.password);
+
+  const sys = await apiCall<{ id: string }>(page, "POST", "/systems", {
+    name: `ImpSys ${tok}`,
+    kind: "database",
+  });
+  const dsSrc = await apiCall<{ id: string }>(page, "POST", `/systems/${sys.id}/datasets`, {
+    name: `ImpSrc ${tok}`,
+    kind: "table",
+  });
+  const dsDst = await apiCall<{ id: string }>(page, "POST", `/systems/${sys.id}/datasets`, {
+    name: `ImpDst ${tok}`,
+    kind: "table",
+  });
+
+  const fSrc = await apiCall<{ id: string }>(page, "POST", `/datasets/${dsSrc.id}/fields`, {
+    path: `email_${tok}`,
+    data_type: "VARCHAR(120)",
+  });
+  const fDst = await apiCall<{ id: string }>(page, "POST", `/datasets/${dsDst.id}/fields`, {
+    path: `contact_email_${tok}`,
+    data_type: "VARCHAR(120)",
+  });
+
+  const proj = await apiCall<{ id: string }>(page, "POST", "/projects", {
+    name: `ImpProj ${tok}`,
+  });
+  const flow = await apiCall<{ id: string }>(page, "POST", `/projects/${proj.id}/flows`, {
+    name: `ImpFlow ${tok}`,
+  });
+  const n1 = await apiCall<{ nodes: Array<{ id: string }> }>(page, "POST", `/flows/${flow.id}/nodes`, {
+    node_type: "DB",
+    dataset_id: dsSrc.id,
+    label: `ImpSrc ${tok}`,
+  });
+  const n2 = await apiCall<{ nodes: Array<{ id: string }> }>(page, "POST", `/flows/${flow.id}/nodes`, {
+    node_type: "DB",
+    dataset_id: dsDst.id,
+    label: `ImpDst ${tok}`,
+  });
+  await apiCall(page, "PUT", `/flows/${flow.id}/hops/${n1.nodes[0].id}/${n2.nodes[1].id}/mappings`, {
+    rows: [
+      {
+        source_field_ids: [fSrc.id],
+        target_field_id: fDst.id,
+        transform_type: "expression",
+        rule: "LOWER(email)",
+      },
+    ],
+  });
+
+  // 1. Field Impact tab inside the field dialog.
+  await page.goto(`/datasets/${dsSrc.id}?field=${fSrc.id}`);
+  const dialog = page.getByRole("dialog", { name: `email_${tok}` });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("tab", { name: "Impact" }).click();
+  await expect(dialog.getByText(`ImpProj ${tok}`)).toBeVisible();
+  await expect(dialog.getByRole("link", { name: `ImpFlow ${tok}` })).toBeVisible();
+  await expect(dialog.getByText("LOWER(email)")).toBeVisible();
+
+  // 2. Open full dataset impact report page + download .xlsx.
+  await page.goto(`/datasets/${dsSrc.id}/impact`);
+  await expect(page.getByRole("heading", { level: 1, name: new RegExp(`ImpSrc ${tok}`) })).toBeVisible();
+  await expect(page.getByText(`ImpProj ${tok}`)).toBeVisible();
+  await expect(page.getByText("LOWER(email)")).toBeVisible();
+
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(scan.violations).toEqual([]);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Export .xlsx" }).click(),
+  ]);
+  const filePath = await download.path();
+  const sheets = readXlsx(readFileSync(filePath!));
+  const rows = sheets.get("Impact report");
+  expect(rows).toBeDefined();
+  expect(rows).toHaveLength(2);
+  expect(rows![1]).toContain(`ImpProj ${tok}`);
+  expect(rows![1]).toContain(`ImpFlow ${tok}`);
+  expect(rows![1]).toContain("LOWER(email)");
+});
