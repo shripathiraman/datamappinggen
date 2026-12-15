@@ -115,13 +115,13 @@ test("US-406 AC1+AC2: accept normalized-name suggestions only for unmapped rows"
   // Keep the existing email match; applying the remaining suggestion must not rewrite this row.
   await cell(page, "customer.email").fill("email");
   await cell(page, "customer.email").press("Enter");
-  await expect(chips(page, "customer.email")).toHaveText(["customer.email"]);
+  await expect(chips(page, "customer.email")).toHaveText(["email"]);
   await expect(page.getByRole("button", { name: "Apply all 1 suggestions" })).toBeVisible();
 
   await page.getByRole("button", { name: "Apply all 1 suggestions" }).click();
   await expect(page.getByRole("status").getByText("Applied 1 name suggestion.")).toBeVisible();
   await expect(chips(page, "CustomerId")).toHaveText(["customer_id"]);
-  await expect(chips(page, "customer.email")).toHaveText(["customer.email"]);
+  await expect(chips(page, "customer.email")).toHaveText(["email"]);
   await expect(page.getByRole("button", { name: /Apply all/ })).toHaveCount(0);
 });
 
