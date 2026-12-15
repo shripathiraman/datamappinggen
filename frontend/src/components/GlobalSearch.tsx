@@ -97,7 +97,6 @@ export function GlobalSearch() {
           }}
           placeholder="Search systems, datasets, fields, flows…"
           aria-label="Global search"
-          aria-expanded={showDropdown}
           autoComplete="off"
           maxLength={200}
         />
