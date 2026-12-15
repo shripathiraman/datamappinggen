@@ -8,6 +8,7 @@ import { FieldLineagePage } from "./pages/FieldLineagePage";
 import { FlowPage } from "./pages/FlowPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { HomePage } from "./pages/HomePage";
+import { ImpactReportPage } from "./pages/ImpactReportPage";
 import { ImportPage } from "./pages/ImportPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
@@ -38,7 +39,9 @@ export function App() {
             <Route path="systems" element={<SystemsPage />} />
             <Route path="systems/:systemId" element={<SystemDetailPage />} />
             <Route path="datasets/:datasetId" element={<DatasetDetailPage />} />
+            <Route path="datasets/:datasetId/impact" element={<ImpactReportPage kind="dataset" />} />
             <Route path="fields/:fieldId/lineage" element={<FieldLineagePage />} />
+            <Route path="fields/:fieldId/impact" element={<ImpactReportPage kind="field" />} />
             <Route path="import" element={<ImportPage />} />
             <Route path="search" element={<SearchPage />} />
             <Route

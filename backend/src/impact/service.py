@@ -1,0 +1,329 @@
+import io
+import uuid
+from collections import defaultdict
+from typing import Literal
+
+from openpyxl import Workbook
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from src.catalogue.exceptions import DatasetNotFound, FieldNotFound
+from src.catalogue.models import Dataset, Field, System
+from src.catalogue.schemas import NodeRef
+from src.impact.schemas import ImpactReportOut, ImpactRow
+from src.imports.report import _text_cell
+from src.mappings.constants import TransformType
+from src.mappings.models import Mapping, MappingSource
+from src.projects.models import Flow, FlowNode, Project
+
+IMPACT_SHEET = "Impact report"
+SUMMARY_SHEET = "Summary"
+IMPACT_HEADERS = [
+    "Project",
+    "Flow",
+    "Source node",
+    "Target node",
+    "Side",
+    "Impacted field",
+    "Source paths",
+    "Target path",
+    "Transform type",
+    "Transform rule",
+    "Note",
+    "Open question",
+]
+
+
+def _node_name(node_type: str, label: str | None, dataset_name: str | None) -> str:
+    return label or dataset_name or node_type.upper()
+
+
+async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[ImpactRow]:
+    if not field_ids:
+        return []
+
+    src_node = aliased(FlowNode)
+    tgt_node = aliased(FlowNode)
+    src_ds = aliased(Dataset)
+    tgt_ds = aliased(Dataset)
+    tgt_field = aliased(Field)
+    imp_field = aliased(Field)
+
+    # Mappings where one of ``field_ids`` is a source field.
+    src_stmt = (
+        select(
+            Mapping.id.label("mapping_id"),
+            Project.id.label("project_id"),
+            Project.name.label("project_name"),
+            Flow.id.label("flow_id"),
+            Flow.name.label("flow_name"),
+            src_node.id.label("source_node_id"),
+            src_node.node_type.label("source_node_type"),
+            src_node.label.label("source_node_label"),
+            src_ds.name.label("source_dataset_name"),
+            tgt_node.id.label("target_node_id"),
+            tgt_node.node_type.label("target_node_type"),
+            tgt_node.label.label("target_node_label"),
+            tgt_ds.name.label("target_dataset_name"),
+            imp_field.id.label("field_id"),
+            imp_field.path.label("field_path"),
+            tgt_field.path.label("target_path"),
+            Mapping.transform_type,
+            Mapping.rule,
+            Mapping.note,
+            Mapping.open_question,
+        )
+        .join(MappingSource, MappingSource.mapping_id == Mapping.id)
+        .join(imp_field, imp_field.id == MappingSource.field_id)
+        .join(tgt_field, tgt_field.id == Mapping.target_field_id)
+        .join(Flow, Flow.id == Mapping.flow_id)
+        .join(Project, Project.id == Flow.project_id)
+        .join(src_node, src_node.id == Mapping.source_node_id)
+        .outerjoin(src_ds, src_ds.id == src_node.dataset_id)
+        .join(tgt_node, tgt_node.id == Mapping.target_node_id)
+        .outerjoin(tgt_ds, tgt_ds.id == tgt_node.dataset_id)
+        .where(MappingSource.field_id.in_(field_ids))
+    )
+
+    # Mappings where one of ``field_ids`` is the target field.
+    tgt_stmt = (
+        select(
+            Mapping.id.label("mapping_id"),
+            Project.id.label("project_id"),
+            Project.name.label("project_name"),
+            Flow.id.label("flow_id"),
+            Flow.name.label("flow_name"),
+            src_node.id.label("source_node_id"),
+            src_node.node_type.label("source_node_type"),
+            src_node.label.label("source_node_label"),
+            src_ds.name.label("source_dataset_name"),
+            tgt_node.id.label("target_node_id"),
+            tgt_node.node_type.label("target_node_type"),
+            tgt_node.label.label("target_node_label"),
+            tgt_ds.name.label("target_dataset_name"),
+            tgt_field.id.label("field_id"),
+            tgt_field.path.label("field_path"),
+            tgt_field.path.label("target_path"),
+            Mapping.transform_type,
+            Mapping.rule,
+            Mapping.note,
+            Mapping.open_question,
+        )
+        .join(tgt_field, tgt_field.id == Mapping.target_field_id)
+        .join(Flow, Flow.id == Mapping.flow_id)
+        .join(Project, Project.id == Flow.project_id)
+        .join(src_node, src_node.id == Mapping.source_node_id)
+        .outerjoin(src_ds, src_ds.id == src_node.dataset_id)
+        .join(tgt_node, tgt_node.id == Mapping.target_node_id)
+        .outerjoin(tgt_ds, tgt_ds.id == tgt_node.dataset_id)
+        .where(Mapping.target_field_id.in_(field_ids))
+    )
+
+    src_rows = (await db.execute(src_stmt)).mappings().all()
+    tgt_rows = (await db.execute(tgt_stmt)).mappings().all()
+
+    tagged: list[tuple[Literal["source", "target"], dict]] = [
+        ("source", dict(r)) for r in src_rows
+    ] + [("target", dict(r)) for r in tgt_rows]
+
+    if not tagged:
+        return []
+
+    mapping_ids = {r["mapping_id"] for _, r in tagged}
+    src_path_rows = (
+        await db.execute(
+            select(MappingSource.mapping_id, Field.path)
+            .join(Field, Field.id == MappingSource.field_id)
+            .where(MappingSource.mapping_id.in_(mapping_ids))
+            .order_by(MappingSource.mapping_id, MappingSource.position)
+        )
+    ).all()
+    sources_by_mapping: dict[uuid.UUID, list[str]] = defaultdict(list)
+    for m_id, path in src_path_rows:
+        sources_by_mapping[m_id].append(path)
+
+    rows = [
+        ImpactRow(
+            mapping_id=r["mapping_id"],
+            project_id=r["project_id"],
+            project_name=r["project_name"],
+            flow_id=r["flow_id"],
+            flow_name=r["flow_name"],
+            source_node=NodeRef(
+                id=r["source_node_id"],
+                name=_node_name(
+                    r["source_node_type"], r["source_node_label"], r["source_dataset_name"]
+                ),
+            ),
+            target_node=NodeRef(
+                id=r["target_node_id"],
+                name=_node_name(
+                    r["target_node_type"], r["target_node_label"], r["target_dataset_name"]
+                ),
+            ),
+            side=side,
+            field_id=r["field_id"],
+            field_path=r["field_path"],
+            source_paths=sources_by_mapping[r["mapping_id"]],
+            target_path=r["target_path"],
+            transform_type=TransformType(r["transform_type"]),
+            rule=r["rule"],
+            note=r["note"],
+            open_question=r["open_question"],
+        )
+        for side, r in tagged
+    ]
+    rows.sort(
+        key=lambda x: (
+            x.project_name.lower(),
+            x.flow_name.lower(),
+            x.field_path,
+            x.side,
+            str(x.mapping_id),
+        )
+    )
+    return rows
+
+
+def _summarize(
+    *,
+    subject_kind: Literal["field", "dataset"],
+    subject_id: uuid.UUID,
+    subject_name: str,
+    system_id: uuid.UUID,
+    system_name: str,
+    dataset_id: uuid.UUID,
+    dataset_name: str,
+    rows: list[ImpactRow],
+) -> ImpactReportOut:
+    return ImpactReportOut(
+        subject_kind=subject_kind,
+        subject_id=subject_id,
+        subject_name=subject_name,
+        system_id=system_id,
+        system_name=system_name,
+        dataset_id=dataset_id,
+        dataset_name=dataset_name,
+        project_count=len({r.project_id for r in rows}),
+        flow_count=len({r.flow_id for r in rows}),
+        mapping_count=len({r.mapping_id for r in rows}),
+        rows=rows,
+    )
+
+
+async def get_field_impact(db: AsyncSession, field_id: uuid.UUID) -> ImpactReportOut:
+    """US-703: impact report for a single catalogue field."""
+    meta = (
+        (
+            await db.execute(
+                select(
+                    Field.id,
+                    Field.path,
+                    Dataset.id.label("dataset_id"),
+                    Dataset.name.label("dataset_name"),
+                    System.id.label("system_id"),
+                    System.name.label("system_name"),
+                )
+                .join(Dataset, Dataset.id == Field.dataset_id)
+                .join(System, System.id == Dataset.system_id)
+                .where(Field.id == field_id)
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if meta is None:
+        raise FieldNotFound()
+
+    rows = await _build_rows(db, [field_id])
+    return _summarize(
+        subject_kind="field",
+        subject_id=meta["id"],
+        subject_name=meta["path"],
+        system_id=meta["system_id"],
+        system_name=meta["system_name"],
+        dataset_id=meta["dataset_id"],
+        dataset_name=meta["dataset_name"],
+        rows=rows,
+    )
+
+
+async def get_dataset_impact(db: AsyncSession, dataset_id: uuid.UUID) -> ImpactReportOut:
+    """US-703: impact report across all fields of a catalogue dataset."""
+    meta = (
+        (
+            await db.execute(
+                select(
+                    Dataset.id,
+                    Dataset.name,
+                    System.id.label("system_id"),
+                    System.name.label("system_name"),
+                )
+                .join(System, System.id == Dataset.system_id)
+                .where(Dataset.id == dataset_id)
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if meta is None:
+        raise DatasetNotFound()
+
+    field_ids = list(await db.scalars(select(Field.id).where(Field.dataset_id == dataset_id)))
+    rows = await _build_rows(db, field_ids)
+    return _summarize(
+        subject_kind="dataset",
+        subject_id=meta["id"],
+        subject_name=meta["name"],
+        system_id=meta["system_id"],
+        system_name=meta["system_name"],
+        dataset_id=meta["id"],
+        dataset_name=meta["name"],
+        rows=rows,
+    )
+
+
+def impact_to_xlsx(report: ImpactReportOut) -> bytes:
+    """US-703 AC2: export the impact report rows as an .xlsx workbook."""
+    wb = Workbook(write_only=True)
+
+    ws = wb.create_sheet(IMPACT_SHEET)
+    ws.freeze_panes = "A2"
+    ws.append([_text_cell(ws, h, bold=True) for h in IMPACT_HEADERS])
+    for r in report.rows:
+        cells = [
+            r.project_name,
+            r.flow_name,
+            r.source_node.name,
+            r.target_node.name,
+            r.side,
+            r.field_path,
+            ", ".join(r.source_paths),
+            r.target_path,
+            r.transform_type.value,
+            r.rule or "",
+            r.note or "",
+            "Yes" if r.open_question else "No",
+        ]
+        ws.append([_text_cell(ws, c) for c in cells])
+
+    summary = wb.create_sheet(SUMMARY_SHEET)
+    summary.append(
+        [_text_cell(summary, "Field", bold=True), _text_cell(summary, "Value", bold=True)]
+    )
+    for label, val in (
+        ("Subject type", report.subject_kind),
+        ("System", report.system_name),
+        ("Dataset", report.dataset_name),
+        ("Subject", report.subject_name),
+        ("Affected projects", str(report.project_count)),
+        ("Affected flows", str(report.flow_count)),
+        ("Affected mappings", str(report.mapping_count)),
+        ("Report rows", str(len(report.rows))),
+    ):
+        summary.append([_text_cell(summary, label, bold=True), _text_cell(summary, val)])
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

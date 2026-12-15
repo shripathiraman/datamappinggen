@@ -12,6 +12,7 @@ from src.catalogue.router import router as catalogue_router
 from src.config import settings
 from src.database import SessionFactory
 from src.health.router import router as health_router
+from src.impact.router import router as impact_router
 from src.imports.router import router as imports_router
 from src.lineage.router import router as lineage_router
 from src.mappings.router import router as mappings_router
@@ -68,6 +69,7 @@ for r in (
     flows_router,
     mappings_router,
     lineage_router,
+    impact_router,
     imports_router,
 ):
     app.include_router(r, prefix="/api")

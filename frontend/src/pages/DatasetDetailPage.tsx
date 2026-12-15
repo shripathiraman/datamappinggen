@@ -14,6 +14,7 @@ import { CheckboxField, TextArea, TextField } from "../components/Field";
 import { Tabs } from "../components/Tabs";
 import { UsedIn } from "../components/UsedIn";
 import { FieldLineage } from "../components/FieldLineage";
+import { ImpactReport } from "../components/ImpactReport";
 import { DatasetKindBadge } from "./SystemDetailPage";
 
 /** Common types across databases, APIs and files. Free text: any type a system uses is fine. */
@@ -254,9 +255,14 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
 
       {dataset && fields && fields.length > 0 && (
         <section aria-labelledby="used-in-heading" className="stack stack--tight">
-          <h2 id="used-in-heading" className="section-title">
-            Used in
-          </h2>
+          <div className="page__head--row">
+            <h2 id="used-in-heading" className="section-title">
+              Used in
+            </h2>
+            <Link to={`/datasets/${datasetId}/impact`} className="btn btn--secondary btn--sm">
+              Impact report
+            </Link>
+          </div>
           {/* Keyed on the fields so adding, renaming or deleting one reloads the list. */}
           <UsedIn key={fields.map((f) => `${f.id}:${f.path}`).join("|")} path={`/datasets/${datasetId}/usage`} noun="dataset" showField />
         </section>
@@ -315,6 +321,10 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
               {
                 name: "Lineage",
                 panel: <FieldLineage fieldId={selected.id} showFullPageLink />,
+              },
+              {
+                name: "Impact",
+                panel: <ImpactReport kind="field" id={selected.id} showFullPageLink />,
               },
             ]}
           />

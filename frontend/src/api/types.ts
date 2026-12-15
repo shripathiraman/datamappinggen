@@ -333,3 +333,36 @@ export interface FieldLineage {
   downstream: LineageHopEdge[];
   has_cycles: boolean;
 }
+
+export interface ImpactRow {
+  mapping_id: string;
+  project_id: string;
+  project_name: string;
+  flow_id: string;
+  flow_name: string;
+  source_node: NodeRef;
+  target_node: NodeRef;
+  side: "source" | "target";
+  field_id: string;
+  field_path: string;
+  source_paths: string[];
+  target_path: string;
+  transform_type: string;
+  rule: string | null;
+  note: string | null;
+  open_question: boolean;
+}
+
+export interface ImpactReport {
+  subject_kind: "field" | "dataset";
+  subject_id: string;
+  subject_name: string;
+  system_id: string;
+  system_name: string;
+  dataset_id: string;
+  dataset_name: string;
+  project_count: number;
+  flow_count: number;
+  mapping_count: number;
+  rows: ImpactRow[];
+}
