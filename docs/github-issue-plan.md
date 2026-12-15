@@ -1,13 +1,13 @@
 # GitHub issue plan
 
-**Status (2026-12-12):** approved by Shripathi with the option "MVP1 stories + all epics". Created: 11 epic issues (#2, #9, #16, #22, #29, #35, #41, #45, #49, #50, #51) and 39 MVP1 story issues (#3–#48 except #33, plus #55 for US-606), each attached to its epic as a sub-issue. Added 2026-12-14: epic #62 E12 Tech improvement (created by Shripathi) with stories #64 US-1201 and #66 US-1202. MVP2 stories are listed in the E9 and E10 epic bodies and become issues when MVP2 starts.
+**Status (2026-12-12):** approved by Shripathi with the option "MVP1 stories + all epics". Created: 11 epic issues (#2, #9, #16, #22, #29, #35, #41, #45, #49, #50, #51) and 39 MVP1 story issues (#3–#48 except #33, plus #55 for US-606), each attached to its epic as a sub-issue. Added 2026-12-14: epic #62 E12 Tech improvement (created by Shripathi) with stories #64 US-1201 and #66 US-1202. Added 2026-12-15: epic #99 E13 Tech debt with stories #100–#104 (US-1301 – US-1303 MVP1, US-1304 – US-1305 MVP2). MVP2 stories are listed in the E9 and E10 epic bodies and become issues when MVP2 starts.
 
 ## Structure
 
 - **Milestones:** `MVP1`, `MVP2`, `Later`.
-- **Epic issues:** one per epic (E1–E12), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
+- **Epic issues:** one per epic (E1–E13), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
 - **Story issues:** one per user story, label `type:story`, plus `epic:E<n>` and `priority:P0|P1|P2`. Title = `US-xxx <story name>`. Body = story statement, acceptance criteria as a checklist, test type, links to PRD and relevant ADR.
-- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E12`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
+- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E13`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
 - **Definition of done** (in every story): AC automated as pytest/httpx or Playwright tests, CI green, PR links the issue with `Closes #n`.
 - **Not included:** a GitHub Projects board. It can only be created through GitHub's GraphQL API, which this environment cannot use. You can add one in the GitHub UI in a minute and filter by milestone.
 
@@ -27,6 +27,7 @@
 | E10 | Change control: versioning & approvals | MVP2 | 2 |
 | E11 | AI assist | Later | 0 |
 | E12 | Tech improvement | MVP1 | 2 |
+| E13 | Tech debt | MVP1 / MVP2 | 5 |
 
 ## Story issues
 
@@ -79,5 +80,10 @@
 | US-1002 Review and sign-off | E10 Change control: versioning & approvals | P2 | MVP2 |
 | US-1201 Collapse and expand the sidebar | E12 Tech improvement | P2 | MVP1 |
 | US-1202 Choose light, dark or system theme | E12 Tech improvement | P2 | MVP1 |
+| US-1301 Build the app without a .env file | E13 Tech debt | P1 | MVP1 |
+| US-1302 Move the web image back to nginx stable | E13 Tech debt | P2 | MVP1 |
+| US-1303 Cap the dataset list when a system delete is blocked | E13 Tech debt | P2 | MVP1 |
+| US-1304 Limit repeated failed sign-ins | E13 Tech debt | P1 | MVP2 |
+| US-1305 Keep an audit log of deletes | E13 Tech debt | P1 | MVP2 |
 
-**Totals:** 12 epic issues, 47 stories (41 MVP1 created as issues, 6 MVP2 listed in epics).
+**Totals:** 13 epic issues, 52 stories (44 MVP1 and 2 MVP2 created as issues, 6 MVP2 listed in epics).
