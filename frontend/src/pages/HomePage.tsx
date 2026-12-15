@@ -1,5 +1,9 @@
+import { useEffect, useState } from "react";
 import { ArrowRightLeft, Database, FileSpreadsheet, Globe, MonitorSmartphone } from "lucide-react";
+import { api, errorText } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+
+type SampleStatus = { loaded: boolean; project_count: number };
 
 const SCENARIOS = [
   { icon: MonitorSmartphone, title: "Screen to API to database", example: "Order screen → POST /orders → orders table" },
@@ -10,7 +14,27 @@ const SCENARIOS = [
 ];
 
 export function HomePage() {
-  const { user, canWrite } = useAuth();
+  const { user, canWrite, isAdmin } = useAuth();
+  const [sampleStatus, setSampleStatus] = useState<SampleStatus | null>(null);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleMessage, setSampleMessage] = useState("");
+  useEffect(() => {
+    if (isAdmin) api<SampleStatus>("/projects/sample-data").then(setSampleStatus).catch(() => setSampleStatus(null));
+  }, [isAdmin]);
+
+  async function changeSampleData(method: "POST" | "DELETE") {
+    setSampleBusy(true);
+    setSampleMessage("");
+    try {
+      const status = await api<SampleStatus>("/projects/sample-data", { method });
+      setSampleStatus(status);
+      setSampleMessage(method === "POST" ? "Sample projects loaded." : "Sample projects removed.");
+    } catch (error) {
+      setSampleMessage(errorText(error));
+    } finally {
+      setSampleBusy(false);
+    }
+  }
   return (
     <div className="page">
       <header className="page__head">
@@ -21,6 +45,21 @@ export function HomePage() {
             : "You have read-only access. Once projects are added you'll be able to browse, search, view lineage and export them."}
         </p>
       </header>
+      {isAdmin && (
+        <section aria-labelledby="sample-data-h" className="card">
+          <h2 id="sample-data-h">Sample data</h2>
+          <p>Load five BlueHarbor Retail projects that demonstrate the mapping scenarios.</p>
+          <div className="actions">
+            <button type="button" className="btn btn--primary" disabled={sampleBusy || sampleStatus?.loaded} onClick={() => void changeSampleData("POST")}>
+              Load sample data
+            </button>
+            <button type="button" className="btn btn--secondary" disabled={sampleBusy || !sampleStatus?.loaded} onClick={() => void changeSampleData("DELETE")}>
+              Remove sample data
+            </button>
+          </div>
+          {sampleMessage && <p role="status">{sampleMessage}</p>}
+        </section>
+      )}
       <section aria-labelledby="scenarios-h" className="scenarios">
         <h2 id="scenarios-h">What you'll be able to map</h2>
         <ul>

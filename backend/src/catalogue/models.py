@@ -33,6 +33,7 @@ class System(AuditMixin, Base):
     kind: Mapped[str] = mapped_column(String(16))
     owner: Mapped[str | None] = mapped_column(String(128))
     description: Mapped[str | None] = mapped_column(Text)
+    is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     __table_args__ = (
         # "CRM" and "crm" are the same system (US-201).
@@ -54,6 +55,7 @@ class Dataset(AuditMixin, Base):
     kind: Mapped[str] = mapped_column(String(16))
     physical_name: Mapped[str | None] = mapped_column(String(512))
     description: Mapped[str | None] = mapped_column(Text)
+    is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     __table_args__ = (
         # Names are unique per system, ignoring case, like system names (US-202).
@@ -90,6 +92,7 @@ class Field(AuditMixin, Base):
     is_key: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     description: Mapped[str | None] = mapped_column(Text)
     example: Mapped[str | None] = mapped_column(Text)
+    is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     __table_args__ = (
         # One field per path in a dataset (ADR-0002). Case-sensitive: JSON keys are.

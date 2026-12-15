@@ -3,8 +3,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
 
-from src.auth.dependencies import CurrentUser, DbSession, Writer
-from src.projects import flows, nodes, service
+from src.auth.dependencies import Admin, CurrentUser, DbSession, Writer
+from src.projects import flows, nodes, sample_data, service
 from src.projects.schemas import (
     FlowClone,
     FlowCreate,
@@ -21,6 +21,21 @@ from src.projects.schemas import (
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+@router.get("/sample-data")
+async def get_sample_data_status(_: Admin, db: DbSession) -> dict[str, int | bool]:
+    return await sample_data.sample_status(db)
+
+
+@router.post("/sample-data")
+async def load_sample_data(_: Admin, db: DbSession) -> dict[str, int | bool]:
+    return await sample_data.load_samples(db)
+
+
+@router.delete("/sample-data")
+async def remove_sample_data(_: Admin, db: DbSession) -> dict[str, int | bool]:
+    return await sample_data.remove_samples(db)
 
 
 @router.get("", response_model=list[ProjectOut])
