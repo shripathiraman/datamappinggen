@@ -1,0 +1,76 @@
+"""E5 bulk import. US-501: template downloads and the column guide the import page shows."""
+
+from fastapi import APIRouter, Request, Response
+
+from src.auth.dependencies import CurrentUser
+from src.imports.schemas import TemplateColumnOut, TemplateOut
+from src.imports.templates import TEMPLATES, Template, TemplateKind, to_csv, to_xlsx
+
+router = APIRouter(prefix="/imports", tags=["imports"])
+
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _out(request: Request, t: Template) -> TemplateOut:
+    def url(route: str) -> str:
+        # Relative to the site, and follows the router prefix if it ever moves.
+        root = request.scope.get("root_path", "")
+        return root + str(request.app.url_path_for(route, kind=t.kind.value))
+
+    return TemplateOut(
+        kind=t.kind,
+        title=t.title,
+        summary=t.summary,
+        xlsx_url=url("download_xlsx_template"),
+        csv_url=url("download_csv_template"),
+        columns=[
+            TemplateColumnOut(
+                name=c.name,
+                required=c.required,
+                description=c.description,
+                example=c.example,
+                choices=list(c.choices),
+            )
+            for c in t.columns
+        ],
+    )
+
+
+def _download(body: bytes, media_type: str, filename: str) -> Response:
+    return Response(
+        content=body,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get("/templates", response_model=list[TemplateOut])
+async def list_templates(request: Request, _: CurrentUser) -> list[TemplateOut]:
+    """US-501: each import template with its columns, so the page can explain them."""
+    return [_out(request, t) for t in TEMPLATES.values()]
+
+
+@router.get(
+    "/templates/{kind}.xlsx",
+    response_class=Response,
+    responses={200: {"content": {_XLSX: {}}, "description": "Excel workbook"}},
+)
+async def download_xlsx_template(kind: TemplateKind, _: CurrentUser) -> Response:
+    """US-501: header row, example row and a README sheet explaining each column."""
+    t = TEMPLATES[kind]
+    return _download(to_xlsx(t), _XLSX, f"{t.filename_stem}.xlsx")
+
+
+@router.get(
+    "/templates/{kind}.csv",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}, "description": "CSV file"}},
+)
+async def download_csv_template(kind: TemplateKind, _: CurrentUser) -> Response:
+    """US-501: header row and example row. CSV has no sheets, so the column guide is on the
+    import page and in the Excel template's README sheet."""
+    t = TEMPLATES[kind]
+    return _download(to_csv(t), "text/csv; charset=utf-8", f"{t.filename_stem}.csv")

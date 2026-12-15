@@ -7,6 +7,7 @@ import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { FlowPage } from "./pages/FlowPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { HomePage } from "./pages/HomePage";
+import { ImportPage } from "./pages/ImportPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
@@ -35,6 +36,7 @@ export function App() {
             <Route path="systems" element={<SystemsPage />} />
             <Route path="systems/:systemId" element={<SystemDetailPage />} />
             <Route path="datasets/:datasetId" element={<DatasetDetailPage />} />
+            <Route path="import" element={<ImportPage />} />
             <Route
               path="users"
               element={
