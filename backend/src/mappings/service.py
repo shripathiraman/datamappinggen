@@ -9,7 +9,7 @@ catalogue guards (``flows_using_dataset``/``system``) exact.
 import uuid
 from itertools import groupby
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
@@ -27,6 +27,7 @@ from src.mappings.schemas import (
     MappingOut,
     MappingRow,
     MappingWarning,
+    OpenQuestion,
 )
 from src.projects.exceptions import FlowNotFound, NodeNotFound
 from src.projects.models import Flow, FlowNode
@@ -110,6 +111,9 @@ async def _mapping_outs(
             source_field_ids=sources.get(m.id, []),
             transform_type=m.transform_type,  # type: ignore[arg-type]
             rule=m.rule,
+            note=m.note,
+            open_question=m.open_question,
+            mapped=is_mapped(m.transform_type, len(sources.get(m.id, []))),
             warnings=warnings(m),
             audit=audits[id(m)],
         )
@@ -145,6 +149,19 @@ async def get_hop(
     )
 
 
+async def _sources_of(
+    db: AsyncSession, mapping_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    if not mapping_ids:
+        return {}
+    rows = await db.execute(
+        select(MappingSource.mapping_id, MappingSource.field_id)
+        .where(MappingSource.mapping_id.in_(mapping_ids))
+        .order_by(MappingSource.mapping_id, MappingSource.position)
+    )
+    return {mid: [r[1] for r in group] for mid, group in groupby(rows.all(), key=lambda r: r[0])}
+
+
 async def _field_paths(db: AsyncSession, dataset_id: uuid.UUID) -> dict[uuid.UUID, str]:
     rows = await db.execute(select(Field.id, Field.path).where(Field.dataset_id == dataset_id))
     return {fid: path for fid, path in rows.all()}
@@ -175,8 +192,31 @@ def rule_problem(transform_type: TransformType, rule: str | None, source_count: 
     return None
 
 
-def _resolve(row: MappingRow, mapping: Mapping | None) -> tuple[TransformType, str | None]:
-    """The type and rule a row ends up with: what it sends, else what the mapping had."""
+def is_mapped(transform_type: str, source_count: int) -> bool:
+    """A direct row with no sources maps nothing: it only holds a note or an open question
+    (US-405). Every other row maps its target, or marks it not needed."""
+    return transform_type != TransformType.DIRECT or source_count > 0
+
+
+def _clean(text: str | None) -> str | None:
+    return (text.strip() or None) if text else None
+
+
+def _annotations(row: MappingRow, mapping: Mapping | None) -> tuple[str | None, bool]:
+    """US-405: the note and open-question flag a row ends up with (left out = kept)."""
+    note = row.note if "note" in row.model_fields_set else (mapping.note if mapping else None)
+    if row.open_question is not None:
+        flag = row.open_question
+    else:
+        flag = mapping.open_question if mapping else False
+    return _clean(note), flag
+
+
+def _resolve(
+    row: MappingRow, mapping: Mapping | None, source_ids: list[uuid.UUID]
+) -> tuple[TransformType, str | None]:
+    """The type and rule a row ends up with: what it sends, else what the mapping had.
+    ``source_ids`` are the sources it ends up with (sent, or kept when left out)."""
     rule = row.rule if "rule" in row.model_fields_set else (mapping.rule if mapping else None)
     if row.transform_type is not None:
         transform_type = row.transform_type
@@ -184,16 +224,16 @@ def _resolve(row: MappingRow, mapping: Mapping | None) -> tuple[TransformType, s
         transform_type = TransformType(mapping.transform_type)
         # Same as the grid: with no type sent, emptying a concat/lookup's sources unmaps it,
         # and sources sent for a "not needed" row map it after all (direct, reason dropped).
-        if not row.source_field_ids and transform_type in (
+        if not source_ids and transform_type in (
             TransformType.CONCAT,
             TransformType.LOOKUP,
         ):
             transform_type, rule = TransformType.DIRECT, None
-        elif row.source_field_ids and transform_type == TransformType.NOT_NEEDED:
+        elif source_ids and transform_type == TransformType.NOT_NEEDED:
             transform_type, rule = TransformType.DIRECT, None
     else:
         transform_type = TransformType.DIRECT
-    return transform_type, (rule.strip() or None) if rule else None
+    return transform_type, _clean(rule)
 
 
 async def save_hop(
@@ -205,7 +245,8 @@ async def save_hop(
 ) -> None:
     """Sets the sources, type and rule of the given target rows in one transaction (a grid
     edit or a pasted column). A ``direct`` row with no sources is "not mapped": its mapping
-    goes. Every other row must pass ``rule_problem`` (US-402), or nothing is saved."""
+    goes, unless it holds a note or an open question (US-405). Every other row must pass
+    ``rule_problem`` (US-402), or nothing is saved."""
     source, target = await _hop_nodes(db, flow_id, source_id, target_id, lock=True)
     source_ds, target_ds = source.dataset_id, target.dataset_id
     if source_ds is None or target_ds is None:
@@ -220,15 +261,33 @@ async def save_hop(
         raise InvalidMapping(
             f"{_plural(len(stray), 'target field')} not in node {target.position}'s dataset."
         )
-    rows = {r.target_field_id: list(dict.fromkeys(r.source_field_ids)) for r in data.rows}
+    existing = {m.target_field_id: m for m in await _hop_mappings(db, source, target)}
+    # US-405: a row that leaves its sources out (a note or flag edit) keeps the saved ones, so
+    # it can't undo someone else's mapping with a stale copy.
+    kept_sources = await _sources_of(
+        db,
+        [
+            existing[r.target_field_id].id
+            for r in data.rows
+            if r.source_field_ids is None and r.target_field_id in existing
+        ],
+    )
+    rows = {
+        r.target_field_id: list(dict.fromkeys(r.source_field_ids))
+        if r.source_field_ids is not None
+        else kept_sources.get(m.id, [])
+        if (m := existing.get(r.target_field_id))
+        else []
+        for r in data.rows
+    }
+    data_rows = {r.target_field_id: r for r in data.rows}
     picked = {f for ids in rows.values() for f in ids}
     if stray := picked - (await _field_paths(db, source_ds)).keys():
         raise InvalidMapping(
             f"{_plural(len(stray), 'source field')} not in node {source.position}'s dataset."
         )
 
-    existing = {m.target_field_id: m for m in await _hop_mappings(db, source, target)}
-    resolved = {r.target_field_id: _resolve(r, existing.get(r.target_field_id)) for r in data.rows}
+    resolved = {t: _resolve(data_rows[t], existing.get(t), rows[t]) for t in rows}
     problems = [
         f"{target_paths[t]}: {problem}"
         for t, (kind, rule) in resolved.items()
@@ -245,7 +304,10 @@ async def save_hop(
     for target_field_id, source_ids in rows.items():
         mapping = existing.get(target_field_id)
         transform_type, rule = resolved[target_field_id]
-        if not source_ids and transform_type == TransformType.DIRECT:
+        note, open_question = _annotations(data_rows[target_field_id], mapping)
+        # "Not mapped" with nothing to say about it: the row goes. With a note or an open
+        # question it stays, unmapped (US-405).
+        if not is_mapped(transform_type, len(source_ids)) and not note and not open_question:
             if mapping is not None:
                 await db.delete(mapping)
             continue
@@ -262,6 +324,8 @@ async def save_hop(
             flag_modified(mapping, "transform_type")  # new sources = an edit: restamp it
         mapping.transform_type = transform_type.value
         mapping.rule = rule
+        mapping.note = note
+        mapping.open_question = open_question
         kept.append((mapping, source_ids))
     try:
         await db.flush()  # mappings first: sources reference them
@@ -276,3 +340,36 @@ async def save_hop(
         raise InvalidMapping(
             "A field changed while saving. Reload the mappings and try again."
         ) from e
+
+
+async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuestion]:
+    """US-405: the flow's rows flagged as open questions, in chain order then target path."""
+    if await db.scalar(select(Flow.id).where(Flow.id == flow_id)) is None:
+        raise FlowNotFound()
+    source_count = (
+        select(func.count())
+        .where(MappingSource.mapping_id == Mapping.id)
+        .correlate(Mapping)
+        .scalar_subquery()
+    )
+    rows = await db.execute(
+        select(Mapping, FlowNode.position, Field.path, source_count)
+        .join(FlowNode, FlowNode.id == Mapping.target_node_id)
+        .join(Field, Field.id == Mapping.target_field_id)
+        .where(Mapping.flow_id == flow_id, Mapping.open_question)
+        .order_by(FlowNode.position, Field.path, Mapping.id)
+    )
+    return [
+        OpenQuestion(
+            mapping_id=m.id,
+            source_node_id=m.source_node_id,
+            target_node_id=m.target_node_id,
+            target_position=position,
+            target_field_id=m.target_field_id,
+            target_path=path,
+            note=m.note,
+            mapped=is_mapped(m.transform_type, count),
+            updated_at=m.updated_at,
+        )
+        for m, position, path, count in rows.all()
+    ]

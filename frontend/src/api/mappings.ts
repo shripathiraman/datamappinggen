@@ -26,7 +26,7 @@ export type TransformType = "direct" | "concat" | "lookup" | "constant" | "expre
 
 /** US-402: the types in the order the dropdown lists them, with a hint for the rule box. */
 export const TRANSFORM_TYPES: { value: TransformType; label: string; placeholder: string }[] = [
-  { value: "direct", label: "Direct", placeholder: "Optional note" },
+  { value: "direct", label: "Direct", placeholder: "Optional rule" },
   { value: "concat", label: "Concat", placeholder: "e.g. first_name + ' ' + last_name" },
   { value: "lookup", label: "Lookup", placeholder: "e.g. ref.country by iso2 → name" },
   { value: "constant", label: "Constant", placeholder: "e.g. 'NEW'" },
@@ -70,6 +70,12 @@ export interface Mapping {
   source_field_ids: string[];
   transform_type: TransformType;
   rule: string | null;
+  /** US-405: a free-text note on the row. */
+  note: string | null;
+  /** US-405: flagged as an open question (listed under the flow's Open questions). */
+  open_question: boolean;
+  /** False for a row that only holds a note or an open question: its target is still unmapped. */
+  mapped: boolean;
   /** US-404: computed by the API on every read and save. */
   warnings: MappingWarning[];
   audit: AuditInfo;
@@ -87,12 +93,30 @@ export interface Hop {
 
 export interface MappingRow {
   target_field_id: string;
-  /** Empty on a direct row removes its mapping; constant and expression rows may have none. */
-  source_field_ids: string[];
+  /** Empty on a direct row removes its mapping; constant and expression rows may have none. Left out: kept (US-405). */
+  source_field_ids?: string[];
   /** Left out: the mapping keeps its type (a new one is direct). */
   transform_type?: TransformType;
   /** Left out: the mapping keeps its rule. Blank or null clears it. */
   rule?: string | null;
+  /** US-405. Left out: kept. Blank or null clears it. */
+  note?: string | null;
+  /** US-405. Left out: kept. An unmapped row stays while it has a note or this flag. */
+  open_question?: boolean;
+}
+
+/** US-405: a row of the flow flagged as an open question. */
+export interface OpenQuestion {
+  mapping_id: string;
+  source_node_id: string;
+  target_node_id: string;
+  /** Position of the hop's target node. */
+  target_position: number;
+  target_field_id: string;
+  target_path: string;
+  note: string | null;
+  mapped: boolean;
+  updated_at: string;
 }
 
 const hopPath = (flowId: string, sourceId: string, targetId: string) => `/flows/${flowId}/hops/${sourceId}/${targetId}`;
@@ -101,6 +125,7 @@ export const hopApi = {
   get: (flowId: string, sourceId: string, targetId: string) => api<Hop>(hopPath(flowId, sourceId, targetId)),
   save: (flowId: string, sourceId: string, targetId: string, rows: MappingRow[]) =>
     api<Hop>(`${hopPath(flowId, sourceId, targetId)}/mappings`, { method: "PUT", body: { rows } }),
+  openQuestions: (flowId: string) => api<OpenQuestion[]>(`/flows/${flowId}/open-questions`),
 };
 
 /**

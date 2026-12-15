@@ -4,7 +4,7 @@ from fastapi import APIRouter
 
 from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.mappings import service
-from src.mappings.schemas import HopOut, HopSave
+from src.mappings.schemas import HopOut, HopSave, OpenQuestion
 
 router = APIRouter(tags=["mappings"])
 
@@ -42,3 +42,11 @@ async def save_hop(
     removes that row's mapping. Rows not in the body stay as they are."""
     await service.save_hop(db, flow_id, source_node_id, target_node_id, body)
     return await service.get_hop(db, flow_id, source_node_id, target_node_id)
+
+
+@router.get("/flows/{flow_id}/open-questions", response_model=list[OpenQuestion])
+async def list_open_questions(
+    flow_id: uuid.UUID, _: CurrentUser, db: DbSession
+) -> list[OpenQuestion]:
+    """US-405: every row of the flow flagged as an open question, in chain order."""
+    return await service.open_questions(db, flow_id)

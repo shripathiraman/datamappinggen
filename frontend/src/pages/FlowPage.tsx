@@ -28,6 +28,7 @@ import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { MappingSection } from "../components/MappingGrid";
 import { NodeChain } from "../components/NodeChain";
+import { OpenQuestions } from "../components/OpenQuestions";
 import { nodeApi } from "../api/nodes";
 import { MappingWarning, NodeForm, RemoveNode } from "../components/NodeEditor";
 import { useNodeCalls } from "../components/useNodeCalls";
@@ -99,6 +100,9 @@ function FlowDetail({ flowId }: { flowId: string }) {
     mappingsHeading.current?.scrollIntoView({ block: "start" });
     mappingsHeading.current?.focus({ preventScroll: true });
   };
+  // US-405: bumped after each grid save so the Open questions list reloads.
+  const [mappingSaves, setMappingSaves] = useState(0);
+  const onMappingSaved = useCallback(() => setMappingSaves((n) => n + 1), []);
   const onCounts = useCallback(
     (targetNodeId: string, mapped: number, notNeeded: number, total: number) => {
       setFlow((f) => {
@@ -269,12 +273,22 @@ function FlowDetail({ flowId }: { flowId: string }) {
         </section>
       )}
 
+      {flow && flow.nodes.length > 1 && (
+        <OpenQuestions
+          flowId={flow.id}
+          nodes={flow.nodes}
+          // Node moves, relinks and removals can delete mappings too.
+          refresh={`${mappingSaves}:${flow.nodes.map((n) => `${n.id}@${n.dataset_id}`).join()}`}
+        />
+      )}
+
       {flow && (
         <MappingSection
           ref={mappingsHeading}
           flow={flow}
           canWrite={canWrite}
           onCounts={onCounts}
+          onSaved={onMappingSaved}
         />
       )}
 

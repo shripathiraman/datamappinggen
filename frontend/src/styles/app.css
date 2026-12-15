@@ -446,3 +446,20 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .mapping-grid th[scope="row"], .mapping-grid td { vertical-align: top; }
 .mapping-grid th[scope="row"] { padding: var(--space-3) var(--space-4); background: var(--surface); color: var(--text); font-size: 0.9375rem; border-bottom: 1px solid var(--border); }
 .mapping-grid th[scope="row"] .tree-name, .mapping-grid td > code { min-height: 40px; display: inline-flex; align-items: center; }
+/* US-405: a row's open-question flag and note; the flow's Open questions list. */
+.mapping-grid__notes { min-width: 220px; }
+.note-cell { display: grid; gap: var(--space-1); justify-items: start; }
+.note-cell__flag { display: inline-flex; align-items: center; gap: var(--space-1); border: 1px solid var(--border-strong); color: var(--text-2); }
+.note-cell__flag[aria-pressed="true"] { border-color: var(--warn); background: var(--warn-wash); color: var(--text); font-weight: 600; }
+.note-cell__flag[aria-pressed="true"] svg { color: var(--warn); }
+.note-cell__input {
+  width: 100%; min-height: 40px; padding: 0 var(--space-3);
+  font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+.note-cell__input:focus-visible { outline-offset: 0; border-color: var(--accent); }
+.note-cell__text { font-size: var(--step--1); overflow-wrap: anywhere; }
+.tag--question { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text); background: var(--warn-wash); border-color: var(--warn); }
+.open-questions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.open-questions__item { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-inline-start: 3px solid var(--warn); border-radius: var(--radius-sm); background: var(--surface); }
+.open-questions__note { margin: 0; font-size: var(--step--1); color: var(--text-2); overflow-wrap: anywhere; }
