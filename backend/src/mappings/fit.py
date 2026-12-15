@@ -196,6 +196,10 @@ _INT_DIGITS = {1: 3, 2: 5, 3: 7, 4: 10, 8: 19}
 
 
 def _size_warning(src: FieldType, dst: FieldType) -> str | None:
+    if src.family == Family.FLOAT and dst.family == Family.DECIMAL:
+        if dst.precision is not None:
+            return f"{src.label} → {dst.label}: values may overflow or be rounded"
+        return None
     if src.family == Family.DECIMAL and dst.family == Family.INTEGER:
         # A scale-zero decimal has no fractional loss, but its precision may exceed the target.
         size = _INT_SIZE.get(dst.base)

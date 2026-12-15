@@ -117,6 +117,16 @@ async def test_decimal_with_scale_zero_to_integer_has_no_fraction_warning(
     assert _mapping(hop, db["amount"])["warnings"] == []
 
 
+async def test_float_to_bounded_decimal_gets_a_size_warning(admin: AsyncClient) -> None:
+    c, api, db = await _api_to_db(admin)
+    await _retype(admin, api["order.amount"], "double")
+    await _retype(admin, db["amount"], "decimal(5,2)")
+    hop = await save(admin, c.hop(1), {db["amount"]: [api["order.amount"]]})
+    (warning,) = _mapping(hop, db["amount"])["warnings"]
+    assert warning["kind"] == "length"
+    assert warning["message"] == "double → decimal(5,2): values may overflow or be rounded"
+
+
 @pytest.mark.parametrize(
     ("data_type", "length", "family", "label", "size"),
     [
@@ -159,6 +169,12 @@ def _warn(source: str, target: str, kind: TransformType = TransformType.DIRECT) 
         ("number(10)", "integer", []),
         ("decimal(12,0)", "int", ["length: decimal(12,0) → int: large values overflow"]),
         ("decimal(20,0)", "bigint", ["length: decimal(20,0) → bigint: large values overflow"]),
+        (
+            "double",
+            "decimal(5,2)",
+            ["length: double → decimal(5,2): values may overflow or be rounded"],
+        ),
+        ("double", "decimal", []),
         ("decimal(12,2)", "decimal(10,2)", ["length: decimal(12,2) → decimal(10,2): " "large values overflow"]),  # noqa: E501
         ("decimal(10,4)", "decimal(12,2)", ["length: decimal(10,4) → decimal(12,2): " "decimals are rounded to 2 places"]),  # noqa: E501
         ("date", "timestamp", []),
