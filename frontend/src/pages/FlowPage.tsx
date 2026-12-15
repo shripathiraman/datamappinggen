@@ -12,6 +12,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router";
+import { Download } from "lucide-react";
 import { api, errorText } from "../api/client";
 import {
   FLOW_STATUS_LABEL,
@@ -194,6 +195,14 @@ function FlowDetail({ flowId }: { flowId: string }) {
             )}
           </div>
           <div className="actions">
+            <a
+              href={`/api/flows/${flow.id}/export.xlsx`}
+              download
+              className="btn btn--secondary"
+            >
+              <Download aria-hidden size={18} />
+              Export .xlsx
+            </a>
             {canWrite && (
               <button
                 type="button"

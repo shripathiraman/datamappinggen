@@ -68,6 +68,7 @@ for r in (
     global_search_router,
     projects_router,
     flows_router,
+    exports_router,
     mappings_router,
     lineage_router,
     impact_router,
