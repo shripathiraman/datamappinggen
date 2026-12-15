@@ -1,3 +1,5 @@
+"""US-802: Excel export endpoints."""
+
 import re
 import uuid
 
@@ -5,6 +7,7 @@ from fastapi import APIRouter, Response
 
 from src.auth.dependencies import CurrentUser, DbSession
 from src.exports import service
+from src.exports.dataset import export_dataset_xlsx
 
 router = APIRouter(tags=["exports"])
 

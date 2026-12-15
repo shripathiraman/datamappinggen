@@ -73,5 +73,6 @@ for r in (
     lineage_router,
     impact_router,
     imports_router,
+    exports_router,
 ):
     app.include_router(r, prefix="/api")
