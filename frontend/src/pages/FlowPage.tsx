@@ -521,7 +521,11 @@ function CloneForm({
     let current = true;
     api<Project[]>("/projects").then(
       (p) => current && setProjects(p),
-      (e) => current && setError(errorText(e)),
+      (e) => {
+        if (!current) return;
+        setError(errorText(e));
+        setProjects([]);
+      },
     );
     return () => {
       current = false;
@@ -567,12 +571,14 @@ function CloneForm({
         defaultValue={flow.project_id}
         disabled={projects === null}
       >
-        {(projects ?? [{ id: flow.project_id, name: flow.project_name }]).map(
-          (p) => (
+        {projects?.length ? (
+          projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
-          ),
+          ))
+        ) : (
+          <option value={flow.project_id}>{flow.project_name}</option>
         )}
       </SelectField>
       <TextField

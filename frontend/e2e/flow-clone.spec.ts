@@ -156,6 +156,44 @@ test("US-305: clone into another project with a new name; a taken name is refuse
   await expect(hop(page)).toContainText("2 / 2");
 });
 
+test("BUG-5: cloning falls back to the current project when the project list fails", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { project, flow } = await seed(page);
+  await page.goto(`/flows/${flow.id}`);
+  await page.route("**/api/projects", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Project list unavailable" }),
+      });
+    } else {
+      await route.continue();
+    }
+  });
+
+  await page.getByRole("button", { name: "Clone flow" }).click();
+  const dialog = page.getByRole("dialog", { name: "Clone Checkout" });
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Project list unavailable",
+  );
+  await expect(dialog.getByLabel("Project")).toBeEnabled();
+  await expect(dialog.getByLabel("Project")).toHaveValue(project.id);
+  await expect(
+    dialog.getByRole("button", { name: "Clone flow" }),
+  ).toBeEnabled();
+
+  await dialog.getByRole("button", { name: "Clone flow" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Checkout (copy)" }),
+  ).toBeVisible();
+  await expect(page.getByRole("status").first()).toContainText(
+    `Cloned Checkout as Checkout (copy) in ${project.name}.`,
+  );
+});
+
 test("US-305: viewers don't see Clone flow", async ({ page }) => {
   await signIn(page, ADMIN.username, ADMIN.password);
   const { flow } = await seed(page);
