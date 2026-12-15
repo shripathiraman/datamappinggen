@@ -61,13 +61,18 @@ def _is_leaf(field: type[Field] = Field) -> ColumnElement[bool]:
 async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, tuple[int, int]]:
     """US-304/403: (mapped, not needed) LEAF target fields per (source, target) node pair of
     the flow. One mapping is one target field (unique per hop), whatever its type; a
-    ``not_needed`` row counts as not needed, every other type as mapped."""
+    ``not_needed`` row counts as not needed, every other type as mapped, except a direct row
+    with no sources (US-405: it only holds a note or an open question)."""
     not_needed = Mapping.transform_type == TransformType.NOT_NEEDED.value
+    has_source = select(MappingSource.mapping_id).where(MappingSource.mapping_id == Mapping.id)
+    mapped = ~not_needed & (
+        (Mapping.transform_type != TransformType.DIRECT.value) | has_source.exists()
+    )
     rows = await db.execute(
         select(
             Mapping.source_node_id,
             Mapping.target_node_id,
-            func.count().filter(~not_needed),
+            func.count().filter(mapped),
             func.count().filter(not_needed),
         )
         .join(Field, Field.id == Mapping.target_field_id)

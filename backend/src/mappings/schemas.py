@@ -1,9 +1,15 @@
 import uuid
+from datetime import datetime
 
 from pydantic import Field
 
 from src.audit import AuditInfo
-from src.mappings.constants import MAX_ROWS_PER_SAVE, MAX_RULE_LENGTH, TransformType
+from src.mappings.constants import (
+    MAX_NOTE_LENGTH,
+    MAX_ROWS_PER_SAVE,
+    MAX_RULE_LENGTH,
+    TransformType,
+)
 from src.mappings.fit import WarningKind
 from src.projects.schemas import NodeOut
 from src.schemas import CustomModel
@@ -39,6 +45,12 @@ class MappingOut(CustomModel):
     source_field_ids: list[uuid.UUID] = Field(description="In the order they were picked")
     transform_type: TransformType
     rule: str | None
+    note: str | None = Field(description="US-405: a free-text note on the row")
+    open_question: bool = Field(description="US-405: flagged as an open question")
+    mapped: bool = Field(
+        description="False for a row that only holds a note or an open question (a direct "
+        "row with no sources): its target field is still unmapped"
+    )
     warnings: list[MappingWarning] = Field(
         default_factory=list, description="US-404: type and length warnings"
     )
@@ -76,6 +88,31 @@ class MappingRow(CustomModel):
         "Left out: an existing mapping keeps its rule. Blank or null clears it.",
     )
 
+    note: str | None = Field(
+        default=None,
+        max_length=MAX_NOTE_LENGTH,
+        description="US-405. Left out: the row keeps its note. Blank or null clears it.",
+    )
+    open_question: bool | None = Field(
+        default=None,
+        description="US-405. Left out: the row keeps its flag. A direct row with no sources "
+        "is kept (unmapped) while it has a note or an open question.",
+    )
+
 
 class HopSave(CustomModel):
     rows: list[MappingRow] = Field(min_length=1, max_length=MAX_ROWS_PER_SAVE)
+
+
+class OpenQuestion(CustomModel):
+    """US-405: a mapping row flagged as an open question, for the flow's Open questions list."""
+
+    mapping_id: uuid.UUID
+    source_node_id: uuid.UUID
+    target_node_id: uuid.UUID
+    target_position: int = Field(description="Position of the hop's target node")
+    target_field_id: uuid.UUID
+    target_path: str
+    note: str | None
+    mapped: bool
+    updated_at: datetime

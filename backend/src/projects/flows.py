@@ -286,6 +286,8 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
                 target_field_id=m.target_field_id,
                 transform_type=m.transform_type,
                 rule=m.rule,
+                note=m.note,
+                open_question=m.open_question,
             )
         )
     if mapping_ids:

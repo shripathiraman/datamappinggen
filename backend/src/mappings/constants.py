@@ -33,6 +33,7 @@ NEEDS_SOURCE = frozenset({TransformType.CONCAT, TransformType.LOOKUP})
 NO_SOURCE = frozenset({TransformType.CONSTANT, TransformType.NOT_NEEDED})
 
 MAX_RULE_LENGTH = 4000
+MAX_NOTE_LENGTH = 4000
 
 # One grid save (a pasted Excel column) may touch at most this many rows.
 MAX_ROWS_PER_SAVE = 5000

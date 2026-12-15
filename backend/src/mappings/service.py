@@ -9,7 +9,7 @@ catalogue guards (``flows_using_dataset``/``system``) exact.
 import uuid
 from itertools import groupby
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
@@ -27,6 +27,7 @@ from src.mappings.schemas import (
     MappingOut,
     MappingRow,
     MappingWarning,
+    OpenQuestion,
 )
 from src.projects.exceptions import FlowNotFound, NodeNotFound
 from src.projects.models import Flow, FlowNode
@@ -110,6 +111,9 @@ async def _mapping_outs(
             source_field_ids=sources.get(m.id, []),
             transform_type=m.transform_type,  # type: ignore[arg-type]
             rule=m.rule,
+            note=m.note,
+            open_question=m.open_question,
+            mapped=is_mapped(m.transform_type, len(sources.get(m.id, []))),
             warnings=warnings(m),
             audit=audits[id(m)],
         )
@@ -175,6 +179,26 @@ def rule_problem(transform_type: TransformType, rule: str | None, source_count: 
     return None
 
 
+def is_mapped(transform_type: str, source_count: int) -> bool:
+    """A direct row with no sources maps nothing: it only holds a note or an open question
+    (US-405). Every other row maps its target, or marks it not needed."""
+    return transform_type != TransformType.DIRECT or source_count > 0
+
+
+def _clean(text: str | None) -> str | None:
+    return (text.strip() or None) if text else None
+
+
+def _annotations(row: MappingRow, mapping: Mapping | None) -> tuple[str | None, bool]:
+    """US-405: the note and open-question flag a row ends up with (left out = kept)."""
+    note = row.note if "note" in row.model_fields_set else (mapping.note if mapping else None)
+    if row.open_question is not None:
+        flag = row.open_question
+    else:
+        flag = mapping.open_question if mapping else False
+    return _clean(note), flag
+
+
 def _resolve(row: MappingRow, mapping: Mapping | None) -> tuple[TransformType, str | None]:
     """The type and rule a row ends up with: what it sends, else what the mapping had."""
     rule = row.rule if "rule" in row.model_fields_set else (mapping.rule if mapping else None)
@@ -193,7 +217,7 @@ def _resolve(row: MappingRow, mapping: Mapping | None) -> tuple[TransformType, s
             transform_type, rule = TransformType.DIRECT, None
     else:
         transform_type = TransformType.DIRECT
-    return transform_type, (rule.strip() or None) if rule else None
+    return transform_type, _clean(rule)
 
 
 async def save_hop(
@@ -205,7 +229,8 @@ async def save_hop(
 ) -> None:
     """Sets the sources, type and rule of the given target rows in one transaction (a grid
     edit or a pasted column). A ``direct`` row with no sources is "not mapped": its mapping
-    goes. Every other row must pass ``rule_problem`` (US-402), or nothing is saved."""
+    goes, unless it holds a note or an open question (US-405). Every other row must pass
+    ``rule_problem`` (US-402), or nothing is saved."""
     source, target = await _hop_nodes(db, flow_id, source_id, target_id, lock=True)
     source_ds, target_ds = source.dataset_id, target.dataset_id
     if source_ds is None or target_ds is None:
@@ -221,6 +246,7 @@ async def save_hop(
             f"{_plural(len(stray), 'target field')} not in node {target.position}'s dataset."
         )
     rows = {r.target_field_id: list(dict.fromkeys(r.source_field_ids)) for r in data.rows}
+    data_rows = {r.target_field_id: r for r in data.rows}
     picked = {f for ids in rows.values() for f in ids}
     if stray := picked - (await _field_paths(db, source_ds)).keys():
         raise InvalidMapping(
@@ -245,7 +271,10 @@ async def save_hop(
     for target_field_id, source_ids in rows.items():
         mapping = existing.get(target_field_id)
         transform_type, rule = resolved[target_field_id]
-        if not source_ids and transform_type == TransformType.DIRECT:
+        note, open_question = _annotations(data_rows[target_field_id], mapping)
+        # "Not mapped" with nothing to say about it: the row goes. With a note or an open
+        # question it stays, unmapped (US-405).
+        if not is_mapped(transform_type, len(source_ids)) and not note and not open_question:
             if mapping is not None:
                 await db.delete(mapping)
             continue
@@ -262,6 +291,8 @@ async def save_hop(
             flag_modified(mapping, "transform_type")  # new sources = an edit: restamp it
         mapping.transform_type = transform_type.value
         mapping.rule = rule
+        mapping.note = note
+        mapping.open_question = open_question
         kept.append((mapping, source_ids))
     try:
         await db.flush()  # mappings first: sources reference them
@@ -276,3 +307,36 @@ async def save_hop(
         raise InvalidMapping(
             "A field changed while saving. Reload the mappings and try again."
         ) from e
+
+
+async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuestion]:
+    """US-405: the flow's rows flagged as open questions, in chain order then target path."""
+    if await db.scalar(select(Flow.id).where(Flow.id == flow_id)) is None:
+        raise FlowNotFound()
+    source_count = (
+        select(func.count())
+        .where(MappingSource.mapping_id == Mapping.id)
+        .correlate(Mapping)
+        .scalar_subquery()
+    )
+    rows = await db.execute(
+        select(Mapping, FlowNode.position, Field.path, source_count)
+        .join(FlowNode, FlowNode.id == Mapping.target_node_id)
+        .join(Field, Field.id == Mapping.target_field_id)
+        .where(Mapping.flow_id == flow_id, Mapping.open_question)
+        .order_by(FlowNode.position, Field.path, Mapping.id)
+    )
+    return [
+        OpenQuestion(
+            mapping_id=m.id,
+            source_node_id=m.source_node_id,
+            target_node_id=m.target_node_id,
+            target_position=position,
+            target_field_id=m.target_field_id,
+            target_path=path,
+            note=m.note,
+            mapped=is_mapped(m.transform_type, count),
+            updated_at=m.updated_at,
+        )
+        for m, position, path, count in rows.all()
+    ]

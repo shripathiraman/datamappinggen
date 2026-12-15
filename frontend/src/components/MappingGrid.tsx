@@ -1,4 +1,4 @@
-import { ArrowRight, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, CircleHelp, TriangleAlert, X } from "lucide-react";
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 import { errorText } from "../api/client";
@@ -30,6 +30,9 @@ const draft = (targetFieldId: string): Mapping => ({
   source_field_ids: [],
   transform_type: "direct",
   rule: null,
+  note: null,
+  open_question: false,
+  mapped: false,
   warnings: [],
   audit: { created_at: "", created_by: null, updated_at: "", updated_by: null },
 });
@@ -38,6 +41,10 @@ const UNMAPPED: RowValue = { source_field_ids: [], transform_type: "direct", rul
 const valueOf = (m: Mapping | undefined): RowValue => (m ? { source_field_ids: m.source_field_ids, transform_type: m.transform_type, rule: m.rule } : UNMAPPED);
 /** A direct row with no sources is "not mapped": saving it removes the mapping. */
 const isUnmapped = (v: RowValue) => v.transform_type === "direct" && v.source_field_ids.length === 0;
+/** US-405: an unmapped row is only kept while it has a note or an open question. */
+const isEmpty = (m: Mapping) => isUnmapped(valueOf(m)) && !m.note && !m.open_question;
+/** A row's change in one save: its value (US-402) and/or its note and flag (US-405). */
+type RowChange = Pick<RowValue, "source_field_ids"> & Partial<RowValue> & { note?: string | null; open_question?: boolean };
 const sameValue = (a: RowValue, b: RowValue) =>
   a.transform_type === b.transform_type && (a.rule ?? "") === (b.rule ?? "") && a.source_field_ids.join() === b.source_field_ids.join();
 
@@ -89,13 +96,15 @@ interface SectionProps {
   canWrite: boolean;
   /** The grid's live counts for a hop, so the diagram follows edits made here. */
   onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number) => void;
+  /** Called after each save the server confirmed, so the flow's Open questions list can follow. */
+  onSaved?: () => void;
 }
 
 /**
  * US-401: the mapping grid of the selected hop. The hop lives in the URL (`?hop=<target node id>`),
  * so "Open mapping" links and the flow diagram's hops (US-304) land on it.
  */
-export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(function MappingSection({ flow, canWrite, onCounts }, headingRef) {
+export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(function MappingSection({ flow, canWrite, onCounts, onSaved }, headingRef) {
   const [params] = useSearchParams();
   const selected = selectedHop(flow.nodes, params.get("hop"));
   const highlight = params.get("mapping");
@@ -127,6 +136,7 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
           canWrite={canWrite}
           highlight={highlight}
           onCounts={onCounts}
+          onSaved={onSaved}
         />
       )}
     </section>
@@ -140,9 +150,10 @@ interface GridProps {
   canWrite: boolean;
   highlight: string | null;
   onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number) => void;
+  onSaved?: () => void;
 }
 
-function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: GridProps) {
+function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSaved }: GridProps) {
   const [hop, setHop] = useState<Hop | null>(null);
   const [mappings, setMappings] = useState<Map<string, Mapping>>(new Map());
   /** US-402: rows edited into a state that can't be saved yet (a concat with no rule). */
@@ -187,7 +198,8 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
   // diagram's count for this hop follows the grid.
   const leaves = rows.filter((r) => !r.hasChildren);
   // US-403: "not needed" rows are complete but aren't mappings.
-  const leafMappings = leaves.map((r) => mappings.get(r.field.id)).filter((m): m is Mapping => m !== undefined);
+  // US-405: a row that only holds a note or an open question isn't a mapping either.
+  const leafMappings = leaves.map((r) => mappings.get(r.field.id)).filter((m): m is Mapping => m !== undefined && !isUnmapped(valueOf(m)));
   const notNeededCount = leafMappings.filter((m) => m.transform_type === "not_needed").length;
   const mappedCount = leafMappings.length - notNeededCount;
   useEffect(() => {
@@ -239,10 +251,27 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
   }
 
   /**
+   * US-405: sets a row's note or open-question flag. Its sources, type and rule stay as saved
+   * (a half-done draft keeps waiting); an unmapped row is kept while it has either one.
+   */
+  function annotate(field: HopField, patch: { note?: string | null; open_question?: boolean }) {
+    const saved = mappings.get(field.id);
+    const done =
+      patch.open_question === true
+        ? `Flagged ${field.path} as an open question.`
+        : patch.open_question === false
+          ? `Resolved the open question on ${field.path}.`
+          : patch.note
+            ? `Saved the note on ${field.path}.`
+            : `Removed the note on ${field.path}.`;
+    void save(new Map([[field.id, { source_field_ids: saved?.source_field_ids ?? [], ...patch }]]), done);
+  }
+
+  /**
    * Saves some rows in one call. The grid shows the new values at once (so a second pick made
    * while the first is saving builds on it) and goes back to the old ones if the save fails.
    */
-  async function save(changed: Map<string, RowValue>, done: string): Promise<void> {
+  async function save(changed: Map<string, RowChange>, done: string): Promise<void> {
     const ids = [...changed.keys()];
     const tokens = new Map(ids.map((id) => [id, (saveSeq.current.get(id) ?? 0) + 1]));
     tokens.forEach((n, id) => saveSeq.current.set(id, n));
@@ -250,8 +279,9 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
     setMappings((old) => {
       const next = new Map(old);
       for (const [id, v] of changed) {
-        if (isUnmapped(v)) next.delete(id);
-        else next.set(id, { ...(old.get(id) ?? draft(id)), ...v, warnings: [] });
+        const m: Mapping = { ...(old.get(id) ?? draft(id)), ...v, warnings: [] };
+        if (isEmpty(m)) next.delete(id);
+        else next.set(id, m);
       }
       return next;
     });
@@ -281,6 +311,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
         return next;
       });
       if (ids.some(latest)) setNotice(done);
+      onSaved?.();
     } catch (err) {
       const current = ids.filter(latest);
       setMappings((old) => {
@@ -407,6 +438,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
               <th scope="col">Type</th>
               <th scope="col">Transformation</th>
               <th scope="col">Source fields ({source.dataset?.name})</th>
+              <th scope="col">Notes</th>
             </tr>
           </thead>
           <tbody>
@@ -464,6 +496,15 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts }: Grid
                     )}
                     {NO_SOURCE.has(value.transform_type) && rowErrors.get(f.id) && <span className="source-cell__error">{rowErrors.get(f.id)}</span>}
                     {m && !drafts.has(f.id) && <Warnings target={f.path} warnings={m.warnings} sourceById={sourceById} />}
+                  </td>
+                  <td className="mapping-grid__notes">
+                    <NoteCell
+                      field={f}
+                      note={m?.note ?? null}
+                      openQuestion={m?.open_question ?? false}
+                      readOnly={!canWrite}
+                      onChange={(patch) => annotate(f, patch)}
+                    />
                   </td>
                 </tr>
               );
@@ -782,6 +823,79 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
           Saved before types existed: a direct mapping takes one source. Choose concat or expression and write the rule.
         </span>
       )}
+    </div>
+  );
+}
+
+interface NoteProps {
+  field: HopField;
+  note: string | null;
+  openQuestion: boolean;
+  readOnly: boolean;
+  onChange: (patch: { note?: string | null; open_question?: boolean }) => void;
+}
+
+/**
+ * US-405: the row's open-question flag and its note. The flag is a toggle button; the note is
+ * saved on Enter or when it loses focus, like the rule.
+ */
+function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) {
+  const [text, setText] = useState(note ?? "");
+  // A saved or reverted note replaces what's in the box (as in TransformCell).
+  const [shown, setShown] = useState(note);
+  if (shown !== note) {
+    setShown(note);
+    setText(note ?? "");
+  }
+
+  if (readOnly) {
+    return (
+      <span className="note-cell">
+        {openQuestion && (
+          <span className="tag tag--question">
+            <CircleHelp aria-hidden size={14} /> Open question
+          </span>
+        )}
+        {note && <span className="note-cell__text">{note}</span>}
+      </span>
+    );
+  }
+
+  const commit = () => {
+    if (text.trim() !== (note ?? "").trim()) onChange({ note: text.trim() || null });
+  };
+  return (
+    <div className="note-cell">
+      <button
+        type="button"
+        className="btn btn--ghost btn--sm note-cell__flag"
+        aria-pressed={openQuestion}
+        aria-label={`Open question on ${field.path}`}
+        title={openQuestion ? "Open question: press again once it is answered" : "Flag as an open question"}
+        onClick={() => onChange({ open_question: !openQuestion })}
+      >
+        <CircleHelp aria-hidden size={16} />
+        <span aria-hidden>Open question</span>
+      </button>
+      <input
+        type="text"
+        className="note-cell__input"
+        aria-label={`Note for ${field.path}`}
+        placeholder="Add a note"
+        maxLength={4000}
+        value={text}
+        title={text || undefined}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          } else if (e.key === "Escape") {
+            setText(note ?? "");
+          }
+        }}
+      />
     </div>
   );
 }
