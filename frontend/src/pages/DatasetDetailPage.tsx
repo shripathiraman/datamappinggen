@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
@@ -162,12 +162,22 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
             </p>
             {dataset.description && <p className="page__lede">{dataset.description}</p>}
           </div>
-          <CanWrite>
-            <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
-              <Plus aria-hidden size={18} />
-              Add field
-            </button>
-          </CanWrite>
+          <div className="actions">
+            <a
+              href={`/api/datasets/${datasetId}/export.xlsx`}
+              download
+              className="btn btn--secondary"
+            >
+              <Download aria-hidden size={18} />
+              Export .xlsx
+            </a>
+            <CanWrite>
+              <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+                <Plus aria-hidden size={18} />
+                Add field
+              </button>
+            </CanWrite>
+          </div>
         </header>
       )}
 

@@ -547,10 +547,8 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 }
 .global-search__all:hover { text-decoration: underline; }
 
-.search-page__form { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
-.search-page__input-wrap { position: relative; flex: 1 1 320px; max-width: 560px; }
-.search-page__icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--text-2); pointer-events: none; }
-.search-page__input { width: 100%; padding-left: calc(var(--space-3) + 24px); }
+.search-page__form { display: flex; gap: var(--space-3); align-items: end; flex-wrap: wrap; }
+.search-page__input-wrap { flex: 1 1 320px; max-width: 560px; }
 .search-page__groups { display: grid; gap: var(--space-4); }
 .search-page__group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .search-page__truncated { font-size: var(--step--1); color: var(--text-2); }
@@ -574,15 +572,20 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .impact__summary { margin: 0; color: var(--text-2); font-size: var(--step--1); }
 .impact__summary strong { color: var(--text-1); }
 .impact__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.impact-picker__controls {
+  display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--space-3); align-items: end;
+}
+@media (max-width: 640px) { .impact-picker__controls { grid-template-columns: 1fr; } }
 .impact-picker__list {
   list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1);
   max-height: 260px; overflow-y: auto;
 }
 .impact-picker__item {
-  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
   padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--bg); color: var(--text-1); font: inherit; font-size: var(--step--1); text-align: left; cursor: pointer;
+  background: var(--bg); color: var(--text); font: inherit; font-size: var(--step--1); text-align: left; cursor: pointer;
 }
 .impact-picker__item:hover { border-color: var(--accent); }
+.impact-picker__item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .impact-picker__item--active { border-color: var(--accent); background: var(--surface); font-weight: 600; }
 .impact-picker__label { overflow-wrap: anywhere; }
