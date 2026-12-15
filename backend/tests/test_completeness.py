@@ -137,3 +137,28 @@ async def test_sources_sent_with_no_type_map_a_not_needed_row(admin: AsyncClient
         None,
         [api["order.name"]],
     )
+
+
+async def test_multiple_sources_sent_with_no_type_concat_a_not_needed_row(
+    admin: AsyncClient,
+) -> None:
+    """Like the grid, several sources turn a not-needed row into a concat when type is omitted."""
+    c = await chain(admin)
+    api, db = c.fields[1], c.fields[2]
+    await save(admin, c.hop(1), {db["status"]: _not_needed("Filled by the target system")})
+    hop = await save(
+        admin,
+        c.hop(1),
+        {
+            db["status"]: {
+                "source_field_ids": [api["order.name"], api["order.amount"]],
+                "rule": "Join with a space",
+            }
+        },
+    )
+    [m] = hop["mappings"]
+    assert (m["transform_type"], m["rule"], m["source_field_ids"]) == (
+        "concat",
+        "Join with a space",
+        [api["order.name"], api["order.amount"]],
+    )
