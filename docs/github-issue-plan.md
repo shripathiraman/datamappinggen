@@ -21,7 +21,7 @@
 | E4 | Field mapping & transformations | MVP1 | 7 |
 | E5 | Bulk import from Excel/CSV | MVP1 | 4 |
 | E6 | Schema auto-discovery | MVP1 | 6 |
-| E7 | Search, lineage & impact | MVP1 | 3 |
+| E7 | Search, lineage & impact | MVP1 | 4 |
 | E8 | Excel export | MVP1 | 3 |
 | E9 | Shared deployment & SSO | MVP2 | 4 |
 | E10 | Change control: versioning & approvals | MVP2 | 2 |
@@ -69,6 +69,7 @@
 | US-701 Global search | E7 Search, lineage & impact | P0 | MVP1 |
 | US-702 Field lineage | E7 Search, lineage & impact | P0 | MVP1 |
 | US-703 Impact report | E7 Search, lineage & impact | P0 | MVP1 |
+| US-704 Impact report menu and hub page | E7 Search, lineage & impact | P1 | MVP1 |
 | US-801 Export a flow | E8 Excel export | P0 | MVP1 |
 | US-802 Export a dataset | E8 Excel export | P1 | MVP1 |
 | US-803 Export a whole project | E8 Excel export | P1 | MVP1 |
@@ -86,4 +87,4 @@
 | US-1304 Limit repeated failed sign-ins | E13 Tech debt | P1 | MVP2 |
 | US-1305 Keep an audit log of deletes | E13 Tech debt | P1 | MVP2 |
 
-**Totals:** 13 epic issues, 52 stories (44 MVP1 and 2 MVP2 created as issues, 6 MVP2 listed in epics).
+**Totals:** 13 epic issues, 53 stories (45 MVP1 and 2 MVP2 created as issues, 6 MVP2 listed in epics).

@@ -1,4 +1,4 @@
-import { Boxes, FileSpreadsheet, FolderKanban, Network, PanelLeftClose, PanelLeftOpen, Search, Users } from "lucide-react";
+import { Activity, Boxes, FileSpreadsheet, FolderKanban, Network, PanelLeftClose, PanelLeftOpen, Search, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthContext";
@@ -90,6 +90,10 @@ export function AppShell() {
           <NavLink to="/import" className="rail__link">
             <FileSpreadsheet aria-hidden size={18} />
             <span className="rail__label">Import</span>
+          </NavLink>
+          <NavLink to="/impact" className="rail__link">
+            <Activity aria-hidden size={18} />
+            <span className="rail__label">Impact</span>
           </NavLink>
           {isAdmin && (
             <NavLink to="/users" className="rail__link">
