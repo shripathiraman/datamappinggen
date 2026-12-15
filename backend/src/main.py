@@ -11,6 +11,7 @@ from src.catalogue.router import datasets_router, fields_router, search_router
 from src.catalogue.router import router as catalogue_router
 from src.config import settings
 from src.database import SessionFactory
+from src.exports.router import router as exports_router
 from src.health.router import router as health_router
 from src.impact.router import router as impact_router
 from src.imports.router import router as imports_router
@@ -71,5 +72,6 @@ for r in (
     lineage_router,
     impact_router,
     imports_router,
+    exports_router,
 ):
     app.include_router(r, prefix="/api")
