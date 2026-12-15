@@ -561,3 +561,10 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .search-page__link:hover .search-page__title { color: var(--accent); text-decoration: underline; }
 .search-page__title { font-weight: 600; overflow-wrap: anywhere; }
 .search-page__desc { margin: var(--space-1) 0 0; font-size: var(--step--1); color: var(--text-2); }
+
+/* Field lineage (US-702) */
+.lineage__toolbar { display: flex; justify-content: flex-end; }
+.lineage__field-link { color: var(--text-1); text-decoration: none; overflow-wrap: anywhere; }
+.lineage__field-link:hover { color: var(--accent); text-decoration: underline; }
+.lineage__cycle { margin-inline-start: var(--space-1); color: var(--warn, #9a6700); border-color: var(--warn, #9a6700); }
+.lineage__rule { display: block; margin-top: var(--space-1); font-size: 0.78rem; color: var(--text-2); }

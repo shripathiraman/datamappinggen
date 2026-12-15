@@ -13,6 +13,7 @@ import { Dialog } from "../components/Dialog";
 import { CheckboxField, TextArea, TextField } from "../components/Field";
 import { Tabs } from "../components/Tabs";
 import { UsedIn } from "../components/UsedIn";
+import { FieldLineage } from "../components/FieldLineage";
 import { DatasetKindBadge } from "./SystemDetailPage";
 
 /** Common types across databases, APIs and files. Free text: any type a system uses is fine. */
@@ -311,6 +312,10 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                 ),
               },
               { name: "Used in", panel: <UsedIn path={`/fields/${selected.id}/usage`} noun="field" /> },
+              {
+                name: "Lineage",
+                panel: <FieldLineage fieldId={selected.id} showFullPageLink />,
+              },
             ]}
           />
         )}

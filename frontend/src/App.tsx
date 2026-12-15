@@ -4,6 +4,7 @@ import { RequireAdmin, RequireAuth } from "./auth/guards";
 import { AppShell } from "./components/AppShell";
 import { CataloguePage } from "./pages/CataloguePage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
+import { FieldLineagePage } from "./pages/FieldLineagePage";
 import { FlowPage } from "./pages/FlowPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { HomePage } from "./pages/HomePage";
@@ -37,6 +38,7 @@ export function App() {
             <Route path="systems" element={<SystemsPage />} />
             <Route path="systems/:systemId" element={<SystemDetailPage />} />
             <Route path="datasets/:datasetId" element={<DatasetDetailPage />} />
+            <Route path="fields/:fieldId/lineage" element={<FieldLineagePage />} />
             <Route path="import" element={<ImportPage />} />
             <Route path="search" element={<SearchPage />} />
             <Route

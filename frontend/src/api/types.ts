@@ -302,3 +302,34 @@ export interface GlobalSearchResult {
   fields: SearchGroup<FieldSearchHit>;
   flows: SearchGroup<FlowSearchHit>;
 }
+
+export interface LineageFieldRef {
+  id: string;
+  name: string;
+  path: string;
+  data_type: string;
+  dataset_id: string;
+  dataset_name: string;
+  system_id: string;
+  system_name: string;
+}
+
+export interface LineageHopEdge {
+  hop: number;
+  mapping_id: string;
+  flow: FlowRef;
+  source_node: NodeRef;
+  target_node: NodeRef;
+  source_field: LineageFieldRef;
+  target_field: LineageFieldRef;
+  transform_type: string;
+  rule: string | null;
+  is_cycle: boolean;
+}
+
+export interface FieldLineage {
+  field: LineageFieldRef;
+  upstream: LineageHopEdge[];
+  downstream: LineageHopEdge[];
+  has_cycles: boolean;
+}
