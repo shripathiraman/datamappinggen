@@ -2,7 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, apiCall, createUser, settleAnimations, signIn, signOut, unique } from "./helpers";
 
-// US-503 (#32): import one hop's mappings from Excel/CSV on the flow page. Setup goes through the API.
+// US-503 (#32): import one hop's mappings from Excel/CSV, on the flow page or on the Import page
+// after picking project, flow and hop. Setup goes through the API.
 
 interface Created {
   id: string;
@@ -157,4 +158,23 @@ test("US-503: the Import page imports a mappings file after picking project, flo
   await expect(section.getByRole("status")).toContainText("Imported: 1 new mapping");
   await section.getByRole("link", { name: "Open this hop's mappings" }).click();
   await expect(page.getByText("1 of 3 target fields mapped. 33% complete.")).toBeVisible();
+});
+
+test("US-503: on the Import page a failed flow load can be retried", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { flow } = await seedFlow(page);
+  const project = await apiCall<{ project_name: string }>(page, "GET", `/flows/${flow.id}`);
+  let fail = true;
+  await page.route(`**/api/flows/${flow.id}`, (route) => (fail ? route.fulfill({ status: 500, body: "{}" }) : route.fallback()));
+  await page.goto("/import");
+  const section = page.getByRole("region", { name: "Import mappings" });
+  await section.getByLabel("Project").selectOption({ label: project.project_name });
+  await section.getByLabel("Flow").selectOption({ label: "Customers" });
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByLabel("Hop")).toContainText("Couldn't load the flow");
+  fail = false;
+  await section.getByRole("button", { name: "Try again" }).click();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await section.getByLabel("Hop").selectOption({ index: 1 });
+  await expect(section.getByLabel("Mappings file")).toBeVisible();
 });

@@ -6,6 +6,9 @@ import type { Flow, FlowNode, FlowSummary, Project } from "../api/types";
 import { SelectField } from "./Field";
 import { MappingImport } from "./MappingImport";
 
+/** A load for one pick: its value, or why it failed. */
+type Loaded<T> = { pick: number } & ({ value: T; error?: undefined } | { value?: undefined; error: string });
+
 const nodeName = (n: FlowNode) => `${n.position}. ${n.dataset?.name ?? n.node_type}`;
 
 /**
@@ -14,19 +17,22 @@ const nodeName = (n: FlowNode) => `${n.position}. ${n.dataset?.name ?? n.node_ty
  */
 export function HopMappingImport() {
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
   const [projectId, setProjectId] = useState("");
-  // Loaded lists remember which choice they belong to, so a new choice shows "Loading…" at once.
-  const [loadedFlows, setFlows] = useState<{ projectId: string; flows: FlowSummary[] } | null>(null);
   const [flowId, setFlowId] = useState("");
-  const [loadedFlow, setFlow] = useState<Flow | null>(null);
   const [hopTarget, setHopTarget] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  // Bumped by a new pick and by "Try again". A load or error counts only for the pick it was made
+  // for, so a new pick never shows an old flow, list or error.
+  const [projectPick, setProjectPick] = useState(0);
+  const [flowPick, setFlowPick] = useState(0);
+  const [loadedFlows, setFlows] = useState<Loaded<FlowSummary[]> | null>(null);
+  const [loadedFlow, setFlow] = useState<Loaded<Flow> | null>(null);
 
   useEffect(() => {
     let current = true;
     api<Project[]>("/projects").then(
       (p) => current && setProjects(p),
-      (e) => current && setError(errorText(e)),
+      (e) => current && setProjectsError(errorText(e)),
     );
     return () => {
       current = false;
@@ -37,31 +43,36 @@ export function HopMappingImport() {
     if (!projectId) return;
     let current = true;
     api<FlowSummary[]>(`/projects/${projectId}/flows`).then(
-      (f) => current && setFlows({ projectId, flows: f }),
-      (e) => current && setError(errorText(e)),
+      (f) => current && setFlows({ pick: projectPick, value: f }),
+      (e) => current && setFlows({ pick: projectPick, error: errorText(e) }),
     );
     return () => {
       current = false;
     };
-  }, [projectId]);
+  }, [projectId, projectPick]);
 
   useEffect(() => {
     if (!flowId) return;
     let current = true;
     api<Flow>(`/flows/${flowId}`).then(
-      (f) => current && setFlow(f),
-      (e) => current && setError(errorText(e)),
+      (f) => current && setFlow({ pick: flowPick, value: f }),
+      (e) => current && setFlow({ pick: flowPick, error: errorText(e) }),
     );
     return () => {
       current = false;
     };
-  }, [flowId]);
+  }, [flowId, flowPick]);
 
-  const flows = loadedFlows?.projectId === projectId ? loadedFlows.flows : null;
-  const flow = loadedFlow?.id === flowId ? loadedFlow : null;
+  const flowsNow = loadedFlows?.pick === projectPick ? loadedFlows : null;
+  const flowNow = flowId && loadedFlow?.pick === flowPick ? loadedFlow : null;
+  const flows = flowsNow?.value ?? null;
+  const flow = flowNow?.value ?? null;
+  const loadError = flowsNow?.error ?? flowNow?.error ?? null;
   const hops = flow ? flowHops(flow.nodes) : [];
   const hop = hops.find(([, t]) => t.id === hopTarget);
   const linked = hop && hop[0].dataset && hop[1].dataset;
+  const flowsLoading = projectId !== "" && !flowsNow;
+  const flowLoading = flowId !== "" && !flowNow;
 
   return (
     <section className="import-template" aria-labelledby="mapping-import">
@@ -71,10 +82,18 @@ export function HopMappingImport() {
         </h2>
         <p className="muted">A mappings file fills one hop of one flow. Pick the hop, then upload the file. You see what each row will do before anything is saved.</p>
       </div>
-      {error && (
+      {projectsError && (
         <p className="alert alert--error" role="alert">
-          {error}
+          {projectsError}
         </p>
+      )}
+      {loadError && (
+        <div className="alert alert--error" role="alert">
+          <p>{loadError}</p>
+          <button type="button" className="btn btn--secondary" onClick={() => (flowsNow?.error ? setProjectPick : setFlowPick)((n) => n + 1)}>
+            Try again
+          </button>
+        </div>
       )}
       <div className="import-upload">
         <SelectField
@@ -85,6 +104,8 @@ export function HopMappingImport() {
             setProjectId(e.target.value);
             setFlowId("");
             setHopTarget("");
+            setProjectPick((n) => n + 1);
+            setFlowPick((n) => n + 1);
           }}
         >
           <option value="">{projects ? "Choose a project" : "Loading…"}</option>
@@ -101,9 +122,10 @@ export function HopMappingImport() {
           onChange={(e) => {
             setFlowId(e.target.value);
             setHopTarget("");
+            setFlowPick((n) => n + 1);
           }}
         >
-          <option value="">{projectId && !flows ? "Loading…" : flows?.length === 0 ? "This project has no flows" : "Choose a flow"}</option>
+          <option value="">{flowsLoading ? "Loading…" : flowsNow?.error ? "Couldn't load flows" : flows?.length === 0 ? "This project has no flows" : "Choose a flow"}</option>
           {flows?.map((f) => (
             <option key={f.id} value={f.id}>
               {f.name}
@@ -111,7 +133,7 @@ export function HopMappingImport() {
           ))}
         </SelectField>
         <SelectField label="Hop" value={hopTarget} disabled={!flow || hops.length === 0} onChange={(e) => setHopTarget(e.target.value)}>
-          <option value="">{flowId && !flow ? "Loading…" : flow && hops.length === 0 ? "This flow has fewer than two nodes" : "Choose a hop"}</option>
+          <option value="">{flowLoading ? "Loading…" : flowNow?.error ? "Couldn't load the flow" : flow && hops.length === 0 ? "This flow has fewer than two nodes" : "Choose a hop"}</option>
           {hops.map(([s, t]) => (
             <option key={t.id} value={t.id}>
               {nodeName(s)} to {nodeName(t)}
