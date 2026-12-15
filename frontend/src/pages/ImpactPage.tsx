@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import type { SearchHit, SearchResult } from "../api/types";
+import { SelectField, TextField } from "../components/Field";
 import { ImpactReport } from "../components/ImpactReport";
 
 const DEBOUNCE_MS = 200;
 
 /**
- * US-703: Top-level Impact Report hub reachable from the main navigation rail.
+ * US-704: Top-level Impact Report hub reachable from the main navigation rail.
  * Lets a tech lead search for any dataset or field and inspect/export its impact report directly.
  */
 export function ImpactPage() {
@@ -17,6 +18,7 @@ export function ImpactPage() {
   const idParam = params.get("id") ?? "";
 
   const [query, setQuery] = useState("");
+  const [entityFilter, setEntityFilter] = useState<"" | "dataset" | "field">("");
   const [debounced, setDebounced] = useState("");
   const [result, setResult] = useState<SearchResult | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -29,8 +31,12 @@ export function ImpactPage() {
   useEffect(() => {
     let current = true;
     const qs = new URLSearchParams({ limit: "12" });
-    qs.append("entity", "dataset");
-    qs.append("entity", "field");
+    if (entityFilter) {
+      qs.append("entity", entityFilter);
+    } else {
+      qs.append("entity", "dataset");
+      qs.append("entity", "field");
+    }
     if (debounced) qs.set("q", debounced);
 
     api<SearchResult>(`/catalogue/search?${qs.toString()}`).then(
@@ -44,7 +50,7 @@ export function ImpactPage() {
     return () => {
       current = false;
     };
-  }, [debounced]);
+  }, [debounced, entityFilter]);
 
   function selectHit(hit: SearchHit) {
     const kind = hit.entity === "field" ? "field" : "dataset";
@@ -61,18 +67,28 @@ export function ImpactPage() {
       </header>
 
       <section className="panel stack stack--tight" aria-label="Choose a dataset or field">
-        <div className="search-page__input-wrap">
-          <Search aria-hidden size={18} className="search-page__icon" />
-          <input
-            type="search"
-            className="input search-page__input"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter datasets or fields by name, path or description…"
-            aria-label="Filter datasets or fields"
-            autoComplete="off"
-            maxLength={200}
-          />
+        <div className="impact-picker__controls">
+          <div className="filters__text">
+            <TextField
+              label="Filter datasets or fields"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="e.g. customer_id or Customers"
+              autoComplete="off"
+              maxLength={200}
+            />
+            <Search aria-hidden size={18} className="filters__icon" />
+          </div>
+          <SelectField
+            label="Show"
+            value={entityFilter}
+            onChange={(e) => setEntityFilter(e.target.value as "" | "dataset" | "field")}
+          >
+            <option value="">Datasets &amp; Fields</option>
+            <option value="dataset">Datasets</option>
+            <option value="field">Fields</option>
+          </SelectField>
         </div>
 
         {searchError && (

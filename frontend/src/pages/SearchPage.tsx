@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { fetchGlobalSearch, totalSearchHits } from "../api/search";
 import { DATASET_KIND_LABEL, SYSTEM_KIND_LABEL, type GlobalSearchResult } from "../api/types";
+import { TextField } from "../components/Field";
 
 const PAGE_LIMIT = 25;
 
@@ -58,18 +59,17 @@ export function SearchPage() {
       </header>
 
       <form className="search-page__form" role="search" aria-label="Search workspace" onSubmit={handleSubmit}>
-        <div className="search-page__input-wrap">
-          <Search aria-hidden size={18} className="search-page__icon" />
-          <input
+        <div className="filters__text search-page__input-wrap">
+          <TextField
+            label="Search workspace"
             type="search"
-            className="input search-page__input"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Search systems, datasets, fields, flows…"
-            aria-label="Search query"
             maxLength={200}
             autoComplete="off"
           />
+          <Search aria-hidden size={18} className="filters__icon" />
         </div>
         <button type="submit" className="btn btn--primary">
           Search
