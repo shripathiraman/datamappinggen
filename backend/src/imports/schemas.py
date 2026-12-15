@@ -1,3 +1,5 @@
+from typing import Literal
+
 from src.imports.templates import TemplateKind
 from src.schemas import CustomModel
 
@@ -17,3 +19,34 @@ class TemplateOut(CustomModel):
     xlsx_url: str
     csv_url: str
     columns: list[TemplateColumnOut]
+
+
+class FieldImportRow(CustomModel):
+    """US-502: what the import does (or did) with one row of the file."""
+
+    row: int
+    system: str
+    dataset: str
+    path: str
+    status: Literal["new", "update", "unchanged", "error"]
+    messages: list[str]
+    creates_system: bool
+    creates_dataset: bool
+    creates_parents: list[str]
+
+
+class FieldImportCounts(CustomModel):
+    new: int
+    update: int
+    unchanged: int
+    error: int
+
+
+class FieldImportResult(CustomModel):
+    """``committed`` is false for a preview: nothing was saved."""
+
+    committed: bool
+    counts: FieldImportCounts
+    systems_created: list[str]
+    datasets_created: list[str]
+    rows: list[FieldImportRow]

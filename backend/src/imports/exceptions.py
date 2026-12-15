@@ -1,0 +1,20 @@
+from src.exceptions import Conflict, DetailedHTTPException
+
+
+class ImportFileInvalid(DetailedHTTPException):
+    """The file as a whole can't be imported (wrong format, header, size); rows are not read."""
+
+    STATUS_CODE = 422
+    DETAIL = "This file can't be imported"
+
+
+class ImportFileTooLarge(DetailedHTTPException):
+    STATUS_CODE = 413
+    DETAIL = "The file is larger than 5 MB. Split it into smaller files."
+
+
+class CatalogueChangedDuringImport(Conflict):
+    DETAIL = (
+        "Someone changed the catalogue while the import ran, so nothing was saved. "
+        "Preview the file again, then import."
+    )

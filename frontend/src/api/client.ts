@@ -42,10 +42,12 @@ function messageFrom(body: unknown, status: number): string {
   return status >= 500 ? "The server hit an error. Try again in a moment." : "Request failed";
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+/** `file` sends the bytes as the request body (uploads); otherwise `body` is sent as JSON. */
+export async function api<T>(path: string, init: { method?: string; body?: unknown; file?: Blob } = {}): Promise<T> {
   const method = init.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  if (init.file !== undefined) headers["Content-Type"] = "application/octet-stream";
+  else if (init.body !== undefined) headers["Content-Type"] = "application/json";
   if (!SAFE.has(method)) {
     const csrf = readCookie(CSRF_COOKIE);
     if (csrf) headers["X-CSRF-Token"] = decodeURIComponent(csrf);
@@ -54,7 +56,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     method,
     headers,
     credentials: "same-origin",
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    body: init.file ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
   });
   if (res.status === 204) return undefined as T;
   const body: unknown = await res.json().catch(() => null);

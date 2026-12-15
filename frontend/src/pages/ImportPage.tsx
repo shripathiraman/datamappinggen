@@ -2,11 +2,13 @@ import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api/client";
 import type { ImportTemplate } from "../api/imports";
+import { CanWrite } from "../auth/guards";
+import { FieldImport } from "../components/FieldImport";
 
 /**
  * US-501: download the Excel and CSV templates for fields and mappings, and read what each
  * column means. The Excel file carries the same guide on its README sheet; CSV has no sheets,
- * so this page is where CSV users find it.
+ * so this page is where CSV users find it. US-502: editors upload a fields file here.
  */
 export function ImportPage() {
   const [templates, setTemplates] = useState<ImportTemplate[] | null>(null);
@@ -31,6 +33,10 @@ export function ImportPage() {
           Prepare fields and mappings offline in Excel or CSV. Download a template, keep its header row, and replace the example row with your own.
         </p>
       </header>
+
+      <CanWrite>
+        <FieldImport />
+      </CanWrite>
 
       {!templates && !error && (
         <p className="muted" role="status">

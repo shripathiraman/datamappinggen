@@ -1,10 +1,25 @@
-"""E5 bulk import. US-501: template downloads and the column guide the import page shows."""
+"""E5 bulk import. US-501: template downloads and the column guide the import page shows.
+US-502: preview and import of catalogue fields."""
 
-from fastapi import APIRouter, Request, Response
+from collections import Counter
+from dataclasses import asdict
+from typing import Annotated
 
-from src.auth.dependencies import CurrentUser
-from src.imports.schemas import TemplateColumnOut, TemplateOut
-from src.imports.templates import TEMPLATES, Template, TemplateKind, to_csv, to_xlsx
+from fastapi import APIRouter, Query, Request, Response
+from sqlalchemy.exc import IntegrityError
+
+from src.auth.dependencies import CurrentUser, DbSession, Writer
+from src.imports.exceptions import CatalogueChangedDuringImport, ImportFileTooLarge
+from src.imports.fields import FieldImporter, ImportOutcome
+from src.imports.reader import MAX_BYTES, read_table
+from src.imports.schemas import (
+    FieldImportCounts,
+    FieldImportResult,
+    FieldImportRow,
+    TemplateColumnOut,
+    TemplateOut,
+)
+from src.imports.templates import FIELDS, TEMPLATES, Template, TemplateKind, to_csv, to_xlsx
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -74,3 +89,80 @@ async def download_csv_template(kind: TemplateKind, _: CurrentUser) -> Response:
     import page and in the Excel template's README sheet."""
     t = TEMPLATES[kind]
     return _download(to_csv(t), "text/csv; charset=utf-8", f"{t.filename_stem}.csv")
+
+
+# --- US-502 field import ----------------------------------------------------------------------
+
+_UPLOAD_BODY = {
+    "required": True,
+    "description": "The file's bytes as the request body: an .xlsx workbook or a CSV file.",
+    "content": {
+        _XLSX: {"schema": {"type": "string", "format": "binary"}},
+        "text/csv": {"schema": {"type": "string", "format": "binary"}},
+        "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+    },
+}
+CreateMissing = Annotated[
+    bool, Query(description="Create systems and datasets the file names but the catalogue lacks.")
+]
+
+
+async def _read_body(request: Request) -> bytes:
+    """The raw upload, refused past MAX_BYTES without reading the rest."""
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MAX_BYTES:
+        raise ImportFileTooLarge()
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BYTES:
+            raise ImportFileTooLarge()
+    return bytes(body)
+
+
+def _result(outcome: ImportOutcome, committed: bool) -> FieldImportResult:
+    counts = Counter(r.status for r in outcome.rows)
+    return FieldImportResult(
+        committed=committed,
+        counts=FieldImportCounts(**{s: counts[s] for s in FieldImportCounts.model_fields}),
+        systems_created=outcome.systems_created,
+        datasets_created=outcome.datasets_created,
+        rows=[FieldImportRow(**asdict(r)) for r in outcome.rows],
+    )
+
+
+async def _import_fields(
+    request: Request, db: DbSession, create_missing: bool, commit: bool
+) -> FieldImportResult:
+    table = read_table(await _read_body(request), FIELDS.sheet)
+    try:
+        outcome = await FieldImporter(db, create_missing).run(table)
+        if commit:
+            await db.commit()
+        else:
+            await db.rollback()
+    except IntegrityError as e:  # a name or path written by someone else meanwhile
+        await db.rollback()
+        raise CatalogueChangedDuringImport() from e
+    return _result(outcome, committed=commit)
+
+
+@router.post(
+    "/fields/preview", response_model=FieldImportResult, openapi_extra={"requestBody": _UPLOAD_BODY}
+)
+async def preview_field_import(
+    request: Request, _: Writer, db: DbSession, create_missing: CreateMissing = False
+) -> FieldImportResult:
+    """US-502 AC1: every row marked new, update, unchanged or error. Saves nothing."""
+    return await _import_fields(request, db, create_missing, commit=False)
+
+
+@router.post(
+    "/fields", response_model=FieldImportResult, openapi_extra={"requestBody": _UPLOAD_BODY}
+)
+async def import_fields(
+    request: Request, _: Writer, db: DbSession, create_missing: CreateMissing = False
+) -> FieldImportResult:
+    """US-502 AC2-4: writes the valid rows in one transaction and skips the rest. The file is
+    checked again rather than trusting an earlier preview, since the catalogue may have moved."""
+    return await _import_fields(request, db, create_missing, commit=True)
