@@ -26,6 +26,7 @@ from src.mappings.schemas import (
     HopSave,
     MappingOut,
     MappingRow,
+    MappingSuggestion,
     MappingWarning,
     OpenQuestion,
 )
@@ -147,6 +148,56 @@ async def get_hop(
         target_fields=target_fields,
         mappings=await _mapping_outs(db, mappings, source_fields, target_fields),
     )
+
+
+def _name_key(name: str) -> str:
+    """US-406: ignore case and separators so customer_id matches CustomerId."""
+    return "".join(char for char in name.casefold() if char.isalnum())
+
+
+async def mapping_suggestions(
+    db: AsyncSession, flow_id: uuid.UUID, source_id: uuid.UUID, target_id: uuid.UUID
+) -> list[MappingSuggestion]:
+    """Return unique normalized-name matches for unmapped leaf fields in an adjacent hop."""
+    hop = await get_hop(db, flow_id, source_id, target_id)
+    source_parents = {f.parent_field_id for f in hop.source_fields if f.parent_field_id}
+    target_parents = {f.parent_field_id for f in hop.target_fields if f.parent_field_id}
+    source_by_key: dict[str, list[HopField]] = {}
+    for field in hop.source_fields:
+        if field.id in source_parents:
+            continue
+        key = _name_key(field.name)
+        if key:
+            source_by_key.setdefault(key, []).append(field)
+
+    target_key_counts: dict[str, int] = {}
+    for field in hop.target_fields:
+        if field.id in target_parents:
+            continue
+        key = _name_key(field.name)
+        if key:
+            target_key_counts[key] = target_key_counts.get(key, 0) + 1
+
+    mapped_targets = {m.target_field_id for m in hop.mappings if m.mapped}
+    suggestions: list[MappingSuggestion] = []
+    for target in hop.target_fields:
+        if target.id in target_parents or target.id in mapped_targets:
+            continue
+        key = _name_key(target.name)
+        matches = source_by_key.get(key, [])
+        # Duplicate source names that normalize the same way are ambiguous. Leave them for a
+        # person to choose in the existing source picker instead of suggesting arbitrarily.
+        if key and target_key_counts[key] == 1 and len(matches) == 1:
+            source = matches[0]
+            suggestions.append(
+                MappingSuggestion(
+                    target_field_id=target.id,
+                    target_path=target.path,
+                    source_field_id=source.id,
+                    source_path=source.path,
+                )
+            )
+    return suggestions
 
 
 async def _sources_of(

@@ -104,6 +104,27 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   await expect(page.getByText("0 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 });
 
+test("US-406 AC1+AC2: accept normalized-name suggestions only for unmapped rows", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { flow, target } = await seedFlow(page);
+  await apiCall(page, "POST", `/datasets/${target.id}/fields`, { path: "CustomerId", data_type: "VARCHAR" });
+  await page.goto(`/flows/${flow.id}`);
+
+  const apply = page.getByRole("button", { name: "Apply all 2 suggestions" });
+  await expect(apply).toBeVisible();
+  // Keep the existing email match; applying the remaining suggestion must not rewrite this row.
+  await cell(page, "customer.email").fill("email");
+  await cell(page, "customer.email").press("Enter");
+  await expect(chips(page, "customer.email")).toHaveText(["customer.email"]);
+  await expect(page.getByRole("button", { name: "Apply all 1 suggestions" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Apply all 1 suggestions" }).click();
+  await expect(page.getByRole("status").getByText("Applied 1 name suggestion.")).toBeVisible();
+  await expect(chips(page, "CustomerId")).toHaveText(["customer_id"]);
+  await expect(chips(page, "customer.email")).toHaveText(["customer.email"]);
+  await expect(page.getByRole("button", { name: /Apply all/ })).toHaveCount(0);
+});
+
 test("US-401 AC4: Tab moves down the grid and a pasted Excel column fills row by row", async ({ page }) => {
   await signIn(page, ADMIN.username, ADMIN.password);
   const { flow } = await seedFlow(page);

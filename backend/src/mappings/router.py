@@ -4,7 +4,7 @@ from fastapi import APIRouter
 
 from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.mappings import service
-from src.mappings.schemas import HopOut, HopSave, OpenQuestion
+from src.mappings.schemas import HopOut, HopSave, MappingSuggestion, OpenQuestion
 
 router = APIRouter(tags=["mappings"])
 
@@ -27,6 +27,18 @@ async def get_hop(
 ) -> HopOut:
     """US-401: both datasets' fields and the mappings of one hop (node N → node N+1)."""
     return await service.get_hop(db, flow_id, source_node_id, target_node_id)
+
+
+@router.get(f"{_HOP}/suggestions", response_model=list[MappingSuggestion], responses=_INVALID)
+async def get_mapping_suggestions(
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    _: CurrentUser,
+    db: DbSession,
+) -> list[MappingSuggestion]:
+    """US-406: suggest unique normalized-name matches for unmapped target fields."""
+    return await service.mapping_suggestions(db, flow_id, source_node_id, target_node_id)
 
 
 @router.put(f"{_HOP}/mappings", response_model=HopOut, responses=_INVALID)

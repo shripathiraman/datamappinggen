@@ -69,6 +69,15 @@ class HopOut(CustomModel):
     mappings: list[MappingOut]
 
 
+class MappingSuggestion(CustomModel):
+    """US-406: an unambiguous exact field-name match for an unmapped target leaf."""
+
+    target_field_id: uuid.UUID
+    target_path: str
+    source_field_id: uuid.UUID
+    source_path: str
+
+
 class MappingRow(CustomModel):
     target_field_id: uuid.UUID
     source_field_ids: list[uuid.UUID] | None = Field(
