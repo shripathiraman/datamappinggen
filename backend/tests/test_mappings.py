@@ -27,6 +27,51 @@ async def test_hop_lists_target_fields_as_tree_and_source_fields(
     assert hop["mappings"] == []
 
 
+async def test_suggest_mappings_by_normalized_name_only_for_unmapped_targets(
+    admin: AsyncClient,
+) -> None:
+    """US-406 AC1: case and separators are ignored; mapped and ambiguous rows are skipped."""
+    c = await chain(admin)
+    source = await admin.post(
+        f"/api/datasets/{c.datasets[0]['id']}/fields",
+        json={"path": "CustomerId", "data_type": "string"},
+    )
+    target = await admin.post(
+        f"/api/datasets/{c.datasets[1]['id']}/fields",
+        json={"path": "customer_id", "data_type": "string"},
+    )
+    assert source.status_code == target.status_code == 201
+    source_id, target_id = source.json()["id"], target.json()["id"]
+
+    # The existing email match is omitted once mapped.
+    await save(admin, c.hop(0), {c.fields[1]["order.email"]: [c.fields[0]["customer.email"]]})
+    r = await admin.get(f"{c.hop(0)}/suggestions")
+    assert r.status_code == 200, r.text
+    pairs = {(s["target_field_id"], s["source_field_id"]) for s in r.json()}
+    assert (target_id, source_id) in pairs
+    assert (c.fields[1]["order.email"], c.fields[0]["customer.email"]) not in pairs
+
+    # A second target with the same normalized name makes a one-to-many match ambiguous.
+    nested_target = await admin.post(
+        f"/api/datasets/{c.datasets[1]['id']}/fields",
+        json={"path": "other.customer_id", "data_type": "string"},
+    )
+    assert nested_target.status_code == 201
+    r = await admin.get(f"{c.hop(0)}/suggestions")
+    assert r.status_code == 200, r.text
+    assert target_id not in {s["target_field_id"] for s in r.json()}
+
+    # A second source whose name normalizes identically also makes the match ambiguous.
+    duplicate = await admin.post(
+        f"/api/datasets/{c.datasets[0]['id']}/fields",
+        json={"path": "customer-id", "data_type": "string"},
+    )
+    assert duplicate.status_code == 201
+    r = await admin.get(f"{c.hop(0)}/suggestions")
+    assert r.status_code == 200, r.text
+    assert target_id not in {s["target_field_id"] for s in r.json()}
+
+
 async def test_save_sets_ordered_sources_and_empty_list_removes(admin: AsyncClient) -> None:
     """AC2 (API side): one or several source fields per target row, kept in pick order."""
     c = await chain(admin)

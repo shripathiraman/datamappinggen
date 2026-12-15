@@ -13,6 +13,7 @@ import {
   type Hop,
   type HopField,
   type Mapping,
+  type MappingSuggestion,
   type MappingWarning,
   type RowValue,
   type TransformType,
@@ -165,6 +166,9 @@ interface GridProps {
 
 function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSaved }: GridProps) {
   const [hop, setHop] = useState<Hop | null>(null);
+  const [suggestions, setSuggestions] = useState<MappingSuggestion[]>([]);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
+  const [applyingSuggestions, setApplyingSuggestions] = useState(false);
   const [mappings, setMappings] = useState<Map<string, Mapping>>(new Map());
   /** US-402: rows edited into a state that can't be saved yet (a concat with no rule). */
   const [drafts, setDrafts] = useState<Map<string, RowValue>>(new Map());
@@ -188,13 +192,19 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
         const loaded = new Map(h.mappings.map((m) => [m.target_field_id, m]));
         confirmed.current = new Map(loaded);
         setMappings(loaded);
+        if (canWrite && h.source_node.dataset && h.target_node.dataset) {
+          hopApi.suggestions(flowId, source.id, target.id).then(
+            (matches) => current && setSuggestions(matches),
+            (e) => current && setSuggestionError(errorText(e)),
+          );
+        }
       },
       (e) => current && setLoadError(errorText(e)),
     );
     return () => {
       current = false;
     };
-  }, [flowId, source.id, target.id]);
+  }, [canWrite, flowId, source.id, target.id]);
 
   const rows = useMemo(() => (hop ? treeRows(hop.target_fields) : []), [hop]);
   const sourceById = useMemo(() => new Map((hop?.source_fields ?? []).map((f) => [f.id, f])), [hop]);
@@ -414,6 +424,25 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   const nested = rows.some((r) => r.depth > 0);
   const warned = rows.filter((r) => !drafts.has(r.field.id) && (mappings.get(r.field.id)?.warnings.length ?? 0) > 0).length;
   const percent = completeness(mappedCount + notNeededCount, leaves.length);
+  const availableSuggestions = canWrite
+    ? suggestions.filter((s) => !drafts.has(s.target_field_id) && !saving.has(s.target_field_id) && !mappings.get(s.target_field_id)?.mapped)
+    : [];
+
+  async function applySuggestions() {
+    const changed = new Map<string, RowChange>();
+    for (const suggestion of availableSuggestions) {
+      const current = valueFor(suggestion.target_field_id);
+      const next = applyEdit(current, { source_field_ids: [suggestion.source_field_id] });
+      if (!ruleProblem(next)) changed.set(suggestion.target_field_id, next);
+    }
+    if (!changed.size) return;
+    setApplyingSuggestions(true);
+    try {
+      await save(changed, `Applied ${changed.size} name ${changed.size === 1 ? "suggestion" : "suggestions"}.`);
+    } finally {
+      setApplyingSuggestions(false);
+    }
+  }
   return (
     <div className="stack stack--tight">
       <p className="muted">
@@ -427,6 +456,27 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
         <p className="mapping-warnings__summary">
           <TriangleAlert aria-hidden size={16} /> {warned} {warned === 1 ? "row has" : "rows have"} a type or length warning. They are saved; check them before go-live.
         </p>
+      )}
+      {canWrite && suggestionError && (
+        <p className="alert alert--warn" role="status">Name suggestions are unavailable: {suggestionError}</p>
+      )}
+      {availableSuggestions.length > 0 && (
+        <div className="stack stack--tight" aria-label="Name-based mapping suggestions">
+          <p className="muted">
+            {availableSuggestions.length} exact field-name {availableSuggestions.length === 1 ? "match" : "matches"} found for unmapped target fields.
+          </p>
+          <ul aria-label="Suggested field matches">
+            {availableSuggestions.slice(0, 5).map((suggestion) => (
+              <li key={suggestion.target_field_id}>
+                <code>{suggestion.target_path}</code> ← <code>{suggestion.source_path}</code>
+              </li>
+            ))}
+            {availableSuggestions.length > 5 && <li>And {availableSuggestions.length - 5} more matches.</li>}
+          </ul>
+          <button type="button" className="btn btn--secondary" onClick={() => void applySuggestions()} disabled={applyingSuggestions}>
+            {applyingSuggestions ? "Applying suggestions…" : `Apply all ${availableSuggestions.length} suggestions`}
+          </button>
+        </div>
       )}
       <div role="status" aria-live="polite">
         {notice && <p className="alert alert--ok">{notice}</p>}

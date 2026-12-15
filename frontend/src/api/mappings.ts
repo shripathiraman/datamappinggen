@@ -91,6 +91,14 @@ export interface Hop {
   mappings: Mapping[];
 }
 
+/** US-406: an unambiguous exact-name suggestion for an unmapped target leaf. */
+export interface MappingSuggestion {
+  target_field_id: string;
+  target_path: string;
+  source_field_id: string;
+  source_path: string;
+}
+
 export interface MappingRow {
   target_field_id: string;
   /** Empty on a direct row removes its mapping; constant and expression rows may have none. Left out: kept (US-405). */
@@ -123,6 +131,8 @@ const hopPath = (flowId: string, sourceId: string, targetId: string) => `/flows/
 
 export const hopApi = {
   get: (flowId: string, sourceId: string, targetId: string) => api<Hop>(hopPath(flowId, sourceId, targetId)),
+  suggestions: (flowId: string, sourceId: string, targetId: string) =>
+    api<MappingSuggestion[]>(`${hopPath(flowId, sourceId, targetId)}/suggestions`),
   save: (flowId: string, sourceId: string, targetId: string, rows: MappingRow[]) =>
     api<Hop>(`${hopPath(flowId, sourceId, targetId)}/mappings`, { method: "PUT", body: { rows } }),
   openQuestions: (flowId: string) => api<OpenQuestion[]>(`/flows/${flowId}/open-questions`),
