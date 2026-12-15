@@ -59,6 +59,18 @@ class Flow(AuditMixin, Base):
 
     __table_args__ = (
         Index("flow_project_name_lower_key", project_id, func.lower(name), unique=True),
+        Index(
+            "flow_name_trgm_idx",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
+        Index(
+            "flow_description_trgm_idx",
+            "description",
+            postgresql_using="gin",
+            postgresql_ops={"description": "gin_trgm_ops"},
+        ),
         CheckConstraint(f"status IN ({_STATUSES})", name="status"),
         CheckConstraint(f"scenario IS NULL OR scenario IN ({_SCENARIOS})", name="scenario"),
     )

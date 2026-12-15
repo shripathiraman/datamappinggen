@@ -252,3 +252,53 @@ export interface Flow extends FlowSummary {
   /** One per adjacent node pair, in chain order. */
   hops: FlowHop[];
 }
+
+export interface SearchGroup<T> {
+  items: T[];
+  truncated: boolean;
+}
+
+export interface SystemSearchHit {
+  id: string;
+  name: string;
+  kind: SystemKind;
+  description: string | null;
+}
+
+export interface DatasetSearchHit {
+  id: string;
+  name: string;
+  kind: DatasetKind;
+  physical_name: string | null;
+  system_id: string;
+  system_name: string;
+  description: string | null;
+}
+
+export interface FieldSearchHit {
+  id: string;
+  name: string;
+  path: string;
+  data_type: string;
+  dataset_id: string;
+  dataset_name: string;
+  system_id: string;
+  system_name: string;
+  description: string | null;
+}
+
+export interface FlowSearchHit {
+  id: string;
+  name: string;
+  status: FlowStatus;
+  project_id: string;
+  project_name: string;
+  description: string | null;
+}
+
+export interface GlobalSearchResult {
+  systems: SearchGroup<SystemSearchHit>;
+  datasets: SearchGroup<DatasetSearchHit>;
+  fields: SearchGroup<FieldSearchHit>;
+  flows: SearchGroup<FlowSearchHit>;
+}

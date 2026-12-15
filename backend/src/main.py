@@ -16,6 +16,7 @@ from src.imports.router import router as imports_router
 from src.mappings.router import router as mappings_router
 from src.projects.router import flows_router
 from src.projects.router import router as projects_router
+from src.search.router import router as global_search_router
 from src.users.router import router as users_router
 
 logging.basicConfig(level=logging.INFO)
@@ -61,6 +62,7 @@ for r in (
     datasets_router,
     fields_router,
     search_router,
+    global_search_router,
     projects_router,
     flows_router,
     mappings_router,
