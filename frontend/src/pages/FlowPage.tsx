@@ -514,6 +514,7 @@ function CloneForm({
   onDone: (copy: Flow) => void;
 }) {
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projectId, setProjectId] = useState(flow.project_id);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -568,7 +569,8 @@ function CloneForm({
       <SelectField
         label="Project"
         name="project"
-        defaultValue={flow.project_id}
+        value={projectId}
+        onChange={(e) => setProjectId(e.target.value)}
         disabled={projects === null}
       >
         {projects?.length ? (
