@@ -2,6 +2,7 @@
 US-502: preview and import of catalogue fields. US-503: preview and import of one hop's
 mappings. US-504: the same as background jobs with progress, and the error report."""
 
+import asyncio
 import uuid
 from collections import Counter
 from dataclasses import asdict
@@ -17,6 +18,7 @@ from src.imports.exceptions import (
     CatalogueChangedDuringImport,
     CatalogueChangedDuringPreview,
     ImportFileTooLarge,
+    ImportJobFailed,
     ImportJobNotFinished,
 )
 from src.imports.fields import FieldImporter, ImportOutcome
@@ -173,7 +175,8 @@ async def run_field_import(
 async def _import_fields(
     request: Request, db: DbSession, create_missing: bool, commit: bool
 ) -> FieldImportResult:
-    table = read_table(await _read_body(request), FIELDS.sheet)
+    # openpyxl parsing is CPU work; keep it off the event loop.
+    table = await asyncio.to_thread(read_table, await _read_body(request), FIELDS.sheet)
     return await run_field_import(db, table, create_missing, commit)
 
 
@@ -258,7 +261,8 @@ async def _import_mappings(
     create_missing: bool,
     commit: bool,
 ) -> MappingImportResult:
-    table = read_table(await _read_body(request), MAPPINGS.sheet)
+    # openpyxl parsing is CPU work; keep it off the event loop.
+    table = await asyncio.to_thread(read_table, await _read_body(request), MAPPINGS.sheet)
     hop = (flow_id, source_node_id, target_node_id)
     return await run_mapping_import(db, table, hop, create_missing, commit)
 
@@ -411,13 +415,15 @@ async def get_import_job(job_id: uuid.UUID, request: Request, user: CurrentUser)
             "description": "The rejected rows in the uploaded format",
         },
         404: {"description": "No such import for this user, or it expired"},
-        409: {"description": "The import hasn't finished"},
+        409: {"description": "The import hasn't finished, or it failed"},
     },
 )
 async def download_error_report(job_id: uuid.UUID, user: CurrentUser) -> Response:
     """US-504 AC1: the rows the import rejected, as they were in the file, plus an ``error``
     column with the reasons. Same format as the upload; fix the rows and upload it again."""
     job = jobs.get(job_id, user.id)
+    if job.status == "failed":
+        raise ImportJobFailed()
     if job.status != "done" or job.report is None:
         raise ImportJobNotFinished()
     t = TEMPLATES[job.kind]

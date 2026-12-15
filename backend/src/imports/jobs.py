@@ -3,7 +3,7 @@ HTTP request open while it is checked, and the page can show how far it has got.
 
 The import page starts a job, then polls it. A job reads the file, runs the same importer as
 the direct routes (preview rolls back, import commits) and keeps the result and the error
-report (the rejected rows with an ``error`` column) for an hour.
+report (the rejected rows with an ``error`` column) for half an hour.
 
 Jobs live in this process's memory. That fits MVP1: the API runs as one uvicorn process
 (docker-entrypoint.sh) on one machine, and a job only matters while someone waits for it. A
@@ -34,10 +34,14 @@ logger = logging.getLogger(__name__)
 
 JobStatus = Literal["queued", "running", "done", "failed"]
 # A finished job (and its error report) is kept this long, and at most this many are kept.
-JOB_TTL = timedelta(hours=1)
-MAX_FINISHED = 50
-# Imports one person may have running at once; each holds a file and a transaction.
+JOB_TTL = timedelta(minutes=30)
+MAX_FINISHED = 20
+# Imports one person may have started and not finished; each holds a file in memory.
 MAX_ACTIVE_PER_USER = 2
+# Imports checking rows at once, across everyone. Each holds a pooled database connection and
+# a transaction for its whole run, so this stays well under the pool (5 + 10 overflow) and
+# ordinary requests always get a connection. Others wait in "queued".
+MAX_RUNNING = 3
 
 # Runs one import on a table: returns the result and, by row number of the file, the reasons
 # each rejected row was rejected. Commits or rolls back itself.
@@ -62,6 +66,17 @@ class ImportJob:
 
 
 _jobs: dict[uuid.UUID, ImportJob] = {}
+# One semaphore per event loop (the app has one; tests start a loop per test).
+_slots: dict[asyncio.AbstractEventLoop, asyncio.Semaphore] = {}
+
+
+def _running_slots() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    if loop not in _slots:
+        for old in [lp for lp in _slots if lp.is_closed()]:
+            del _slots[old]
+        _slots[loop] = asyncio.Semaphore(MAX_RUNNING)
+    return _slots[loop]
 
 
 def _prune() -> None:
@@ -105,16 +120,17 @@ async def _run(job: ImportJob, body: bytes, sheet: str, work: Work) -> None:
     # Stamp what the import writes with the person who started it (US-104).
     token = current_actor_id.set(job.user_id)
     try:
-        job.status = "running"
-        # openpyxl parsing is CPU work; keep it off the event loop.
-        table = await asyncio.to_thread(read_table, body, sheet)
-        job.total = len(table.rows)
+        async with _running_slots():
+            job.status = "running"
+            # openpyxl parsing is CPU work; keep it off the event loop.
+            table = await asyncio.to_thread(read_table, body, sheet)
+            job.total = len(table.rows)
 
-        async def on_row(done: int) -> None:
-            job.processed = done
+            async def on_row(done: int) -> None:
+                job.processed = done
 
-        async with SessionFactory() as db:
-            result, errors = await work(db, table, on_row)
+            async with SessionFactory() as db:
+                result, errors = await work(db, table, on_row)
         job.report = error_report(table, errors)
         job.result = result
         job.status = "done"

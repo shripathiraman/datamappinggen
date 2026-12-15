@@ -36,13 +36,17 @@ def error_report(table: Table, errors: dict[int, list[str]]) -> ErrorReport:
         padded = (row.cells + [""] * width)[:width]
         return [padded[i] for i in keep]
 
+    def reasons(row: Row) -> str:
+        text = "; ".join(errors[row.number])
+        # Cells past the last column have no column to go in; keep them in the reason so a
+        # value split by a stray comma can still be put back together.
+        if extra := [c for c in row.cells[width:] if c.strip()]:
+            text += "; cells past the last column: " + " | ".join(extra)
+        return text
+
     return ErrorReport(
         header=[*header, ERROR_COLUMN],
-        rows=[
-            (cells(row), "; ".join(errors[row.number]))
-            for row in table.rows
-            if row.number in errors
-        ],
+        rows=[(cells(row), reasons(row)) for row in table.rows if row.number in errors],
     )
 
 

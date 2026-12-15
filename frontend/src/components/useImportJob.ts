@@ -10,6 +10,28 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Thrown when the component went away while its import was running; nothing to show. */
 class Unmounted extends Error {}
 
+// A poll that fails on the way (network blip, proxy restart) is retried this many times before
+// giving up: the import keeps running on the server either way.
+const POLL_RETRIES = 5;
+
+const transient = (e: unknown) => !(e instanceof ApiError) || e.status >= 500;
+
+async function poll<R>(job: ImportJob<R>): Promise<ImportJob<R>> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await api<ImportJob<R>>(importJobUrl(job.id));
+    } catch (e) {
+      if (!transient(e) || attempt > POLL_RETRIES) {
+        throw new ApiError(
+          e instanceof ApiError ? e.status : 0,
+          `Lost track of the ${job.preview ? "preview" : "import"}; it may still be running. Check the result before uploading the file again.`,
+        );
+      }
+      await sleep(MAX_POLL_MS * attempt);
+    }
+  }
+}
+
 /**
  * US-504: start an import job and poll it until it finishes. `progress` is the job while it
  * runs (for ImportProgress) and null otherwise. `run` resolves with the finished job, or throws
@@ -36,7 +58,7 @@ export function useImportJob<R>() {
         await sleep(delay);
         delay = Math.min(MAX_POLL_MS, Math.round(delay * 1.5));
         if (!mounted.current) throw new Unmounted();
-        job = await api<ImportJob<R>>(importJobUrl(job.id));
+        job = await poll(job);
       }
       if (job.status === "failed") throw new ApiError(422, job.error ?? "The import failed. Nothing was saved.");
       return job;

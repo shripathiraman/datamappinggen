@@ -24,8 +24,9 @@ MAX_BYTES = 20 * 1024 * 1024
 MAX_ROWS = 50_000
 BACKGROUND_ROWS = 10_000
 MAX_COLUMNS = 50
-# An .xlsx is a zip; refuse one that would unpack to more than this (zip bombs).
-MAX_UNZIPPED = 100 * 1024 * 1024
+# An .xlsx is a zip; refuse one that would unpack to more than this (zip bombs). Sheet XML
+# packs 10 to 15 times smaller, so a 20 MB workbook can honestly unpack to a few hundred MB.
+MAX_UNZIPPED = 300 * 1024 * 1024
 
 _ZIP = b"PK\x03\x04"
 _OLE = b"\xd0\xcf\x11\xe0"  # legacy .xls
@@ -105,7 +106,8 @@ def _check_unzipped_size(body: bytes) -> None:
         raise ImportFileInvalid(_NOT_EXCEL) from e
     if total > MAX_UNZIPPED:
         raise ImportFileInvalid(
-            "This workbook unpacks to more than 100 MB. Split it into smaller files."
+            f"This workbook unpacks to more than {MAX_UNZIPPED // (1024 * 1024)} MB. "
+            "Split it into smaller files."
         )
 
 

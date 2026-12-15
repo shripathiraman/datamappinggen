@@ -32,6 +32,10 @@ class ImportJobNotFinished(Conflict):
     DETAIL = "The import is still running. Download the rows with errors when it has finished."
 
 
+class ImportJobFailed(Conflict):
+    DETAIL = "This import failed before checking the rows, so it has no rows with errors."
+
+
 class TooManyImports(DetailedHTTPException):
     STATUS_CODE = 429
     DETAIL = "You already have imports running. Wait for one to finish, then try again."

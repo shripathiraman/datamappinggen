@@ -11,7 +11,7 @@ interface Created {
 }
 
 const FIELDS_HEADER = "system,system_kind,dataset,dataset_kind,path,data_type,length,precision,scale,nullable,is_key,description,example";
-const csv = (header: string, rows: string[]) => Buffer.from("﻿" + [header, ...rows].join("\r\n") + "\r\n", "utf8");
+const csv = (header: string, rows: string[]) => Buffer.from("\uFEFF" + [header, ...rows].join("\r\n") + "\r\n", "utf8");
 
 async function openImport(page: Page) {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Import" }).click();
@@ -28,7 +28,7 @@ async function seedDataset(page: Page) {
 /** Clicks the link and returns the downloaded file's name and text (without the BOM). */
 async function download(page: Page, name: string | RegExp) {
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name }).click()]);
-  const text = (await readFile(await file.path())).toString("utf8").replace(/^﻿/, "");
+  const text = (await readFile(await file.path())).toString("utf8").replace(/^\uFEFF/, "");
   return { filename: file.suggestedFilename(), lines: text.trimEnd().split("\r\n") };
 }
 
@@ -170,4 +170,22 @@ test("US-504: a file the import can't read shows the reason and no progress", as
   await page.getByRole("button", { name: "Preview" }).click();
   await expect(page.getByRole("alert")).toContainText('Unknown columns in the header: "colour"');
   await expect(page.getByRole("progressbar", { name: "Import progress" })).toHaveCount(0);
+});
+
+test("US-504: a failed progress check is retried while the import keeps running", async ({ page }) => {
+  const { system } = await seedDataset(page);
+  let failures = 0;
+  await page.route(/\/api\/imports\/jobs\/[0-9a-f-]{36}$/, async (route) => {
+    if (failures < 2) {
+      failures += 1;
+      return route.fulfill({ status: 502, body: "Bad gateway" });
+    }
+    return route.fallback();
+  });
+  await openImport(page);
+  await page.getByLabel("Fields file").setInputFiles({ name: "fields.csv", mimeType: "text/csv", buffer: csv(FIELDS_HEADER, [`${system},,customer,,id,int,,,,,,,`]) });
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 new field" })).toBeVisible({ timeout: 15_000 });
+  expect(failures).toBe(2);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

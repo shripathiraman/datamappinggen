@@ -309,3 +309,45 @@ async def test_job_writes_are_stamped_with_the_starter(
     assert job["status"] == "done", job
     field = (await admin.get(f"/api/datasets/{ds}/fields")).json()[0]
     assert field["audit"]["created_by"]["username"] == "editor-0"
+
+
+async def test_report_of_a_failed_job_says_it_failed(admin: AsyncClient) -> None:
+    body = csv_file([["a", "b", "c"]], header=["system", "dataset", "colour"])
+    job = await run(admin, body)
+    assert job["status"] == "failed"
+    r = await admin.get(f"/api/imports/jobs/{job['id']}/errors")
+    assert r.status_code == 409 and "failed" in r.json()["detail"]
+
+
+async def test_report_keeps_cells_past_the_last_column_in_the_reason(admin: AsyncClient) -> None:
+    await make_dataset(admin, "CRM", "customer")
+    stray = [*row("CRM", "customer", "id", description="Tall"), "and wide"]
+    job = await run(admin, csv_file([stray]))
+    report = read_csv((await admin.get(job["error_report_url"])).content)
+    assert report[1][:-1] == stray[:-1]
+    assert report[1][-1].endswith("cells past the last column: and wide")
+
+
+async def test_jobs_beyond_the_running_limit_wait_queued(admin: AsyncClient) -> None:
+    release = asyncio.Event()
+
+    async def work(db, table, on_row):
+        await release.wait()
+        return None, {}
+
+    body = csv_file([row("CRM", "c", "id")])
+    started = [
+        jobs.start(uuid.uuid4(), TemplateKind.FIELDS, True, body, work)
+        for _ in range(jobs.MAX_RUNNING + 1)
+    ]
+    try:
+        for _ in range(100):
+            await asyncio.sleep(0.01)
+            if sum(j.status == "running" for j in started) == jobs.MAX_RUNNING:
+                break
+        assert [j.status for j in started].count("running") == jobs.MAX_RUNNING
+        assert started[-1].status == "queued"
+    finally:
+        release.set()
+        await asyncio.gather(*(j.task for j in started if j.task))
+    assert all(j.status == "done" for j in started)

@@ -402,8 +402,13 @@ async def test_decimal_path_typed_as_a_number_in_excel_is_refused(admin: AsyncCl
     assert "stored as a number in Excel" in out["rows"][0]["messages"][0]
 
 
-async def test_zip_bomb_is_refused_before_parsing(admin: AsyncClient) -> None:
+async def test_zip_bomb_is_refused_before_parsing(admin: AsyncClient, monkeypatch) -> None:
     import zipfile
+
+    from src.imports import reader
+
+    # The real limit is 300 MB; a smaller one keeps the test quick.
+    monkeypatch.setattr(reader, "MAX_UNZIPPED", 100 * 1024 * 1024)
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

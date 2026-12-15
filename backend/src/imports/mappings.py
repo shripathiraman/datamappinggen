@@ -197,9 +197,12 @@ class MappingImporter:
 
     async def run(self, table: Table, on_row: OnRow | None = None) -> MappingImportOutcome:
         check_header(table, MAPPINGS)
-        # Lock the flow like a grid save, so nodes can't move under the import.
+        # No flow lock while the rows are checked: a long file would block grid saves on this
+        # flow for the whole run. write_hop below takes the lock (as a grid save does) and
+        # checks the hop and its fields again, so a node moved meanwhile fails the import
+        # rather than writing to the wrong hop.
         source, target = await linked_hop(
-            self.db, self.flow_id, self.source_node_id, self.target_node_id, lock=True
+            self.db, self.flow_id, self.source_node_id, self.target_node_id
         )
         self.source = await self._side(source)
         # A hop may link one dataset to both nodes; then both sides share its fields.
