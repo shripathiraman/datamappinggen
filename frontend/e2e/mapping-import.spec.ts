@@ -132,3 +132,29 @@ test("US-503: fields created by the import have data type unknown", async ({ pag
   expect(fields.find((f) => f.path === "loyalty.tier")?.data_type).toBe("unknown");
   expect(fields.find((f) => f.path === "loyalty")?.data_type).toBe("object");
 });
+
+test("US-503: the Import page imports a mappings file after picking project, flow and hop", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { flow } = await seedFlow(page);
+  const project = await apiCall<{ project_id: string; project_name: string }>(page, "GET", `/flows/${flow.id}`);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Import" }).click();
+  const section = page.getByRole("region", { name: "Import mappings" });
+  await expect(section.getByLabel("Mappings file")).toHaveCount(0);
+
+  await section.getByLabel("Project").selectOption({ label: project.project_name });
+  await section.getByLabel("Flow").selectOption({ label: "Customers" });
+  await section.getByLabel("Hop").selectOption({ index: 1 });
+  await expect(section.getByLabel("Hop")).toContainText(/1\. customers to 2\. dim_customer/);
+
+  await section.getByLabel("Mappings file").setInputFiles({ name: "m.csv", mimeType: "text/csv", buffer: csv(["id,customer_id,,,,"]) });
+  await section.getByRole("button", { name: "Preview" }).click();
+  await expect(section.getByRole("table", { name: /^Import preview/ }).locator("tbody tr")).toHaveCount(1);
+  await settleAnimations(page);
+  const scan = await new AxeBuilder({ page }).analyze();
+  expect(scan.violations).toEqual([]);
+
+  await section.getByRole("button", { name: "Import 1 row" }).click();
+  await expect(section.getByRole("status")).toContainText("Imported: 1 new mapping");
+  await section.getByRole("link", { name: "Open this hop's mappings" }).click();
+  await expect(page.getByText("1 of 3 target fields mapped. 33% complete.")).toBeVisible();
+});

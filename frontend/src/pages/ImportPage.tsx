@@ -4,12 +4,13 @@ import { api, errorText } from "../api/client";
 import type { ImportTemplate } from "../api/imports";
 import { CanWrite } from "../auth/guards";
 import { FieldImport } from "../components/FieldImport";
+import { HopMappingImport } from "../components/HopMappingImport";
 
 /**
  * US-501: download the Excel and CSV templates for fields and mappings, and read what each
  * column means. The Excel file carries the same guide on its README sheet; CSV has no sheets,
  * so this page is where CSV users find it. US-502: editors upload a fields file here; a mappings
- * file is imported on its flow's page (US-503), where the hop is known.
+ * file is imported here after picking its hop, or on the flow page (US-503).
  */
 export function ImportPage() {
   const [templates, setTemplates] = useState<ImportTemplate[] | null>(null);
@@ -37,6 +38,7 @@ export function ImportPage() {
 
       <CanWrite>
         <FieldImport />
+        <HopMappingImport />
       </CanWrite>
 
       {!templates && !error && (
@@ -60,7 +62,7 @@ export function ImportPage() {
               <p className="muted">{t.summary}</p>
               {t.kind === "mappings" && (
                 <p className="muted">
-                  To import a filled-in file, open the flow, pick the hop and choose <strong>Import from file</strong> above its mappings.
+                  Upload a filled-in file under Import mappings above, or on the flow page with <strong>Import from file</strong> next to the hop's mappings.
                 </p>
               )}
             </div>
