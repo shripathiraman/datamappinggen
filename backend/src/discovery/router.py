@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from src.auth.dependencies import DbSession, Writer
 from src.discovery import service
 from src.discovery.schemas import (
+    ConnectionTestOut,
     DiscoveredSchema,
     DiscoverImportOut,
     DiscoverImportRequest,
@@ -12,6 +13,19 @@ from src.discovery.schemas import (
 )
 
 router = APIRouter(prefix="/connections", tags=["discovery"])
+
+
+@router.post("/{connection_id}/test", response_model=ConnectionTestOut)
+async def test_connection(
+    connection_id: uuid.UUID,
+    _: Writer,
+    db: DbSession,
+    body: DiscoverTablesRequest | None = None,
+) -> ConnectionTestOut:
+    """US-605: test a saved connection and warn if the account can write."""
+    return await service.test_connection(
+        db, connection_id, password=body.password if body else None
+    )
 
 
 @router.post("/{connection_id}/discover/tables", response_model=list[DiscoveredSchema])

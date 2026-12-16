@@ -14,6 +14,7 @@ from src.connections.crypto import decrypt_secret
 from src.discovery import postgres
 from src.discovery.exceptions import DiscoveryConnectionFailed, PasswordRequired
 from src.discovery.schemas import (
+    ConnectionTestOut,
     DiscoveredSchema,
     DiscoverImportOut,
     DiscoverImportRequest,
@@ -26,6 +27,24 @@ def _resolve_password(encrypted: str | None, supplied: str | None) -> str:
     if encrypted:
         return decrypt_secret(encrypted)
     raise PasswordRequired()
+
+
+async def test_connection(
+    db: AsyncSession,
+    connection_id: uuid.UUID,
+    *,
+    password: str | None = None,
+) -> ConnectionTestOut:
+    """US-605: test a saved connection and advise if the account has write privileges."""
+    conn = await connections_service.get_connection(db, connection_id)
+    secret = _resolve_password(conn.encrypted_password, password)
+    return await postgres.test_postgres_connection(
+        host=conn.host,
+        port=conn.port,
+        database=conn.database,
+        username=conn.username,
+        password=secret,
+    )
 
 
 async def discover_tables(
