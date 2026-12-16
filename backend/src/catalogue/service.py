@@ -177,13 +177,13 @@ async def delete_system(db: AsyncSession, system_id: uuid.UUID) -> None:
 
 
 async def _raise_if_system_has_datasets(db: AsyncSession, system_id: uuid.UUID) -> None:
-    datasets = list(
-        await db.scalars(
-            select(Dataset).where(Dataset.system_id == system_id).order_by(func.lower(Dataset.name))
+    where = Dataset.system_id == system_id
+    count = await db.scalar(select(func.count()).select_from(Dataset).where(where)) or 0
+    if count:
+        first = await db.scalars(
+            select(Dataset).where(where).order_by(func.lower(Dataset.name)).limit(BLOCKER_LIMIT)
         )
-    )
-    if datasets:
-        raise SystemHasDatasets(datasets)
+        raise SystemHasDatasets(count, list(first))
 
 
 # --- Datasets (US-202) -------------------------------------------------------------------
