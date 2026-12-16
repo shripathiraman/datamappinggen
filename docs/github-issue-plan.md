@@ -27,8 +27,9 @@
 | E10 | Change control: versioning & approvals | MVP2 | 2 |
 | E11 | AI assist | Later | 0 |
 | E12 | Tech improvement | MVP1 | 2 |
-| E13 | Tech debt | MVP1 / MVP2 | 5 |
+| E13 | Tech debt | MVP1 | 2 |
 | E14 | Sample data | MVP1 | 8 |
+| E15 | Tech debt (MVP2) | MVP2 | 3 |
 
 ## Story issues
 
@@ -85,10 +86,10 @@
 | US-1201 Collapse and expand the sidebar | E12 Tech improvement | P2 | MVP1 |
 | US-1202 Choose light, dark or system theme | E12 Tech improvement | P2 | MVP1 |
 | US-1301 Build the app without a .env file | E13 Tech debt | P1 | MVP1 |
-| US-1302 Move the web image back to nginx stable | E13 Tech debt | P2 | MVP2 |
+| US-1302 Move the web image back to nginx stable | E15 Tech debt (MVP2) | P2 | MVP2 |
 | US-1303 Cap the dataset list when a system delete is blocked | E13 Tech debt | P2 | MVP1 |
-| US-1304 Limit repeated failed sign-ins | E13 Tech debt | P1 | MVP2 |
-| US-1305 Keep an audit log of deletes | E13 Tech debt | P1 | MVP2 |
+| US-1304 Limit repeated failed sign-ins | E15 Tech debt (MVP2) | P1 | MVP2 |
+| US-1305 Keep an audit log of deletes | E15 Tech debt (MVP2) | P1 | MVP2 |
 | US-1401 Sample field metadata, sizes and mismatch warnings | E14 Sample data | P1 | MVP1 |
 | US-1402 Sample mapping notes and open questions | E14 Sample data | P1 | MVP1 |
 | US-1403 Draft sample flow with partial completeness and name-match suggestions | E14 Sample data | P1 | MVP1 |
@@ -97,4 +98,4 @@
 | US-1406 Sample project for DataMappingGen UI -> API -> DB | E14 Sample data | P2 | MVP1 |
 | US-1407 Clean up all sample catalogue and project data on remove | E14 Sample data | P1 | MVP1 |
 
-**Totals:** 14 epics (13 existing epic issues + E14), 62 stories (53 MVP1, 9 MVP2).
+**Totals:** 15 epics (E1–E15), 62 stories (53 MVP1, 9 MVP2).
