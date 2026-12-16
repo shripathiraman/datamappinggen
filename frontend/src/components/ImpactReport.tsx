@@ -1,9 +1,10 @@
 import { ArrowRight, Download, ExternalLink } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { errorText } from "../api/client";
 import { fetchImpactReport, impactXlsxUrl, type ImpactKind } from "../api/impact";
 import type { ImpactReport as ImpactReportData } from "../api/types";
+import { SelectField } from "./Field";
 import { flowUrl, mappingUrl } from "../routes";
 
 const KIND_LABEL: Record<ImpactKind, string> = {
@@ -43,6 +44,10 @@ export function ImpactReport({
     data: null,
     error: null,
   });
+  const [sideFilter, setSideFilter] = useState<"" | "source" | "target">("");
+  const [flowFilter, setFlowFilter] = useState("");
+  const [transformFilter, setTransformFilter] = useState("");
+  const [openOnly, setOpenOnly] = useState(false);
   const reqKey = `${kind}:${id}`;
 
   useEffect(() => {
@@ -63,6 +68,40 @@ export function ImpactReport({
   const data = state.key === reqKey ? state.data : null;
   const error = state.key === reqKey ? state.error : null;
 
+  const flowOptions = useMemo(() => {
+    if (!data) return [];
+    const seen = new Map<string, string>();
+    for (const r of data.rows) {
+      if (!seen.has(r.flow_id)) seen.set(r.flow_id, `${r.project_name} › ${r.flow_name}`);
+    }
+    return [...seen.entries()].map(([fid, label]) => ({ id: fid, label }));
+  }, [data]);
+
+  const transformOptions = useMemo(() => {
+    if (!data) return [];
+    return [...new Set(data.rows.map((r) => r.transform_type))].sort();
+  }, [data]);
+
+  const filteredRows = useMemo(() => {
+    if (!data) return [];
+    return data.rows.filter((r) => {
+      if (sideFilter && r.side !== sideFilter) return false;
+      if (flowFilter && r.flow_id !== flowFilter) return false;
+      if (transformFilter && r.transform_type !== transformFilter) return false;
+      if (openOnly && !r.open_question) return false;
+      return true;
+    });
+  }, [data, sideFilter, flowFilter, transformFilter, openOnly]);
+
+  const hasFilters = Boolean(sideFilter || flowFilter || transformFilter || openOnly);
+
+  function clearFilters() {
+    setSideFilter("");
+    setFlowFilter("");
+    setTransformFilter("");
+    setOpenOnly(false);
+  }
+
   if (error) {
     return (
       <p className="alert alert--error" role="alert">
@@ -78,9 +117,16 @@ export function ImpactReport({
   return (
     <div className="stack">
       {showSubjectHeader && (
-        <div className="impact__subject">
-          <span className="badge">{KIND_LABEL[data.subject_kind]}</span>
-          <h2 className="impact__subject-name">{formatSubjectTitle(data)}</h2>
+        <div className="stack stack--tight">
+          <div className="impact__subject">
+            <span className="badge">{KIND_LABEL[data.subject_kind]}</span>
+            <h2 className="impact__subject-name">{formatSubjectTitle(data)}</h2>
+          </div>
+          {kind === "flow" && (
+            <p className="muted" style={{ margin: 0, fontSize: "var(--step--1)" }}>
+              Shows external mappings touching datasets used by this flow (excluding this flow&apos;s own mappings).
+            </p>
+          )}
         </div>
       )}
       <div className="impact__bar">
@@ -88,6 +134,12 @@ export function ImpactReport({
           <strong>{data.project_count}</strong> {data.project_count === 1 ? "project" : "projects"} ·{" "}
           <strong>{data.flow_count}</strong> {data.flow_count === 1 ? "flow" : "flows"} ·{" "}
           <strong>{data.mapping_count}</strong> {data.mapping_count === 1 ? "mapping" : "mappings"}
+          {data.rows.length > data.mapping_count && (
+            <span>
+              {" "}
+              ({data.rows.length} rows — some mappings reference this {kind} on both sides)
+            </span>
+          )}
         </p>
         <div className="impact__actions">
           {showFullPageLink && (
@@ -108,24 +160,81 @@ export function ImpactReport({
             : `No mappings reference this ${kind} yet.`}
         </p>
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <caption className="sr-only">Affected projects, flows, hops, mappings and transform rules</caption>
-            <thead>
-              <tr>
-                <th scope="col">Project / Flow</th>
-                <th scope="col">Hop</th>
-                {(kind === "dataset" || kind === "flow") && <th scope="col">Field</th>}
-                <th scope="col">Mapping</th>
-                <th scope="col">Transform</th>
-                <th scope="col">Notes</th>
-                <th scope="col">
-                  <span className="sr-only">Open</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => (
+        <div className="stack stack--tight">
+          <div className="impact__filters" role="region" aria-label="Filter impact rows">
+            <SelectField
+              label="Side"
+              value={sideFilter}
+              onChange={(e) => setSideFilter(e.target.value as "" | "source" | "target")}
+            >
+              <option value="">All sides</option>
+              <option value="source">Source</option>
+              <option value="target">Target</option>
+            </SelectField>
+            <SelectField
+              label="Project / Flow"
+              value={flowFilter}
+              onChange={(e) => setFlowFilter(e.target.value)}
+            >
+              <option value="">All flows</option>
+              {flowOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label="Transform"
+              value={transformFilter}
+              onChange={(e) => setTransformFilter(e.target.value)}
+            >
+              <option value="">All transforms</option>
+              {transformOptions.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </SelectField>
+            <label className="impact__check">
+              <input
+                type="checkbox"
+                checked={openOnly}
+                onChange={(e) => setOpenOnly(e.target.checked)}
+              />
+              Open questions only
+            </label>
+            {hasFilters && (
+              <button type="button" className="btn btn--secondary btn--sm" onClick={clearFilters}>
+                Clear filters
+              </button>
+            )}
+          </div>
+          {hasFilters && (
+            <p className="muted" style={{ margin: 0, fontSize: "var(--step--1)" }}>
+              Showing {filteredRows.length} of {data.rows.length} rows
+            </p>
+          )}
+          {filteredRows.length === 0 ? (
+            <p className="empty">No impact rows match the selected filters.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <caption className="sr-only">Affected projects, flows, hops, mappings and transform rules</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Project / Flow</th>
+                    <th scope="col">Hop</th>
+                    {(kind === "dataset" || kind === "flow") && <th scope="col">Field</th>}
+                    <th scope="col">Mapping</th>
+                    <th scope="col">Transform</th>
+                    <th scope="col">Notes</th>
+                    <th scope="col">
+                      <span className="sr-only">Open</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRows.map((r) => (
                 <tr key={`${r.mapping_id}:${r.field_id}:${r.side}`}>
                   <td>
                     <div className="muted">{r.project_name}</div>
@@ -177,8 +286,10 @@ export function ImpactReport({
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>
