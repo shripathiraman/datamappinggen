@@ -126,6 +126,6 @@ test("US-703: field and dataset impact reports show affected mappings and export
   await page.goto(`/flows/${flow.id}`);
   await page.getByRole("link", { name: "Impact report" }).click();
   await expect(page).toHaveURL(new RegExp(`/flows/${flow.id}/impact$`));
-  await expect(page.getByText(`ImpProj2 ${tok}`)).toBeVisible();
-  await expect(page.getByRole("link", { name: `ImpFlow2 ${tok}` })).toBeVisible();
+  await expect(page.getByText(`ImpProj2 ${tok}`).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: `ImpFlow2 ${tok}` }).first()).toBeVisible();
 });
