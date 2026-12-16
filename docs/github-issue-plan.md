@@ -1,6 +1,6 @@
 # GitHub issue plan
 
-**Status (2026-12-16):** 100 GitHub issues created so far: 18 epic issues (`#2`, `#9`, `#16`, `#22`, `#29`, `#35`, `#41`, `#45`, `#49`–`#51`, `#62`, `#99`, `#128`, `#151`, `#166`, `#167`, `#179`; 11 closed, 7 open), 70 story issues (55 closed in MVP1, 15 open in MVP2: `#101`, `#103`, `#104`, `#168`–`#171`, `#173`, `#174`, `#176`, `#177`, `#180`–`#183`), and 12 bug issues (`#70`, `#71`, `#87`–`#91`, `#158`, `#162`–`#164` closed; `#172` open in MVP2). 7 planned stories in [user-stories.md](user-stories.md) do not have GitHub issues yet: MVP2 stories `US-901`–`US-904` (E9), `US-1001`–`US-1002` (E10), and `US-1203` (E12).
+**Status (2026-12-16):** 103 GitHub issues created so far: 18 epic issues (`#2`, `#9`, `#16`, `#22`, `#29`, `#35`, `#41`, `#45`, `#49`–`#51`, `#62`, `#99`, `#128`, `#151`, `#166`, `#167`, `#179`; 11 closed, 7 open), 70 story issues (55 closed in MVP1, 15 open in MVP2: `#101`, `#103`, `#104`, `#168`–`#171`, `#173`, `#174`, `#176`, `#177`, `#180`–`#183`), and 15 bug issues (`#70`, `#71`, `#87`–`#91`, `#158`, `#162`–`#164` closed; `#172`, `#185`–`#187` open in MVP2). 7 planned stories in [user-stories.md](user-stories.md) do not have GitHub issues yet: MVP2 stories `US-901`–`US-904` (E9), `US-1001`–`US-1002` (E10), and `US-1203` (E12).
 
 ## Structure
 
@@ -116,7 +116,7 @@
 | US-1803 Wide-modal import workflow on `/import` with safe lifecycle guards | E18 Flexible Excel/CSV import & reusable import profiles | P0 | MVP2 | [#182](https://github.com/shripathiraman/datamappinggen/issues/182) | Open |
 | US-1804 Preview commit bar, clickable status filters, and import table polish | E18 Flexible Excel/CSV import & reusable import profiles | P1 | MVP2 | [#183](https://github.com/shripathiraman/datamappinggen/issues/183) | Open |
 
-**Totals:** 18 epics (E1–E18), 77 stories (56 MVP1, 21 MVP2; 70 with GitHub issues, 7 not yet created), 12 bug issues.
+**Totals:** 18 epics (E1–E18), 77 stories (56 MVP1, 21 MVP2; 70 with GitHub issues, 7 not yet created), 15 bug issues.
 
 ## Bug issues
 
@@ -134,3 +134,6 @@
 | [#163](https://github.com/shripathiraman/datamappinggen/issues/163) | [BUG-212] - Catalogue -  Visual hierarchy, IA & polish: header/search chrome, tier differentiation, loading skeletons, list styling, keyboard nav | E2 | P2 | MVP1 | Closed |
 | [#164](https://github.com/shripathiraman/datamappinggen/issues/164) | [BUG-211] - Catalogue - High-impact layout & workflow issues: cramped split-pane, inspector overflow, repetitive usage cards, tree sync, list pagination | E2 | P1 | MVP1 | Closed |
 | [#172](https://github.com/shripathiraman/datamappinggen/issues/172) | [BUG-213] - Catalogue - Stale tree cache when inspecting from List view & minor list/touch-target polish | E2 | P1 | MVP2 | Open |
+| [#185](https://github.com/shripathiraman/datamappinggen/issues/185) | [BUG-214] - Impact - High-impact functional & trust bugs: .hop CSS collision, picker hides flows/drops fields, missing subject header, hidden notes/open questions | E7 | P0 | MVP2 | Open |
+| [#187](https://github.com/shripathiraman/datamappinggen/issues/187) | [BUG-215] - Impact - Medium-impact layout & workflow issues: flow impact semantics, collapsible picker, report filtering & duplicate-side count, redundant full-report link & breadcrumb | E7 | P1 | MVP2 | Open |
+| [#186](https://github.com/shripathiraman/datamappinggen/issues/186) | [BUG-216] - Impact - Minor polish & visual details: arrow spacing/wrapping, tabular-nums & loading skeleton, directional Source/Target badges | E7 | P2 | MVP2 | Open |

@@ -291,14 +291,14 @@ As a **tech lead**, I want to see where a field comes from and where it goes acr
 ### US-703 Impact report — P0
 Issue [#44](https://github.com/shripathiraman/datamappinggen/issues/44).
 As a **tech lead**, I want an impact report for a field or dataset so that I can assess a change before making it.
-- Given a field or dataset, then the report lists affected projects, flows, hops, mappings and transform rules. [UI]
+- Given a field or dataset, then the report lists affected projects, flows, hops, mappings and transform rules, along with any mapping `note` and `open_question` caveats, directional side badges, and quick report filters (Side, Project/Flow, Transform type, Open questions only). [UI]
 - Given the report, when I export it, then I get an .xlsx file with the same rows. [API]
 
 ### US-704 Impact report menu and hub page — P1
 Issue [#115](https://github.com/shripathiraman/datamappinggen/issues/115).
 As a **tech lead**, I want a dedicated Impact menu item in the main navigation and a hub page where I can search for any dataset or field so that I can run an impact report in one click without drilling through Systems.
 - Given any signed-in user, then an **Impact** link is visible in the main navigation rail and opens `/impact`. [UI]
-- Given `/impact`, when I filter and select a dataset or field, then its impact report is displayed on the page with an **Export .xlsx** action. [UI]
+- Given `/impact`, when I filter and select a dataset, field, or flow, then the picker collapses into a compact summary bar, the selected subject is shown in the report header, and its impact report is displayed on the page with an **Export .xlsx** action. [UI]
 
 ### US-705 Aggregate impact and lineage for parent object fields — P1
 Issue [#135](https://github.com/shripathiraman/datamappinggen/issues/135).
@@ -309,7 +309,7 @@ As a **tech lead**, I want impact reports, usage and lineage on a parent `object
 ### US-706 Flow-level impact report — P2
 Issue [#136](https://github.com/shripathiraman/datamappinggen/issues/136).
 As a **tech lead**, I want an impact report for a data flow showing which other projects and flows share or depend on the datasets touched by its nodes so that I can assess cross-flow impact before changing a flow.
-- Given a flow, when I open its Impact report from the flow page or `/impact`, then it lists affected external projects, flows, hops and mappings across the datasets linked to the flow's nodes, with an **Export .xlsx** action. [API] [UI]
+- Given a flow, when I open its Impact report from the flow page or `/impact`, then it lists affected external projects, flows, hops and mappings across the datasets linked to the flow's nodes, explains that the flow's own internal mappings are excluded, shows `Projects › <Project> › <Flow>` breadcrumbs on the full-report page, and provides an **Export .xlsx** action. [API] [UI]
 
 ---
 
