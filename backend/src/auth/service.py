@@ -87,8 +87,8 @@ async def bootstrap_admin(db: AsyncSession) -> None:
     password = auth_settings.ADMIN_PASSWORD
     if not password or len(password) < MIN_PASSWORD_LENGTH:
         raise RuntimeError(
-            f"No users exist yet. Set ADMIN_PASSWORD (at least {MIN_PASSWORD_LENGTH} characters) "
-            "in .env so the first admin can be created."
+            f"No users exist yet. Run `cp .env.example .env` and set ADMIN_PASSWORD "
+            f"(at least {MIN_PASSWORD_LENGTH} characters) so the first admin can be created."
         )
     db.add(
         User(

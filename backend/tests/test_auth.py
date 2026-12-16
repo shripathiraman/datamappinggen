@@ -2,11 +2,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
+from src.auth.config import auth_settings
 from src.auth.constants import CSRF_HEADER, INVALID_CREDENTIALS, SESSION_COOKIE
-from src.auth.models import UserSession
+from src.auth.models import User, UserSession
+from src.auth.service import bootstrap_admin
 from src.database import SessionFactory
+from src.main import app, lifespan
 from tests.conftest import ADMIN, LoginAs, api_routes
 
 PUBLIC = {("POST", "/api/auth/login"), ("GET", "/api/health")}
@@ -113,3 +116,33 @@ async def test_deactivated_user_cannot_sign_in(admin: AsyncClient, login_as: Log
     )
     assert r.status_code == 401
     assert r.json()["detail"] == INVALID_CREDENTIALS
+
+
+@pytest.mark.parametrize("bad_password", [None, "", "too-short"])
+async def test_bootstrap_admin_requires_password_when_no_users_exist(
+    monkeypatch: pytest.MonkeyPatch, bad_password: str | None
+) -> None:
+    async with SessionFactory() as db:
+        await db.execute(delete(User))
+        await db.commit()
+
+    monkeypatch.setattr(auth_settings, "ADMIN_PASSWORD", bad_password)
+    with pytest.raises(RuntimeError) as exc_info:
+        async with lifespan(app):
+            pass
+
+    msg = str(exc_info.value)
+    assert "ADMIN_PASSWORD" in msg
+    assert "12" in msg
+    assert "cp .env.example .env" in msg
+
+
+@pytest.mark.parametrize("missing_password", [None, ""])
+async def test_bootstrap_admin_starts_without_password_when_user_exists(
+    monkeypatch: pytest.MonkeyPatch, missing_password: str | None
+) -> None:
+    monkeypatch.setattr(auth_settings, "ADMIN_PASSWORD", missing_password)
+    async with SessionFactory() as db:
+        await bootstrap_admin(db)
+    async with lifespan(app):
+        pass
