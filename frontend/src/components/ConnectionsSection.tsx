@@ -1,7 +1,7 @@
 import { Database, KeyRound, Lock, PlugZap, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../api/client";
-import { createConnection, listConnections, updateConnection, type ConnectionCreateBody } from "../api/connections";
+import { createConnection, listConnections, listEngines, updateConnection, type ConnectionCreateBody, type EngineOut } from "../api/connections";
 import { testConnection, type ConnectionTestOut, type DiscoverImportOut } from "../api/discovery";
 import { CONNECTION_ENGINE_LABEL, type ConnectionEngine, type DbConnection } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -25,6 +25,7 @@ export function ConnectionsSection({
 }) {
   const { canWrite } = useAuth();
   const [connections, setConnections] = useState<DbConnection[] | null>(null);
+  const [engines, setEngines] = useState<EngineOut[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<DbConnection | null>(null);
@@ -41,6 +42,14 @@ export function ConnectionsSection({
         if (current) setConnections(list);
       },
       (e) => current && setLoadError(errorText(e)),
+    );
+    listEngines().then(
+      (list) => {
+        if (current) setEngines(list);
+      },
+      () => {
+        // Non-fatal: fallback options remain available.
+      },
     );
     return () => {
       current = false;
@@ -197,6 +206,7 @@ export function ConnectionsSection({
       <Dialog open={creating} title="Add database connection" onClose={() => setCreating(false)}>
         <ConnectionForm
           systemId={systemId}
+          engines={engines}
           submitLabel="Save connection"
           busyLabel="Saving…"
           onSubmit={(body) => createConnection(body)}
@@ -256,6 +266,7 @@ export function ConnectionsSection({
                 key={selected.audit.updated_at}
                 systemId={systemId}
                 connection={selected}
+                engines={engines}
                 submitLabel="Save changes"
                 busyLabel="Saving…"
                 onSubmit={(body) => updateConnection(selected.id, body)}
@@ -309,9 +320,17 @@ function TestPasswordForm({
   );
 }
 
+const DEFAULT_ENGINES: EngineOut[] = [
+  { engine: "postgres", label: "PostgreSQL", default_port: 5432, available: true, message: null },
+  { engine: "mysql", label: "MySQL", default_port: 3306, available: true, message: null },
+  { engine: "sqlserver", label: "SQL Server", default_port: 1433, available: true, message: null },
+  { engine: "oracle", label: "Oracle", default_port: 1521, available: true, message: null },
+];
+
 function ConnectionForm({
   systemId,
   connection,
+  engines,
   submitLabel,
   busyLabel,
   onSubmit,
@@ -319,6 +338,7 @@ function ConnectionForm({
 }: {
   systemId: string;
   connection?: DbConnection;
+  engines: EngineOut[] | null;
   submitLabel: string;
   busyLabel: string;
   onSubmit: (body: ConnectionCreateBody) => Promise<DbConnection>;
@@ -327,14 +347,27 @@ function ConnectionForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [engine, setEngine] = useState<ConnectionEngine>(connection?.engine ?? "postgres");
+  const [port, setPort] = useState<number>(connection?.port ?? 5432);
   const [savePassword, setSavePassword] = useState<boolean>(connection?.save_password ?? true);
+
+  const engineList = engines ?? DEFAULT_ENGINES;
+  const visibleEngines = engineList.filter((e) => e.available || e.engine === connection?.engine);
+  const unavailableEngines = engineList.filter((e) => !e.available);
+
+  function handleEngineChange(nextEngine: ConnectionEngine) {
+    const prevDefault = engineList.find((e) => e.engine === engine)?.default_port;
+    const nextDefault = engineList.find((e) => e.engine === nextEngine)?.default_port;
+    setEngine(nextEngine);
+    if (nextDefault && port === prevDefault) {
+      setPort(nextDefault);
+    }
+  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const str = (k: string) => String(f.get(k) ?? "").trim();
     const rawPassword = String(f.get("password") ?? "");
-    const port = Number(str("port") || 5432);
 
     setBusy(true);
     setError(null);
@@ -366,11 +399,29 @@ function ConnectionForm({
         </p>
       )}
       <TextField label="Connection name" name="name" required maxLength={128} defaultValue={connection?.name} placeholder="e.g. Prod Read Replica" autoComplete="off" />
-      <SelectField label="Engine" name="engine" required value={engine} onChange={(e) => setEngine(e.target.value as ConnectionEngine)}>
-        <option value="postgres">{CONNECTION_ENGINE_LABEL.postgres}</option>
+      <SelectField label="Engine" name="engine" required value={engine} onChange={(e) => handleEngineChange(e.target.value as ConnectionEngine)}>
+        {visibleEngines.map((item) => (
+          <option key={item.engine} value={item.engine}>
+            {item.label || CONNECTION_ENGINE_LABEL[item.engine]}
+          </option>
+        ))}
       </SelectField>
+      {unavailableEngines.length > 0 && (
+        <p className="muted" role="note">
+          {unavailableEngines.map((u) => u.message ?? `${u.label} driver unavailable.`).join(" ")}
+        </p>
+      )}
       <TextField label="Host" name="host" required maxLength={255} defaultValue={connection?.host} placeholder="localhost" autoComplete="off" spellCheck={false} />
-      <TextField label="Port" name="port" type="number" required min={1} max={65535} defaultValue={connection?.port ?? 5432} />
+      <TextField
+        label="Port"
+        name="port"
+        type="number"
+        required
+        min={1}
+        max={65535}
+        value={String(port)}
+        onChange={(e) => setPort(Number(e.target.value) || 0)}
+      />
       <TextField label="Database" name="database" required maxLength={128} defaultValue={connection?.database} autoComplete="off" spellCheck={false} />
       <TextField
         label="Username"

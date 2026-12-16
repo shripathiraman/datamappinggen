@@ -3,10 +3,25 @@ import uuid
 from fastapi import APIRouter, Query, Response
 
 from src.auth.dependencies import CurrentUser, DbSession, Writer
-from src.connections import service
-from src.connections.schemas import ConnectionCreate, ConnectionOut, ConnectionUpdate
+from src.connections import engines, service
+from src.connections.schemas import ConnectionCreate, ConnectionOut, ConnectionUpdate, EngineOut
 
 router = APIRouter(prefix="/connections", tags=["connections"])
+
+
+@router.get("/engines", response_model=list[EngineOut])
+async def list_engines(_: CurrentUser) -> list[EngineOut]:
+    """US-603 AC2: list supported database engines and whether each driver is available."""
+    return [
+        EngineOut(
+            engine=s.engine,
+            label=s.label,
+            default_port=s.default_port,
+            available=s.available,
+            message=s.message,
+        )
+        for s in engines.list_engine_statuses()
+    ]
 
 
 @router.get("", response_model=list[ConnectionOut])
