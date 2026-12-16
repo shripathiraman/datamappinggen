@@ -24,6 +24,18 @@ export interface ConnectionUpdateBody {
   save_password?: boolean;
 }
 
+export interface EngineOut {
+  engine: ConnectionEngine;
+  label: string;
+  default_port: number;
+  available: boolean;
+  message: string | null;
+}
+
+export function listEngines(): Promise<EngineOut[]> {
+  return api<EngineOut[]>("/connections/engines");
+}
+
 export function listConnections(systemId?: string): Promise<DbConnection[]> {
   const qs = systemId ? `?system_id=${encodeURIComponent(systemId)}` : "";
   return api<DbConnection[]>(`/connections${qs}`);

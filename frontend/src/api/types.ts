@@ -368,10 +368,13 @@ export interface ImpactReport {
   rows: ImpactRow[];
 }
 
-export type ConnectionEngine = "postgres";
+export type ConnectionEngine = "postgres" | "mysql" | "sqlserver" | "oracle";
 
 export const CONNECTION_ENGINE_LABEL: Record<ConnectionEngine, string> = {
   postgres: "PostgreSQL",
+  mysql: "MySQL",
+  sqlserver: "SQL Server",
+  oracle: "Oracle",
 };
 
 /** Saved database connection for schema discovery (US-601, ADR-0003). */

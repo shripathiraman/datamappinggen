@@ -30,6 +30,16 @@ class ConnectionUpdate(CustomModel):
     save_password: bool | None = None
 
 
+class EngineOut(CustomModel):
+    """US-603 AC2: engine capability and driver availability."""
+
+    engine: ConnectionEngine
+    label: str
+    default_port: int
+    available: bool
+    message: str | None = None
+
+
 class ConnectionOut(CustomModel):
     id: uuid.UUID
     system_id: uuid.UUID

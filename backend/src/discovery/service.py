@@ -2,6 +2,8 @@
 
 import uuid
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,9 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.catalogue import service as catalogue_service
 from src.catalogue.constants import DatasetKind
 from src.catalogue.models import Dataset, Field
+from src.connections import engines
 from src.connections import service as connections_service
+from src.connections.constants import ConnectionEngine
 from src.connections.crypto import decrypt_secret
-from src.discovery import postgres
+from src.discovery import mysql, oracle, postgres, sqlserver
+from src.discovery.base import DiscoveredColumn
 from src.discovery.exceptions import DiscoveryConnectionFailed, PasswordRequired
 from src.discovery.schemas import (
     ConnectionTestOut,
@@ -25,6 +30,45 @@ from src.discovery.schemas import (
     TableDriftOut,
 )
 from src.mappings.models import Mapping, MappingSource
+
+
+@dataclass(frozen=True)
+class _EngineAdapter:
+    test: Callable[..., Awaitable[ConnectionTestOut]]
+    list_tables: Callable[..., Awaitable[list[DiscoveredSchema]]]
+    fetch_columns: Callable[
+        ..., Awaitable[tuple[dict[tuple[str, str], str], list[DiscoveredColumn]]]
+    ]
+
+
+_ADAPTERS: dict[ConnectionEngine, _EngineAdapter] = {
+    ConnectionEngine.POSTGRES: _EngineAdapter(
+        test=postgres.test_postgres_connection,
+        list_tables=postgres.list_postgres_tables,
+        fetch_columns=postgres.fetch_postgres_columns,
+    ),
+    ConnectionEngine.MYSQL: _EngineAdapter(
+        test=mysql.test_mysql_connection,
+        list_tables=mysql.list_mysql_tables,
+        fetch_columns=mysql.fetch_mysql_columns,
+    ),
+    ConnectionEngine.SQLSERVER: _EngineAdapter(
+        test=sqlserver.test_sqlserver_connection,
+        list_tables=sqlserver.list_sqlserver_tables,
+        fetch_columns=sqlserver.fetch_sqlserver_columns,
+    ),
+    ConnectionEngine.ORACLE: _EngineAdapter(
+        test=oracle.test_oracle_connection,
+        list_tables=oracle.list_oracle_tables,
+        fetch_columns=oracle.fetch_oracle_columns,
+    ),
+}
+
+
+def _adapter_for(engine_name: str) -> _EngineAdapter:
+    engine = ConnectionEngine(engine_name)
+    engines.require_engine(engine)
+    return _ADAPTERS[engine]
 
 
 def _resolve_password(encrypted: str | None, supplied: str | None) -> str:
@@ -41,10 +85,11 @@ async def test_connection(
     *,
     password: str | None = None,
 ) -> ConnectionTestOut:
-    """US-605: test a saved connection and advise if the account has write privileges."""
+    """US-605/US-603: test a saved connection and advise if the account has write privileges."""
     conn = await connections_service.get_connection(db, connection_id)
+    adapter = _adapter_for(conn.engine)
     secret = _resolve_password(conn.encrypted_password, password)
-    return await postgres.test_postgres_connection(
+    return await adapter.test(
         host=conn.host,
         port=conn.port,
         database=conn.database,
@@ -59,10 +104,11 @@ async def discover_tables(
     *,
     password: str | None = None,
 ) -> list[DiscoveredSchema]:
-    """US-602 AC1/AC3: list schemas and tables from metadata catalogs only."""
+    """US-602/US-603: list schemas and tables from metadata catalogs only."""
     conn = await connections_service.get_connection(db, connection_id)
+    adapter = _adapter_for(conn.engine)
     secret = _resolve_password(conn.encrypted_password, password)
-    return await postgres.list_postgres_tables(
+    return await adapter.list_tables(
         host=conn.host,
         port=conn.port,
         database=conn.database,
@@ -78,14 +124,15 @@ async def _fetch_table_columns(
 ) -> tuple[
     uuid.UUID,
     dict[tuple[str, str], str],
-    dict[tuple[str, str], list[postgres.DiscoveredColumn]],
+    dict[tuple[str, str], list[DiscoveredColumn]],
 ]:
     conn = await connections_service.get_connection(db, connection_id)
+    adapter = _adapter_for(conn.engine)
     target_system_id = body.system_id or conn.system_id
     await catalogue_service.get_system(db, target_system_id)
     secret = _resolve_password(conn.encrypted_password, body.password)
 
-    kinds, columns = await postgres.fetch_postgres_columns(
+    kinds, columns = await adapter.fetch_columns(
         host=conn.host,
         port=conn.port,
         database=conn.database,
@@ -94,7 +141,7 @@ async def _fetch_table_columns(
         tables=body.tables,
     )
 
-    cols_by_table: dict[tuple[str, str], list[postgres.DiscoveredColumn]] = defaultdict(list)
+    cols_by_table: dict[tuple[str, str], list[DiscoveredColumn]] = defaultdict(list)
     for col in columns:
         cols_by_table[(col.table_schema, col.table_name)].append(col)
 
@@ -122,7 +169,7 @@ async def _mapped_field_ids(db: AsyncSession, field_ids: list[uuid.UUID]) -> set
     return targets | sources
 
 
-def _column_changed(existing: Field, col: postgres.DiscoveredColumn) -> bool:
+def _column_changed(existing: Field, col: DiscoveredColumn) -> bool:
     return (
         existing.data_type.lower() != col.data_type.lower()
         or existing.length != col.length
