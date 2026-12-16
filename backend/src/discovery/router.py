@@ -9,6 +9,7 @@ from src.discovery.schemas import (
     DiscoveredSchema,
     DiscoverImportOut,
     DiscoverImportRequest,
+    DiscoverPreviewOut,
     DiscoverTablesRequest,
 )
 
@@ -41,6 +42,17 @@ async def discover_tables(
     )
 
 
+@router.post("/{connection_id}/discover/preview", response_model=DiscoverPreviewOut)
+async def preview_discovered_tables(
+    connection_id: uuid.UUID,
+    body: DiscoverImportRequest,
+    _: Writer,
+    db: DbSession,
+) -> DiscoverPreviewOut:
+    """US-604: preview added, removed, and changed columns before applying."""
+    return await service.preview_discovered_tables(db, connection_id, body)
+
+
 @router.post("/{connection_id}/discover/import", response_model=DiscoverImportOut)
 async def import_discovered_tables(
     connection_id: uuid.UUID,
@@ -48,5 +60,5 @@ async def import_discovered_tables(
     _: Writer,
     db: DbSession,
 ) -> DiscoverImportOut:
-    """US-602: import selected tables and columns as datasets and fields."""
+    """US-602/US-604: import or re-discover selected tables and columns as datasets and fields."""
     return await service.import_discovered_tables(db, connection_id, body)

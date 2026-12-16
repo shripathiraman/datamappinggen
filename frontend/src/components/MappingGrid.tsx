@@ -452,7 +452,12 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   }
 
   const nested = rows.some((r) => r.depth > 0);
-  const warned = rows.filter((r) => !drafts.has(r.field.id) && (mappings.get(r.field.id)?.warnings.length ?? 0) > 0).length;
+  const fitWarned = rows.filter(
+    (r) => !drafts.has(r.field.id) && (mappings.get(r.field.id)?.warnings.some((w) => w.kind !== "missing_in_source") ?? false),
+  ).length;
+  const missingWarned = rows.filter(
+    (r) => !drafts.has(r.field.id) && (mappings.get(r.field.id)?.warnings.some((w) => w.kind === "missing_in_source") ?? false),
+  ).length;
   const percent = completeness(mappedCount + notNeededCount, leaves.length);
   const availableSuggestions = canWrite
     ? suggestions.filter((s) => !drafts.has(s.target_field_id) && !saving.has(s.target_field_id) && !mappings.get(s.target_field_id)?.mapped)
@@ -482,9 +487,14 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
         {canWrite &&
           " Type in a source cell to pick fields; Tab takes the highlighted one and moves down, Shift+Tab reaches the row's transformation. Paste a column from Excel to fill rows."}
       </p>
-      {warned > 0 && (
+      {fitWarned > 0 && (
         <p className="mapping-warnings__summary">
-          <TriangleAlert aria-hidden size={16} /> {warned} {warned === 1 ? "row has" : "rows have"} a type or length warning. They are saved; check them before go-live.
+          <TriangleAlert aria-hidden size={16} /> {fitWarned} {fitWarned === 1 ? "row has" : "rows have"} a type or length warning. They are saved; check them before go-live.
+        </p>
+      )}
+      {missingWarned > 0 && (
+        <p className="mapping-warnings__summary">
+          <TriangleAlert aria-hidden size={16} /> {missingWarned} {missingWarned === 1 ? "row uses" : "rows use"} a field missing in source.
         </p>
       )}
       {canWrite && suggestionError && (

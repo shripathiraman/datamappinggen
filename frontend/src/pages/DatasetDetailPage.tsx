@@ -243,6 +243,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                             </span>
                           )}
                           {f.is_key && <span className="tag">Key</span>}
+                          {f.missing_in_source && <span className="tag tag--warn">Missing in source</span>}
                         </span>
                       </td>
                       <td>

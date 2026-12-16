@@ -168,6 +168,7 @@ def read_type(
 class WarningKind(StrEnum):
     TYPE = "type"
     LENGTH = "length"
+    MISSING_IN_SOURCE = "missing_in_source"
 
 
 @dataclass(frozen=True)

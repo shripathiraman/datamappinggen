@@ -18,7 +18,7 @@ from src.audit import load_audit_info
 from src.catalogue.models import Field
 from src.mappings.constants import NEEDS_RULE, NEEDS_SOURCE, NO_SOURCE, TransformType
 from src.mappings.exceptions import InvalidMapping, NotAdjacent
-from src.mappings.fit import FieldType, mapping_warnings, read_type
+from src.mappings.fit import FieldType, WarningKind, mapping_warnings, read_type
 from src.mappings.models import Mapping, MappingSource
 from src.mappings.schemas import (
     HopField,
@@ -92,18 +92,40 @@ async def _mapping_outs(
         for mid, group in groupby(rows.all(), key=lambda r: r[0]):
             sources[mid] = [r[1] for r in group]
     audits = await load_audit_info(db, mappings)
+    source_by_id = {f.id: f for f in source_fields}
+    target_by_id = {f.id: f for f in target_fields}
     source_types = {f.id: _field_type(f) for f in source_fields}
     target_types = {f.id: _field_type(f) for f in target_fields}
 
     def warnings(m: Mapping) -> list[MappingWarning]:
+        out: list[MappingWarning] = []
+        target_f = target_by_id.get(m.target_field_id)
+        if target_f is not None and target_f.missing_in_source:
+            out.append(
+                MappingWarning(
+                    kind=WarningKind.MISSING_IN_SOURCE,
+                    message=f"Target field '{target_f.path}' is missing in source",
+                    source_field_id=None,
+                )
+            )
+        for sid in sources.get(m.id, []):
+            src_f = source_by_id.get(sid)
+            if src_f is not None and src_f.missing_in_source:
+                out.append(
+                    MappingWarning(
+                        kind=WarningKind.MISSING_IN_SOURCE,
+                        message=f"Source field '{src_f.path}' is missing in source",
+                        source_field_id=sid,
+                    )
+                )
         target = target_types.get(m.target_field_id)
-        if target is None:
-            return []
-        picked = [(f, source_types[f]) for f in sources.get(m.id, []) if f in source_types]
-        return [
-            MappingWarning(kind=w.kind, message=w.message, source_field_id=w.source_field_id)
-            for w in mapping_warnings(TransformType(m.transform_type), target, picked)
-        ]
+        if target is not None:
+            picked = [(f, source_types[f]) for f in sources.get(m.id, []) if f in source_types]
+            out.extend(
+                MappingWarning(kind=w.kind, message=w.message, source_field_id=w.source_field_id)
+                for w in mapping_warnings(TransformType(m.transform_type), target, picked)
+            )
+        return out
 
     return [
         MappingOut(

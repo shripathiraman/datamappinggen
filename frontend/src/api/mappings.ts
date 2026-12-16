@@ -12,11 +12,12 @@ export interface HopField {
   length: number | null;
   precision: number | null;
   scale: number | null;
+  missing_in_source?: boolean;
 }
 
-/** US-404: a source that may not fit its target (`mappings.fit` in the API). Never blocks a save. */
+/** US-404/US-604: a source that may not fit its target or is missing in source. Never blocks a save. */
 export interface MappingWarning {
-  kind: "type" | "length";
+  kind: "type" | "length" | "missing_in_source";
   message: string;
   /** The source it is about; null when it is about all of them (a concat's total length). */
   source_field_id: string | null;
