@@ -149,13 +149,6 @@ As a **BA**, I want the tool to suggest source fields whose names match target f
 - Given unmapped target `customer_id` and source `CustomerId`, then a suggestion appears (case, underscore and camelCase insensitive). [API]
 - Given I accept all suggestions, then direct mappings are created only for unmapped rows. [UI]
 
-### US-106 Load sample data — P2
-As a **new user**, I want to load sample data covering all five scenarios so that I can learn the tool before entering real projects.
-- Given an empty instance, when an admin clicks "Load sample data", then the five [sample projects](sample-projects.md), one per scenario, are created. [UI]
-- Given sample data exists, when the admin clicks "Remove sample data", then only the sample records are removed. [API]
-
-_Moved from E1 on 2026-12-14: sample data needs the catalogue, flow and mapping models, so it is built last in E4. It keeps its US-106 id and issue #8._
-
 ---
 
 ## E5 — Bulk import from Excel/CSV (MVP1)
@@ -373,3 +366,35 @@ As an **admin** on a shared server, I want every delete recorded so that I can f
 - Given I am an admin, then I can list entries filtered by entity type, user and date range, newest first. [API] [UI]
 - Given I am an editor or viewer, then the audit log API answers 403 and the page is not in the menu. [API] [UI]
 - Given an entry, then no API can change or delete it. [API]
+
+---
+
+## E14 — Sample data (MVP1)
+
+### US-106 Load sample data — P2
+As a **new user**, I want to load sample data covering all five scenarios so that I can learn the tool before entering real projects.
+- Given an empty instance, when an admin clicks "Load sample data", then the five [sample projects](sample-projects.md), one per scenario, are created. [UI]
+- Given sample data exists, when the admin clicks "Remove sample data", then only the sample records are removed. [API]
+
+_Moved from E1 on 2026-12-14 to E4, then to E14 on 2026-12-16. It keeps its US-106 id and issue #8._
+
+### US-1401 Sample field metadata, sizes and mismatch warnings — P1
+As a **new user**, I want sample fields to include realistic sizes, precision/scale, nullability, keys, descriptions, examples and mismatch cases so that I can see type and length warnings in action.
+- Given sample data is loaded, then P4 `ITEM_DESC` (length 255) → `name` (length 120) triggers a length mismatch warning, and at least one `direct` mapping triggers a type mismatch warning (US-404). [API] [UI]
+- Given sample fields, then `is_key`, `nullable`, `description` and `example` metadata are populated on representative fields (US-203). [API]
+
+### US-1402 Sample mapping notes and open questions — P1
+As a **new user**, I want sample mappings to include notes and open questions so that I can explore the Open questions workflow without creating my own data first.
+- Given sample data is loaded, then at least two sample mappings carry a `note` and at least one is flagged `open_question = true` and appears in the flow's Open questions filter (US-405). [API] [UI]
+
+### US-1403 Draft sample flow with partial completeness and name-match suggestions — P1
+As a **new user**, I want a draft sample flow with unmapped target fields so that I can see partial hop completeness and test Suggest mappings by name.
+- Given sample data is loaded, then at least one sample flow is `draft` with at least one hop below 100% completeness and unmapped target fields whose names match source fields for US-406 suggestions. [API] [UI]
+
+### US-1404 Cross-flow and multi-project sample dataset reuse — P1
+As a **new user**, I want a sample dataset and its fields reused across multiple projects and flows so that Impact Report, Used in and cross-flow Field Lineage show meaningful multi-flow results.
+- Given sample data is loaded, then at least one sample dataset and its fields appear in at least two projects/flows, so Impact Report (US-703, US-704) reports `>= 2` projects and `>= 2` flows and Field Lineage (US-702) traverses across flows. [API] [UI]
+
+### US-1405 Sample file and view dataset kinds — P2
+As a **new user**, I want sample data to include `file` systems/datasets/nodes and `view` datasets so that every catalogue and flow node kind is represented.
+- Given sample data is loaded, then the sample catalogue includes at least one `file` system/dataset (with a `File` flow node) and one `view` dataset. [API]

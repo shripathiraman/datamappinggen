@@ -5,9 +5,9 @@
 ## Structure
 
 - **Milestones:** `MVP1`, `MVP2`, `Later`.
-- **Epic issues:** one per epic (E1–E13), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
+- **Epic issues:** one per epic (E1–E14), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
 - **Story issues:** one per user story, label `type:story`, plus `epic:E<n>` and `priority:P0|P1|P2`. Title = `US-xxx <story name>`. Body = story statement, acceptance criteria as a checklist, test type, links to PRD and relevant ADR.
-- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E13`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
+- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E14`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
 - **Definition of done** (in every story): AC automated as pytest/httpx or Playwright tests, CI green, PR links the issue with `Closes #n`.
 - **Not included:** a GitHub Projects board. It can only be created through GitHub's GraphQL API, which this environment cannot use. You can add one in the GitHub UI in a minute and filter by milestone.
 
@@ -18,7 +18,7 @@
 | E1 | Foundation & access | MVP1 | 5 |
 | E2 | System & dataset catalogue | MVP1 | 6 |
 | E3 | Projects & flows | MVP1 | 5 |
-| E4 | Field mapping & transformations | MVP1 | 7 |
+| E4 | Field mapping & transformations | MVP1 | 6 |
 | E5 | Bulk import from Excel/CSV | MVP1 | 4 |
 | E6 | Schema auto-discovery | MVP1 | 6 |
 | E7 | Search, lineage & impact | MVP1 | 4 |
@@ -28,6 +28,7 @@
 | E11 | AI assist | Later | 0 |
 | E12 | Tech improvement | MVP1 | 2 |
 | E13 | Tech debt | MVP1 / MVP2 | 5 |
+| E14 | Sample data | MVP1 | 6 |
 
 ## Story issues
 
@@ -38,7 +39,7 @@
 | US-103 Manage users | E1 Foundation & access | P0 | MVP1 |
 | US-104 Audit stamps on every record | E1 Foundation & access | P1 | MVP1 |
 | US-105 CI pipeline | E1 Foundation & access | P0 | MVP1 |
-| US-106 Load sample data | E4 Field mapping & transformations | P2 | MVP1 |
+| US-106 Load sample data | E14 Sample data | P2 | MVP1 |
 | US-201 Manage systems | E2 System & dataset catalogue | P0 | MVP1 |
 | US-202 Manage datasets | E2 System & dataset catalogue | P0 | MVP1 |
 | US-203 Manage fields | E2 System & dataset catalogue | P0 | MVP1 |
@@ -86,5 +87,10 @@
 | US-1303 Cap the dataset list when a system delete is blocked | E13 Tech debt | P2 | MVP1 |
 | US-1304 Limit repeated failed sign-ins | E13 Tech debt | P1 | MVP2 |
 | US-1305 Keep an audit log of deletes | E13 Tech debt | P1 | MVP2 |
+| US-1401 Sample field metadata, sizes and mismatch warnings | E14 Sample data | P1 | MVP1 |
+| US-1402 Sample mapping notes and open questions | E14 Sample data | P1 | MVP1 |
+| US-1403 Draft sample flow with partial completeness and name-match suggestions | E14 Sample data | P1 | MVP1 |
+| US-1404 Cross-flow and multi-project sample dataset reuse | E14 Sample data | P1 | MVP1 |
+| US-1405 Sample file and view dataset kinds | E14 Sample data | P2 | MVP1 |
 
-**Totals:** 13 epic issues, 53 stories (45 MVP1 and 2 MVP2 created as issues, 6 MVP2 listed in epics).
+**Totals:** 14 epics (13 existing epic issues + E14), 58 stories (50 MVP1, 8 MVP2).
