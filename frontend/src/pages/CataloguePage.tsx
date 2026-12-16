@@ -475,21 +475,17 @@ export function CataloguePage() {
             </option>
           ))}
         </SelectField>
-        <TextField
-          label="Data type"
-          name="data_type"
-          value={value("data_type")}
-          onChange={(e) => setFilter("data_type", e.target.value)}
-          list="catalogue-data-types"
-          maxLength={64}
-          autoComplete="off"
-          placeholder="Any"
-        />
-        <datalist id="catalogue-data-types">
+        <SelectField label="Data type" value={value("data_type")} onChange={(e) => setFilter("data_type", e.target.value)}>
+          <option value="">Any</option>
+          {value("data_type") && !types.includes(value("data_type")) && (
+            <option value={value("data_type")}>{value("data_type")}</option>
+          )}
           {types.map((t) => (
-            <option key={t} value={t} />
+            <option key={t} value={t}>
+              {t}
+            </option>
           ))}
-        </datalist>
+        </SelectField>
       </form>
       {(value("dataset_kind") || fieldsOnly) && (
         <p className="field__hint">

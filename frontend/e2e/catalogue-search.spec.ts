@@ -42,11 +42,11 @@ test("US-206: filter the catalogue by text, level and type, each hit with its fu
   await page.getByLabel("Show").selectOption({ label: "Fields" });
   await expect.poll(() => shownPaths(page)).toEqual([`${system} › ${dataset} › ${fieldPath}`]);
   await page.getByLabel("Show").selectOption({ label: "Everything" });
-  await page.getByLabel("Data type").fill("bigint");
+  await page.getByLabel("Data type").selectOption("BIGINT");
   await expect(page.getByText("Nothing in the catalogue matches.")).toBeVisible();
-  await page.getByLabel("Data type").fill("varchar");
+  await page.getByLabel("Data type").selectOption("VARCHAR(320)");
   await expect.poll(() => shownPaths(page)).toEqual([`${system} › ${dataset} › ${fieldPath}`]);
-  await page.getByLabel("Data type").fill("");
+  await page.getByLabel("Data type").selectOption("");
 
   // Kind filters: a dataset kind hides systems; another system kind hides them all.
   await page.getByLabel("Dataset kind").selectOption({ label: "Table" });
