@@ -34,6 +34,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://dmg:dmg@localhost:5432/dmg
       ENVIRONMENT: test
+      DMG_SECRET_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
     defaults:
       run:
         working-directory: backend
@@ -109,6 +110,8 @@ jobs:
         run: |
           cp .env.example .env
           sed -i "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=${ADMIN_PASSWORD}/" .env
+          secret_key=$(openssl rand -base64 32 | tr '+/' '-_')
+          sed -i "s/^DMG_SECRET_KEY=.*/DMG_SECRET_KEY=${secret_key}/" .env
           docker compose up --build --detach --wait --wait-timeout 300
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

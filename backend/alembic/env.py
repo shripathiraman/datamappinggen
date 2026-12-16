@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 import src.auth.models
 import src.catalogue.models
+import src.connections.models
 import src.mappings.models
 import src.projects.models  # noqa: F401
 from alembic import context

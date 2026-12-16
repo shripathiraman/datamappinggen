@@ -366,3 +366,24 @@ export interface ImpactReport {
   mapping_count: number;
   rows: ImpactRow[];
 }
+
+export type ConnectionEngine = "postgres";
+
+export const CONNECTION_ENGINE_LABEL: Record<ConnectionEngine, string> = {
+  postgres: "PostgreSQL",
+};
+
+/** Saved database connection for schema discovery (US-601, ADR-0003). */
+export interface DbConnection {
+  id: string;
+  system_id: string;
+  name: string;
+  engine: ConnectionEngine;
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  save_password: boolean;
+  has_password: boolean;
+  audit: AuditInfo;
+}

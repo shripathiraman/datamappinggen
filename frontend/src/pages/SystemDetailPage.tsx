@@ -6,6 +6,7 @@ import { DATASET_KIND_LABEL, DATASET_KINDS, type Dataset, type DatasetKind, type
 import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
+import { ConnectionsSection } from "../components/ConnectionsSection";
 import { DeleteSection, KindBadge } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
@@ -116,6 +117,10 @@ function SystemDetail({ systemId }: { systemId: string }) {
       <div role="status" aria-live="polite">
         {notice && <p className="alert alert--ok">{notice}</p>}
       </div>
+
+      {system && (system.kind === "database" || system.kind === "dwh") && (
+        <ConnectionsSection systemId={system.id} systemName={system.name} />
+      )}
 
       {system && datasets && (
         <section aria-labelledby="datasets-heading" className="stack stack--tight">
