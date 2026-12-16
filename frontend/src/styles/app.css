@@ -405,8 +405,8 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .tabs [role="tab"] { min-height: 44px; padding: 0 var(--space-4); background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; font: inherit; font-weight: 500; color: var(--text-2); cursor: pointer; }
 .tabs [role="tab"]:hover { color: var(--text); }
 .tabs [role="tab"][aria-selected="true"] { color: var(--accent-strong); border-bottom-color: var(--accent); }
-.hop { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
-.hop svg { color: var(--text-2); flex: none; }
+.hop-inline { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.hop-inline svg { color: var(--text-2); flex: none; }
 
 /* Catalogue search (US-206) */
 .filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: var(--space-3); align-items: end; }
@@ -635,9 +635,13 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 
 /* Impact report (US-703) */
 .impact__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.impact__subject { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.impact__subject-name { margin: 0; font-size: var(--step-1); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 .impact__summary { margin: 0; color: var(--text-2); font-size: var(--step--1); }
 .impact__summary strong { color: var(--text-1); }
 .impact__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.impact__notes { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.impact__note { font-size: var(--step--1); color: var(--text-2); overflow-wrap: anywhere; }
 .impact-picker__controls {
   display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--space-3); align-items: end;
 }

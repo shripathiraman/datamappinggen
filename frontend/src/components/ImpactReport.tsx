@@ -6,6 +6,22 @@ import { fetchImpactReport, impactXlsxUrl, type ImpactKind } from "../api/impact
 import type { ImpactReport as ImpactReportData } from "../api/types";
 import { flowUrl, mappingUrl } from "../routes";
 
+const KIND_LABEL: Record<ImpactKind, string> = {
+  field: "Field",
+  dataset: "Dataset",
+  flow: "Flow",
+};
+
+function formatSubjectTitle(data: ImpactReportData): string {
+  if (data.subject_kind === "field") {
+    return [data.system_name, data.dataset_name, data.subject_name].filter(Boolean).join(" › ");
+  }
+  if (data.subject_kind === "dataset") {
+    return [data.system_name, data.subject_name].filter(Boolean).join(" › ");
+  }
+  return data.subject_name;
+}
+
 /**
  * US-703: Impact report for a field or dataset, with .xlsx export.
  */
@@ -13,11 +29,13 @@ export function ImpactReport({
   kind,
   id,
   showFullPageLink = false,
+  showSubjectHeader = false,
   onLoaded,
 }: {
   kind: ImpactKind;
   id: string;
   showFullPageLink?: boolean;
+  showSubjectHeader?: boolean;
   onLoaded?: (data: ImpactReportData) => void;
 }) {
   const [state, setState] = useState<{ key: string; data: ImpactReportData | null; error: string | null }>({
@@ -59,6 +77,12 @@ export function ImpactReport({
 
   return (
     <div className="stack">
+      {showSubjectHeader && (
+        <div className="impact__subject">
+          <span className="badge">{KIND_LABEL[data.subject_kind]}</span>
+          <h2 className="impact__subject-name">{formatSubjectTitle(data)}</h2>
+        </div>
+      )}
       <div className="impact__bar">
         <p className="impact__summary">
           <strong>{data.project_count}</strong> {data.project_count === 1 ? "project" : "projects"} ·{" "}
@@ -94,6 +118,7 @@ export function ImpactReport({
                 {(kind === "dataset" || kind === "flow") && <th scope="col">Field</th>}
                 <th scope="col">Mapping</th>
                 <th scope="col">Transform</th>
+                <th scope="col">Notes</th>
                 <th scope="col">
                   <span className="sr-only">Open</span>
                 </th>
@@ -109,7 +134,7 @@ export function ImpactReport({
                     </Link>
                   </td>
                   <td>
-                    <span className="hop">
+                    <span className="hop-inline">
                       {r.source_node.name}
                       <ArrowRight aria-hidden size={14} />
                       {r.target_node.name}
@@ -131,6 +156,16 @@ export function ImpactReport({
                   <td>
                     <span className="badge">{r.transform_type}</span>
                     {r.rule && <code className="lineage__rule">{r.rule}</code>}
+                  </td>
+                  <td>
+                    {r.open_question || r.note ? (
+                      <div className="impact__notes">
+                        {r.open_question && <span className="badge badge--warn">Open question</span>}
+                        {r.note && <span className="impact__note">{r.note}</span>}
+                      </div>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
                   </td>
                   <td className="table__action">
                     <Link

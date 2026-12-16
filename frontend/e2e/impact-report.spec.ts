@@ -55,6 +55,8 @@ test("US-703: field and dataset impact reports show affected mappings and export
         target_field_id: fDst.id,
         transform_type: "expression",
         rule: "LOWER(email)",
+        open_question: true,
+        note: "Confirm email format",
       },
     ],
   });
@@ -69,13 +71,28 @@ test("US-703: field and dataset impact reports show affected mappings and export
   await expect(dialog.getByText("LOWER(email)")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
 
-  // 2. Open Impact from the main navigation rail, pick the dataset, and verify report + axe.
+  // 2. Open Impact from the main navigation rail, verify mixed picker, pick the dataset, and verify report + axe.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Impact" }).click();
   await expect(page).toHaveURL(/\/impact$/);
-  await page.getByLabel("Filter datasets, fields, or flows").fill(`ImpSrc ${tok}`);
+  const picker = page.getByRole("list", { name: "Datasets, fields, and flows" });
+  await expect(picker.getByText("Dataset").first()).toBeVisible();
+  await expect(picker.getByText("Field").first()).toBeVisible();
+  await expect(picker.getByText("Flow").first()).toBeVisible();
+  await page.getByLabel("Filter datasets, fields, or flows").fill(tok);
+  await expect(picker.getByRole("button", { name: new RegExp(`ImpProj ${tok} › ImpFlow ${tok}`) })).toBeVisible();
   await page.getByRole("button", { name: new RegExp(`ImpSys ${tok} › ImpSrc ${tok}`) }).click();
+  await expect(page.getByRole("heading", { level: 2, name: new RegExp(`ImpSys ${tok} › ImpSrc ${tok}`) })).toBeVisible();
   await expect(page.getByText(`ImpProj ${tok}`)).toBeVisible();
   await expect(page.getByText("LOWER(email)")).toBeVisible();
+  await expect(page.getByText("Open question")).toBeVisible();
+  await expect(page.getByText("Confirm email format")).toBeVisible();
+  const hopStyle = await page.locator(".hop-inline").first().evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { borderStyle: cs.borderTopStyle, cursor: cs.cursor, display: cs.display };
+  });
+  expect(hopStyle.borderStyle).toBe("none");
+  expect(hopStyle.cursor).not.toBe("pointer");
+  expect(hopStyle.display).toBe("inline-flex");
 
   const hubScan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(hubScan.violations).toEqual([]);
