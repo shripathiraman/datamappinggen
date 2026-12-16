@@ -651,6 +651,18 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .impact-picker__collapsed {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
 }
+.impact__mapping {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
+}
+.impact__mapping svg { color: var(--text-2); flex: none; }
+.badge--source { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
+.badge--target {
+  background: var(--accent-wash); color: var(--accent-strong);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.impact-skeleton__head { height: 32px; max-width: 340px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.impact-skeleton__lede { height: 20px; max-width: 520px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .impact-picker__controls {
   display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--space-3); align-items: end;
 }

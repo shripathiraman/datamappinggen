@@ -60,7 +60,10 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
             </p>
           </>
         ) : (
-          <h1>Impact report</h1>
+          <div className="stack stack--tight" aria-hidden="true">
+            <div className="impact-skeleton__head" />
+            <div className="impact-skeleton__lede" />
+          </div>
         )}
       </header>
 

@@ -109,7 +109,15 @@ export function ImpactReport({
       </p>
     );
   }
-  if (!data) return <p className="muted">Loading impact report…</p>;
+  if (!data) {
+    return (
+      <div className="cat-skeleton" role="status" aria-label="Loading impact report">
+        <div className="cat-skeleton__row" />
+        <div className="cat-skeleton__row" />
+        <div className="cat-skeleton__row" />
+      </div>
+    );
+  }
 
   const fullPagePath =
     kind === "field" ? `/fields/${id}/impact` : kind === "dataset" ? `/datasets/${id}/impact` : `/flows/${id}/impact`;
@@ -131,9 +139,9 @@ export function ImpactReport({
       )}
       <div className="impact__bar">
         <p className="impact__summary">
-          <strong>{data.project_count}</strong> {data.project_count === 1 ? "project" : "projects"} ·{" "}
-          <strong>{data.flow_count}</strong> {data.flow_count === 1 ? "flow" : "flows"} ·{" "}
-          <strong>{data.mapping_count}</strong> {data.mapping_count === 1 ? "mapping" : "mappings"}
+          <strong className="num">{data.project_count}</strong> {data.project_count === 1 ? "project" : "projects"} ·{" "}
+          <strong className="num">{data.flow_count}</strong> {data.flow_count === 1 ? "flow" : "flows"} ·{" "}
+          <strong className="num">{data.mapping_count}</strong> {data.mapping_count === 1 ? "mapping" : "mappings"}
           {data.rows.length > data.mapping_count && (
             <span>
               {" "}
@@ -252,11 +260,13 @@ export function ImpactReport({
                   {(kind === "dataset" || kind === "flow") && (
                     <td>
                       <code>{r.field_path}</code>{" "}
-                      <span className="badge">{r.side}</span>
+                      <span className={`badge ${r.side === "source" ? "badge--source" : "badge--target"}`}>
+                        {r.side === "source" ? "Reads from" : "Writes to"}
+                      </span>
                     </td>
                   )}
                   <td>
-                    <div>
+                    <div className="impact__mapping">
                       <code>{r.source_paths.join(", ") || "—"}</code>
                       <ArrowRight aria-hidden size={12} />
                       <code>{r.target_path}</code>
