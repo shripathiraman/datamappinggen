@@ -87,6 +87,7 @@
 | US-1002 Review and sign-off | E10 Change control: versioning & approvals | P2 | MVP2 |
 | US-1201 Collapse and expand the sidebar | E12 Tech improvement | P2 | MVP1 |
 | US-1202 Choose light, dark or system theme | E12 Tech improvement | P2 | MVP1 |
+| US-1203 Right-side detail drawer with unsaved-changes guard and record pagination | E12 Tech improvement | P2 | MVP1 |
 | US-1301 Build the app without a .env file | E13 Tech debt | P1 | MVP1 |
 | US-1303 Cap the dataset list when a system delete is blocked | E13 Tech debt | P2 | MVP1 |
 | US-1501 Move the web image back to nginx stable | E15 Tech debt (MVP2) | P2 | MVP2 |
@@ -100,4 +101,4 @@
 | US-1406 Sample project for DataMappingGen UI -> API -> DB | E14 Sample data | P2 | MVP1 |
 | US-1407 Clean up all sample catalogue and project data on remove | E14 Sample data | P1 | MVP1 |
 
-**Totals:** 15 epics (E1–E15), 64 stories (55 MVP1, 9 MVP2).
+**Totals:** 15 epics (E1–E15), 65 stories (56 MVP1, 9 MVP2).

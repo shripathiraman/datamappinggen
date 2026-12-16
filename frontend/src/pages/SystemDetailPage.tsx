@@ -8,7 +8,7 @@ import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
 import { ConnectionsSection } from "../components/ConnectionsSection";
 import { BackToCatalogue, DeleteSection, KindBadge } from "../components/Catalogue";
-import { Dialog } from "../components/Dialog";
+import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { SystemKindBadge } from "./SystemsPage";
 
@@ -80,6 +80,8 @@ function SystemDetail({ systemId }: { systemId: string }) {
     setSelected(null);
     setNotice(`Deleted ${dataset.name}.`);
   }
+
+  const tbodyRef = useScrollSelectedIntoView(selected?.id);
 
   return (
     <div className="page">
@@ -156,9 +158,15 @@ function SystemDetail({ systemId }: { systemId: string }) {
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody ref={tbodyRef}>
                   {datasets.map((d) => (
-                    <tr key={d.id}>
+                    <tr
+                      key={d.id}
+                      className={selected?.id === d.id ? "is-clickable is-selected" : "is-clickable"}
+                      onClick={(e) => {
+                        if (!isInteractiveTarget(e.target)) setSelected(d);
+                      }}
+                    >
                       <td>
                         <Link to={`/datasets/${d.id}`} className="table__link">
                           {d.name}
@@ -191,7 +199,7 @@ function SystemDetail({ systemId }: { systemId: string }) {
         </section>
       )}
 
-      <Dialog open={creating} title="Add dataset" onClose={() => setCreating(false)}>
+      <Dialog open={creating} variant="drawer" title="Add dataset" onClose={() => setCreating(false)}>
         <DatasetForm
           submitLabel="Add dataset"
           busyLabel="Adding…"
@@ -202,7 +210,14 @@ function SystemDetail({ systemId }: { systemId: string }) {
           }}
         />
       </Dialog>
-      <Dialog open={selected !== null} title={selected ? selected.name : ""} onClose={() => setSelected(null)}>
+      <Dialog
+        open={selected !== null}
+        variant="drawer"
+        title={selected ? selected.name : ""}
+        onClose={() => setSelected(null)}
+        pagination={buildDrawerPagination(datasets, selected, setSelected)}
+        recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
+      >
         {selected &&
           (canWrite ? (
             <div className="stack">

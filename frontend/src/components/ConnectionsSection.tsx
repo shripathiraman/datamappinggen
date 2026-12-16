@@ -8,7 +8,7 @@ import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "./AuditStamp";
 import { DeleteSection, KindBadge } from "./Catalogue";
-import { Dialog } from "./Dialog";
+import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "./Dialog";
 import { DiscoverDialog } from "./DiscoverDialog";
 import { CheckboxField, SelectField, TextField } from "./Field";
 
@@ -86,6 +86,8 @@ export function ConnectionsSection({
     }
   }
 
+  const tbodyRef = useScrollSelectedIntoView(selected?.id);
+
   return (
     <section aria-labelledby="connections-heading" className="stack stack--tight">
       <div className="page__head--row">
@@ -139,9 +141,15 @@ export function ConnectionsSection({
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={tbodyRef}>
                 {connections.map((c) => (
-                  <tr key={c.id}>
+                  <tr
+                    key={c.id}
+                    className={selected?.id === c.id ? "is-clickable is-selected" : "is-clickable"}
+                    onClick={(e) => {
+                      if (!isInteractiveTarget(e.target)) setSelected(c);
+                    }}
+                  >
                     <td>
                       <strong>{c.name}</strong>
                     </td>
@@ -203,7 +211,7 @@ export function ConnectionsSection({
           </div>
         ))}
 
-      <Dialog open={creating} title="Add database connection" onClose={() => setCreating(false)}>
+      <Dialog open={creating} variant="drawer" title="Add database connection" onClose={() => setCreating(false)}>
         <ConnectionForm
           systemId={systemId}
           engines={engines}
@@ -233,8 +241,11 @@ export function ConnectionsSection({
 
       <Dialog
         open={discovering !== null}
+        variant="drawer"
+        wide
         title={discovering ? `Discover tables: ${discovering.name}` : "Discover tables"}
         onClose={() => setDiscovering(null)}
+        recordKey={discovering?.id ?? null}
       >
         {discovering && (
           <DiscoverDialog
@@ -257,7 +268,14 @@ export function ConnectionsSection({
         )}
       </Dialog>
 
-      <Dialog open={selected !== null} title={selected ? selected.name : ""} onClose={() => setSelected(null)}>
+      <Dialog
+        open={selected !== null}
+        variant="drawer"
+        title={selected ? selected.name : ""}
+        onClose={() => setSelected(null)}
+        pagination={buildDrawerPagination(connections, selected, setSelected)}
+        recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
+      >
         {selected &&
           (canWrite ? (
             <div className="stack">

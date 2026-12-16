@@ -7,7 +7,7 @@ import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
-import { Dialog } from "../components/Dialog";
+import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { TextArea, TextField } from "../components/Field";
 
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -47,6 +47,8 @@ export function ProjectsPage() {
     setSelected(null);
     setNotice(project.flow_count ? `Deleted ${project.name} and its ${flows(project.flow_count)}.` : `Deleted ${project.name}.`);
   }
+
+  const tbodyRef = useScrollSelectedIntoView(selected?.id);
 
   return (
     <div className="page">
@@ -93,9 +95,15 @@ export function ProjectsPage() {
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={tbodyRef}>
               {projects.map((p) => (
-                <tr key={p.id}>
+                <tr
+                  key={p.id}
+                  className={selected?.id === p.id ? "is-clickable is-selected" : "is-clickable"}
+                  onClick={(e) => {
+                    if (!isInteractiveTarget(e.target)) setSelected(p);
+                  }}
+                >
                   <td>
                     <Link to={`/projects/${p.id}`} className="table__link">
                       {p.name}
@@ -126,7 +134,7 @@ export function ProjectsPage() {
         </div>
       )}
 
-      <Dialog open={creating} title="Add project" onClose={() => setCreating(false)}>
+      <Dialog open={creating} variant="drawer" title="Add project" onClose={() => setCreating(false)}>
         <ProjectForm
           submitLabel="Add project"
           busyLabel="Adding…"
@@ -137,7 +145,14 @@ export function ProjectsPage() {
           }}
         />
       </Dialog>
-      <Dialog open={selected !== null} title={selected ? selected.name : ""} onClose={() => setSelected(null)}>
+      <Dialog
+        open={selected !== null}
+        variant="drawer"
+        title={selected ? selected.name : ""}
+        onClose={() => setSelected(null)}
+        pagination={buildDrawerPagination(projects, selected, setSelected)}
+        recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
+      >
         {selected &&
           (canWrite ? (
             <div className="stack">

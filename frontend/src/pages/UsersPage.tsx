@@ -4,7 +4,7 @@ import { api, ApiError } from "../api/client";
 import { ROLE_HELP, ROLE_LABEL, type Role, type User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AuditStamp } from "../components/AuditStamp";
-import { Dialog } from "../components/Dialog";
+import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { TextField } from "../components/Field";
 
 const ROLES: Role[] = ["admin", "editor", "viewer"];
@@ -34,6 +34,8 @@ export function UsersPage() {
     setSelected((s) => (s && s.id === user.id ? user : s));
     setNotice(message);
   }
+
+  const tbodyRef = useScrollSelectedIntoView(selected?.id);
 
   return (
     <div className="page">
@@ -73,9 +75,17 @@ export function UsersPage() {
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={tbodyRef}>
               {users.map((u) => (
-                <tr key={u.id} className={u.is_active ? undefined : "is-inactive"}>
+                <tr
+                  key={u.id}
+                  className={[u.is_active ? "" : "is-inactive", "is-clickable", selected?.id === u.id ? "is-selected" : ""]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onClick={(e) => {
+                    if (!isInteractiveTarget(e.target)) setSelected(u);
+                  }}
+                >
                   <td>
                     <code>{u.username}</code>
                   </td>
@@ -105,7 +115,7 @@ export function UsersPage() {
         </div>
       )}
 
-      <Dialog open={creating} title="Add user" onClose={() => setCreating(false)}>
+      <Dialog open={creating} variant="drawer" title="Add user" onClose={() => setCreating(false)}>
         <CreateUserForm
           onCreated={(u) => {
             setCreating(false);
@@ -113,7 +123,14 @@ export function UsersPage() {
           }}
         />
       </Dialog>
-      <Dialog open={selected !== null} title={selected ? `Manage ${selected.username}` : ""} onClose={() => setSelected(null)}>
+      <Dialog
+        open={selected !== null}
+        variant="drawer"
+        title={selected ? `Manage ${selected.username}` : ""}
+        onClose={() => setSelected(null)}
+        pagination={buildDrawerPagination(users, selected, setSelected)}
+        recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
+      >
         {selected && <ManageUser user={selected} onSaved={saved} />}
       </Dialog>
     </div>
