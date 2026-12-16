@@ -191,3 +191,57 @@ async def test_impact_auth_and_not_found(
     viewer = await login_as("viewer")
     assert (await viewer.get(f"/api/fields/{f['id']}/impact")).status_code == 200
     assert (await viewer.get(f"/api/datasets/{ds['id']}/impact.xlsx")).status_code == 200
+
+
+async def test_parent_object_field_aggregates_impact_lineage_and_usage(
+    admin: AsyncClient,
+) -> None:
+    """US-705: impact, .xlsx export, lineage and usage on a parent object/array field
+    aggregate all descendant leaf fields.
+    """
+    api_sys = await _system(admin, "OrdersAPI", "api")
+    dw = await _system(admin, "OrdersDW", "database")
+
+    payload = await _dataset(admin, api_sys, "OrderPayload", "api_endpoint")
+    fact = await _dataset(admin, dw, "FactOrderLines", "table")
+
+    sku = await _field(admin, payload, "order.items[].sku", "string")
+    qty = await _field(admin, payload, "order.items[].qty", "integer")
+    dw_sku = await _field(admin, fact, "sku", "VARCHAR(32)")
+    dw_qty = await _field(admin, fact, "qty", "INT")
+
+    proj = await _project(admin, "Order Analytics")
+    flow, nodes = await _flow_with_datasets(admin, proj, "Orders to DW", [payload, fact])
+    await _map(admin, flow, nodes[0], nodes[1], [sku], dw_sku)
+    await _map(admin, flow, nodes[0], nodes[1], [qty], dw_qty)
+
+    fields = (await admin.get(f"/api/datasets/{payload['id']}/fields")).json()
+    parent_order = next(f for f in fields if f["path"] == "order")
+    parent_items = next(f for f in fields if f["path"] == "order.items[]")
+
+    for parent in (parent_order, parent_items):
+        imp = await admin.get(f"/api/fields/{parent['id']}/impact")
+        assert imp.status_code == 200, imp.text
+        body = imp.json()
+        assert body["subject_kind"] == "field"
+        assert body["subject_name"] == parent["path"]
+        assert body["project_count"] == 1
+        assert body["flow_count"] == 1
+        assert body["mapping_count"] == 2
+        assert {r["field_path"] for r in body["rows"]} == {
+            "order.items[].sku",
+            "order.items[].qty",
+        }
+
+        xlsx = await admin.get(f"/api/fields/{parent['id']}/impact.xlsx")
+        assert xlsx.status_code == 200
+        wb = load_workbook(io.BytesIO(xlsx.content))
+        assert len(list(wb["Impact report"].iter_rows(values_only=True))) == 3
+
+        usage = await admin.get(f"/api/fields/{parent['id']}/usage")
+        assert usage.status_code == 200
+        assert len(usage.json()) == 2
+
+        lin = await admin.get(f"/api/fields/{parent['id']}/lineage")
+        assert lin.status_code == 200
+        assert {e["target_field"]["path"] for e in lin.json()["downstream"]} == {"sku", "qty"}

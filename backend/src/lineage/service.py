@@ -8,6 +8,7 @@ from sqlalchemy.orm import aliased
 from src.catalogue.exceptions import FieldNotFound
 from src.catalogue.models import Dataset, Field, System
 from src.catalogue.schemas import FlowRef, NodeRef
+from src.catalogue.service import field_and_descendant_ids
 from src.lineage.schemas import FieldLineageOut, LineageFieldRef, LineageHopEdge
 from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
@@ -66,7 +67,7 @@ def _node_display_name(node_type: str, label: str | None, dataset_name: str | No
 
 async def _traverse(
     db: AsyncSession,
-    root_field_id: uuid.UUID,
+    root_field_ids: set[uuid.UUID],
     *,
     direction: str,
 ) -> list[_RawEdge]:
@@ -79,8 +80,8 @@ async def _traverse(
     src_ds = aliased(Dataset)
     tgt_ds = aliased(Dataset)
 
-    visited: set[uuid.UUID] = {root_field_id}
-    frontier: set[uuid.UUID] = {root_field_id}
+    visited: set[uuid.UUID] = set(root_field_ids)
+    frontier: set[uuid.UUID] = set(root_field_ids)
     edges: list[_RawEdge] = []
     seen_edges: set[tuple[uuid.UUID, uuid.UUID, uuid.UUID]] = set()
 
@@ -194,13 +195,19 @@ def _materialize(
 
 
 async def get_field_lineage(db: AsyncSession, field_id: uuid.UUID) -> FieldLineageOut:
-    """US-702: return upstream and downstream hop-by-hop lineage for ``field_id``."""
+    """US-702 / US-705: return upstream and downstream hop-by-hop lineage for ``field_id``
+    (aggregating descendant leaf fields when ``field_id`` is a parent object or array)."""
     root_map = await _load_fields(db, {field_id})
     if field_id not in root_map:
         raise FieldNotFound()
 
-    upstream_raw = await _traverse(db, field_id, direction="upstream")
-    downstream_raw = await _traverse(db, field_id, direction="downstream")
+    root_field = root_map[field_id]
+    root_ids = set(
+        await field_and_descendant_ids(db, root_field.dataset_id, root_field.path, field_id)
+    )
+
+    upstream_raw = await _traverse(db, root_ids, direction="upstream")
+    downstream_raw = await _traverse(db, root_ids, direction="downstream")
 
     needed_ids: set[uuid.UUID] = set()
     for e in (*upstream_raw, *downstream_raw):

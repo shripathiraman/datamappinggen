@@ -11,6 +11,7 @@ from sqlalchemy.orm import aliased
 from src.catalogue.exceptions import DatasetNotFound, FieldNotFound
 from src.catalogue.models import Dataset, Field, System
 from src.catalogue.schemas import NodeRef
+from src.catalogue.service import field_and_descendant_ids
 from src.impact.schemas import ImpactReportOut, ImpactRow
 from src.imports.report import _text_cell
 from src.mappings.constants import TransformType
@@ -236,7 +237,8 @@ async def get_field_impact(db: AsyncSession, field_id: uuid.UUID) -> ImpactRepor
     if meta is None:
         raise FieldNotFound()
 
-    rows = await _build_rows(db, [field_id])
+    field_ids = await field_and_descendant_ids(db, meta["dataset_id"], meta["path"], field_id)
+    rows = await _build_rows(db, field_ids)
     return _summarize(
         subject_kind="field",
         subject_id=meta["id"],
