@@ -14,6 +14,7 @@ from src.config import settings
 from src.connections.crypto import validate_secret_key
 from src.connections.router import router as connections_router
 from src.database import SessionFactory
+from src.discovery.router import router as discovery_router
 from src.exports.router import router as exports_router
 from src.health.router import router as health_router
 from src.impact.router import router as impact_router
@@ -79,5 +80,6 @@ for r in (
     exports_router,
     api_schema_router,
     connections_router,
+    discovery_router,
 ):
     app.include_router(r, prefix="/api")
