@@ -39,3 +39,13 @@ class DiscoverImportOut(CustomModel):
     fields_created: int
     fields_updated: int
     datasets: list[DatasetOut]
+
+
+class ConnectionTestOut(CustomModel):
+    """US-605: result of testing a saved database connection."""
+
+    ok: bool
+    error_kind: Literal["auth", "network", "database_not_found", "other"] | None = None
+    message: str
+    can_write: bool | None = None
+    warning: str | None = None

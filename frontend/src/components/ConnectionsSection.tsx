@@ -1,8 +1,8 @@
-import { Database, KeyRound, Lock, Plus, RefreshCw } from "lucide-react";
+import { Database, KeyRound, Lock, PlugZap, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../api/client";
 import { createConnection, listConnections, updateConnection, type ConnectionCreateBody } from "../api/connections";
-import type { DiscoverImportOut } from "../api/discovery";
+import { testConnection, type ConnectionTestOut, type DiscoverImportOut } from "../api/discovery";
 import { CONNECTION_ENGINE_LABEL, type ConnectionEngine, type DbConnection } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
@@ -29,6 +29,9 @@ export function ConnectionsSection({
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<DbConnection | null>(null);
   const [discovering, setDiscovering] = useState<DbConnection | null>(null);
+  const [testingConn, setTestingConn] = useState<DbConnection | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{ name: string; out: ConnectionTestOut } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,6 +59,24 @@ export function ConnectionsSection({
     setNotice(`Deleted connection ${conn.name}.`);
   }
 
+  async function runTest(conn: DbConnection, password?: string) {
+    if (!conn.has_password && !password) {
+      setTestingConn(conn);
+      return;
+    }
+    setTestingId(conn.id);
+    setLoadError(null);
+    try {
+      const out = await testConnection(conn.id, password);
+      setTestResult({ name: conn.name, out });
+      setTestingConn(null);
+    } catch (e) {
+      setLoadError(errorText(e));
+    } finally {
+      setTestingId(null);
+    }
+  }
+
   return (
     <section aria-labelledby="connections-heading" className="stack stack--tight">
       <div className="page__head--row">
@@ -77,6 +98,12 @@ export function ConnectionsSection({
       )}
       <div role="status" aria-live="polite">
         {notice && <p className="alert alert--ok">{notice}</p>}
+        {testResult && (
+          <div className={testResult.out.ok ? (testResult.out.warning ? "alert alert--warn" : "alert alert--ok") : "alert alert--error"}>
+            <strong>{testResult.name}:</strong> {testResult.out.message}
+            {testResult.out.warning && <div>{testResult.out.warning}</div>}
+          </div>
+        )}
       </div>
 
       {connections &&
@@ -133,6 +160,16 @@ export function ConnectionsSection({
                           <button
                             type="button"
                             className="btn btn--secondary btn--sm"
+                            disabled={testingId === c.id}
+                            onClick={() => void runTest(c)}
+                            aria-label={`Test connection ${c.name}`}
+                          >
+                            <PlugZap aria-hidden size={14} />
+                            {testingId === c.id ? "Testing…" : "Test"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--secondary btn--sm"
                             onClick={() => setDiscovering(c)}
                             aria-label={`Discover tables from ${c.name}`}
                           >
@@ -168,6 +205,20 @@ export function ConnectionsSection({
             saved(c, `Saved connection ${c.name}.`);
           }}
         />
+      </Dialog>
+
+      <Dialog
+        open={testingConn !== null}
+        title={testingConn ? `Test connection: ${testingConn.name}` : "Test connection"}
+        onClose={() => setTestingConn(null)}
+      >
+        {testingConn && (
+          <TestPasswordForm
+            busy={testingId === testingConn.id}
+            onCancel={() => setTestingConn(null)}
+            onSubmit={(pw) => void runTest(testingConn, pw)}
+          />
+        )}
       </Dialog>
 
       <Dialog
@@ -211,6 +262,44 @@ export function ConnectionsSection({
           ))}
       </Dialog>
     </section>
+  );
+}
+
+function TestPasswordForm({
+  busy,
+  onCancel,
+  onSubmit,
+}: {
+  busy: boolean;
+  onCancel: () => void;
+  onSubmit: (password: string) => void;
+}) {
+  const [pw, setPw] = useState("");
+  return (
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit(pw);
+      }}
+    >
+      <TextField
+        label="Database password"
+        type="password"
+        value={pw}
+        onChange={(e) => setPw(e.target.value)}
+        required
+        autoComplete="off"
+      />
+      <div className="actions">
+        <button type="button" className="btn btn--secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn--primary" disabled={busy}>
+          {busy ? "Testing…" : "Run test"}
+        </button>
+      </div>
+    </form>
   );
 }
 

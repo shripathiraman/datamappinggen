@@ -25,6 +25,21 @@ export interface DiscoverImportOut {
   datasets: Dataset[];
 }
 
+export interface ConnectionTestOut {
+  ok: boolean;
+  error_kind: "auth" | "network" | "database_not_found" | "other" | null;
+  message: string;
+  can_write: boolean | null;
+  warning: string | null;
+}
+
+export function testConnection(connectionId: string, password?: string): Promise<ConnectionTestOut> {
+  return api<ConnectionTestOut>(`/connections/${connectionId}/test`, {
+    method: "POST",
+    body: password ? { password } : {},
+  });
+}
+
 export function discoverTables(connectionId: string, password?: string): Promise<DiscoveredSchema[]> {
   return api<DiscoveredSchema[]>(`/connections/${connectionId}/discover/tables`, {
     method: "POST",

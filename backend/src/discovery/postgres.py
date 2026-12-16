@@ -9,7 +9,12 @@ import asyncpg
 
 from src.connections.crypto import redact_secrets
 from src.discovery.exceptions import DiscoveryConnectionFailed
-from src.discovery.schemas import DiscoveredSchema, DiscoveredTable, TableRef
+from src.discovery.schemas import (
+    ConnectionTestOut,
+    DiscoveredSchema,
+    DiscoveredTable,
+    TableRef,
+)
 
 _EXCLUDED_SCHEMAS = ("pg_catalog", "information_schema")
 
@@ -189,3 +194,92 @@ async def fetch_postgres_columns(
             )
         )
     return kinds, columns
+
+
+_WRITE_PRIV_SQL = """
+SELECT (
+    pg_has_role(current_user, 'pg_write_all_data', 'MEMBER')
+    OR has_database_privilege(current_user, current_database(), 'CREATE')
+    OR EXISTS (
+        SELECT 1
+        FROM information_schema.table_privileges
+        WHERE grantee = current_user
+          AND table_schema NOT IN ('pg_catalog', 'information_schema')
+          AND privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')
+    )
+    OR EXISTS (
+        SELECT 1
+        FROM information_schema.schemata s
+        WHERE s.schema_name NOT IN ('pg_catalog', 'information_schema')
+          AND has_schema_privilege(current_user, s.schema_name, 'CREATE')
+    )
+) AS can_write
+"""
+
+
+async def test_postgres_connection(
+    *, host: str, port: int, database: str, username: str, password: str
+) -> ConnectionTestOut:
+    """US-605: test connectivity, classify errors, and warn if the account can write."""
+    try:
+        conn = await asyncpg.connect(
+            host=host,
+            port=port,
+            database=database,
+            user=username,
+            password=password,
+            timeout=10.0,
+            command_timeout=15.0,
+        )
+    except (asyncpg.InvalidPasswordError, asyncpg.InvalidAuthorizationSpecificationError):
+        return ConnectionTestOut(
+            ok=False,
+            error_kind="auth",
+            message="Authentication failed — check username and password.",
+        )
+    except asyncpg.InvalidCatalogNameError:
+        return ConnectionTestOut(
+            ok=False,
+            error_kind="database_not_found",
+            message=f"Database '{database}' was not found.",
+        )
+    except (OSError, TimeoutError, asyncpg.CannotConnectNowError):
+        return ConnectionTestOut(
+            ok=False,
+            error_kind="network",
+            message=f"Could not reach {host}:{port} — check host, port, and network.",
+        )
+    except Exception as exc:
+        msg = redact_secrets(str(exc), password)
+        return ConnectionTestOut(
+            ok=False,
+            error_kind="other",
+            message=f"Could not connect to PostgreSQL: {msg}",
+        )
+
+    can_write: bool | None = None
+    try:
+        val = await conn.fetchval(_WRITE_PRIV_SQL)
+        if isinstance(val, bool):
+            can_write = val
+    except Exception:
+        can_write = None
+    finally:
+        await conn.close()
+
+    if can_write is True:
+        return ConnectionTestOut(
+            ok=True,
+            message="Connection succeeded.",
+            can_write=True,
+            warning=(
+                "This account has write privileges. "
+                "We recommend using a read-only account for schema discovery."
+            ),
+        )
+    return ConnectionTestOut(
+        ok=True,
+        message="Connection succeeded.",
+        can_write=can_write,
+        warning=None,
+    )
