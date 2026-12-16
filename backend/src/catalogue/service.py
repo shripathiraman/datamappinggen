@@ -742,6 +742,7 @@ async def search_catalogue(
     dataset_kinds: set[DatasetKind],
     data_type: str | None,
     limit: int,
+    offset: int = 0,
 ) -> SearchResult:
     """US-206: systems, datasets and fields whose name, path or description contain ``q``.
 
@@ -856,6 +857,7 @@ async def search_catalogue(
             u.c.path,
             u.c.id,
         )
+        .offset(offset)
         .limit(limit + 1)
     )
     rows = (await db.execute(stmt)).mappings().all()
@@ -939,14 +941,18 @@ async def get_catalogue_tree(
 
     tree_systems: list[TreeSystem] = []
     for sys_row in systems:
+        sys_datasets = ds_by_sys.get(sys_row.id, [])
+        true_ds_count = len(sys_datasets)
+        true_sys_field_count = sum(len(fields_by_ds.get(d.id, [])) for d in sys_datasets)
         sys_matched = (
             filtered
             and want_systems
             and (not q_lower or _text_matches(q_lower, sys_row.name, sys_row.description))
         )
         tree_datasets: list[TreeDataset] = []
-        for ds_row in ds_by_sys.get(sys_row.id, []):
+        for ds_row in sys_datasets:
             ds_fields = fields_by_ds.get(ds_row.id, [])
+            true_ds_field_count = len(ds_fields)
             if not filtered:
                 tree_fields = [
                     TreeField(
@@ -978,6 +984,7 @@ async def get_catalogue_tree(
                         physical_name=ds_row.physical_name,
                         description=ds_row.description,
                         matched=False,
+                        field_count=true_ds_field_count,
                         fields=tree_fields,
                     )
                 )
@@ -1043,6 +1050,7 @@ async def get_catalogue_tree(
                     physical_name=ds_row.physical_name,
                     description=ds_row.description,
                     matched=ds_matched,
+                    field_count=true_ds_field_count,
                     fields=tree_fields,
                 )
             )
@@ -1056,6 +1064,8 @@ async def get_catalogue_tree(
                     owner=sys_row.owner,
                     description=sys_row.description,
                     matched=sys_matched,
+                    dataset_count=true_ds_count,
+                    field_count=true_sys_field_count,
                     datasets=tree_datasets,
                 )
             )

@@ -166,6 +166,7 @@ async def search_catalogue(
         str | None, Query(max_length=64, description="Starts with, any case")
     ] = None,
     limit: Annotated[int, Query(ge=1, le=service.SEARCH_LIMIT_MAX)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> SearchResult:
     """US-206: filter systems, datasets and fields; each hit carries its full path."""
     return await service.search_catalogue(
@@ -176,6 +177,7 @@ async def search_catalogue(
         dataset_kinds=set(dataset_kind or ()),
         data_type=data_type,
         limit=limit,
+        offset=offset,
     )
 
 
