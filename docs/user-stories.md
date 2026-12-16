@@ -240,6 +240,15 @@ As a **tech lead**, I want a dedicated Impact menu item in the main navigation a
 - Given any signed-in user, then an **Impact** link is visible in the main navigation rail and opens `/impact`. [UI]
 - Given `/impact`, when I filter and select a dataset or field, then its impact report is displayed on the page with an **Export .xlsx** action. [UI]
 
+### US-705 Aggregate impact and lineage for parent object fields — P1
+As a **tech lead**, I want impact reports, usage and lineage on a parent `object` or array field (such as `order` or `order.items[]`) to aggregate all descendant leaf fields so that changing a nested structure does not falsely report zero impact.
+- Given a parent `object` or array field with mapped descendant leaf fields, when I open its Impact report (US-703, US-704), then all mappings referencing any descendant field are listed and exported to `.xlsx`. [API] [UI]
+- Given a parent `object` or array field with mapped descendant leaf fields, when I open its Field lineage (US-702) or Used in (US-205), then upstream/downstream hops for its descendant fields are included. [API]
+
+### US-706 Flow-level impact report — P2
+As a **tech lead**, I want an impact report for a data flow showing which other projects and flows share or depend on the datasets touched by its nodes so that I can assess cross-flow impact before changing a flow.
+- Given a flow, when I open its Impact report from the flow page or `/impact`, then it lists affected external projects, flows, hops and mappings across the datasets linked to the flow's nodes, with an **Export .xlsx** action. [API] [UI]
+
 ---
 
 ## E8 — Excel export (MVP1)

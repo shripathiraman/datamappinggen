@@ -21,7 +21,7 @@
 | E4 | Field mapping & transformations | MVP1 | 6 |
 | E5 | Bulk import from Excel/CSV | MVP1 | 4 |
 | E6 | Schema auto-discovery | MVP1 | 6 |
-| E7 | Search, lineage & impact | MVP1 | 4 |
+| E7 | Search, lineage & impact | MVP1 | 6 |
 | E8 | Excel export | MVP1 | 3 |
 | E9 | Shared deployment & SSO | MVP2 | 4 |
 | E10 | Change control: versioning & approvals | MVP2 | 2 |
@@ -71,6 +71,8 @@
 | US-702 Field lineage | E7 Search, lineage & impact | P0 | MVP1 |
 | US-703 Impact report | E7 Search, lineage & impact | P0 | MVP1 |
 | US-704 Impact report menu and hub page | E7 Search, lineage & impact | P1 | MVP1 |
+| US-705 Aggregate impact and lineage for parent object fields | E7 Search, lineage & impact | P1 | MVP1 |
+| US-706 Flow-level impact report | E7 Search, lineage & impact | P2 | MVP1 |
 | US-801 Export a flow | E8 Excel export | P0 | MVP1 |
 | US-802 Export a dataset | E8 Excel export | P1 | MVP1 |
 | US-803 Export a whole project | E8 Excel export | P1 | MVP1 |
@@ -93,4 +95,4 @@
 | US-1404 Cross-flow and multi-project sample dataset reuse | E14 Sample data | P1 | MVP1 |
 | US-1405 Sample file and view dataset kinds | E14 Sample data | P2 | MVP1 |
 
-**Totals:** 14 epics (13 existing epic issues + E14), 58 stories (50 MVP1, 8 MVP2).
+**Totals:** 14 epics (13 existing epic issues + E14), 60 stories (52 MVP1, 8 MVP2).
