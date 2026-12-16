@@ -192,9 +192,7 @@ async def catalogue_tree(
     q: Annotated[
         str | None, Query(max_length=200, description="Text in name, path or description")
     ] = None,
-    entity: Annotated[
-        list[SearchEntity] | None, Query(description="Which levels to match")
-    ] = None,
+    entity: Annotated[list[SearchEntity] | None, Query(description="Which levels to match")] = None,
     system_kind: Annotated[list[SystemKind] | None, Query()] = None,
     dataset_kind: Annotated[list[DatasetKind] | None, Query()] = None,
     data_type: Annotated[

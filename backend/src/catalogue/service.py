@@ -939,8 +939,10 @@ async def get_catalogue_tree(
 
     tree_systems: list[TreeSystem] = []
     for sys_row in systems:
-        sys_matched = filtered and want_systems and (
-            not q_lower or _text_matches(q_lower, sys_row.name, sys_row.description)
+        sys_matched = (
+            filtered
+            and want_systems
+            and (not q_lower or _text_matches(q_lower, sys_row.name, sys_row.description))
         )
         tree_datasets: list[TreeDataset] = []
         for ds_row in ds_by_sys.get(sys_row.id, []):
