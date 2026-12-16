@@ -66,3 +66,23 @@ async def export_dataset_impact(dataset_id: uuid.UUID, _: CurrentUser, db: DbSes
         service.impact_to_xlsx(report),
         _safe_filename(report.subject_name),
     )
+
+
+@router.get("/flows/{flow_id}/impact", response_model=ImpactReportOut)
+async def flow_impact(flow_id: uuid.UUID, _: CurrentUser, db: DbSession) -> ImpactReportOut:
+    """US-706: external impact report for a flow."""
+    return await service.get_flow_impact(db, flow_id)
+
+
+@router.get(
+    "/flows/{flow_id}/impact.xlsx",
+    response_class=Response,
+    responses={200: {"content": {_XLSX: {}}, "description": "Excel impact report"}},
+)
+async def export_flow_impact(flow_id: uuid.UUID, _: CurrentUser, db: DbSession) -> Response:
+    """US-706: download a flow's impact report as an .xlsx workbook."""
+    report = await service.get_flow_impact(db, flow_id)
+    return _xlsx_response(
+        service.impact_to_xlsx(report),
+        _safe_filename(f"flow-{report.subject_name}"),
+    )

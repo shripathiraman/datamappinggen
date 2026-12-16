@@ -355,13 +355,13 @@ export interface ImpactRow {
 }
 
 export interface ImpactReport {
-  subject_kind: "field" | "dataset";
+  subject_kind: "field" | "dataset" | "flow";
   subject_id: string;
   subject_name: string;
-  system_id: string;
-  system_name: string;
-  dataset_id: string;
-  dataset_name: string;
+  system_id: string | null;
+  system_name: string | null;
+  dataset_id: string | null;
+  dataset_name: string | null;
   project_count: number;
   flow_count: number;
   mapping_count: number;
