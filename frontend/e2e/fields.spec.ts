@@ -110,7 +110,8 @@ test("US-203: editor edits and deletes a field; viewer sees fields read-only", a
   await dialog.getByLabel("Length").fill("320");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").getByText("Saved email.")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole("row", { name: /email/ }).getByText("VARCHAR(320)")).toBeVisible();
 
   await page.getByRole("button", { name: "Edit fax" }).click();
