@@ -85,7 +85,7 @@
 | US-1201 Collapse and expand the sidebar | E12 Tech improvement | P2 | MVP1 |
 | US-1202 Choose light, dark or system theme | E12 Tech improvement | P2 | MVP1 |
 | US-1301 Build the app without a .env file | E13 Tech debt | P1 | MVP1 |
-| US-1302 Move the web image back to nginx stable | E13 Tech debt | P2 | MVP1 |
+| US-1302 Move the web image back to nginx stable | E13 Tech debt | P2 | MVP2 |
 | US-1303 Cap the dataset list when a system delete is blocked | E13 Tech debt | P2 | MVP1 |
 | US-1304 Limit repeated failed sign-ins | E13 Tech debt | P1 | MVP2 |
 | US-1305 Keep an audit log of deletes | E13 Tech debt | P1 | MVP2 |
@@ -96,4 +96,4 @@
 | US-1405 Sample file and view dataset kinds | E14 Sample data | P2 | MVP1 |
 | US-1406 Sample project for DataMappingGen UI -> API -> DB | E14 Sample data | P2 | MVP1 |
 
-**Totals:** 14 epics (13 existing epic issues + E14), 61 stories (53 MVP1, 8 MVP2).
+**Totals:** 14 epics (13 existing epic issues + E14), 61 stories (52 MVP1, 9 MVP2).

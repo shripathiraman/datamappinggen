@@ -343,7 +343,7 @@ As an **admin installing the app**, I want `docker compose build` to work before
 - Given the README install steps, then they still say to set `ADMIN_PASSWORD` before the first `up`. [CI]
 
 ### US-1302 Move the web image back to nginx stable — P2
-Issue [#101](https://github.com/shripathiraman/datamappinggen/issues/101). MVP1. The web image uses `nginxinc/nginx-unprivileged:1.31-alpine` (mainline) because stable 1.30.6 had critical CVEs when E1 shipped. Build this only when a stable tag passes the scan.
+Issue [#101](https://github.com/shripathiraman/datamappinggen/issues/101). MVP2 (moved from MVP1: upstream `1.30.7-alpine` not yet published). The web image uses `nginxinc/nginx-unprivileged:1.31-alpine` (mainline) because stable 1.30.6 had critical CVEs when E1 shipped. Build this only when a stable tag passes the scan.
 As an **admin**, I want the web image on the nginx stable line so that it gets fewer breaking changes while staying free of known critical vulnerabilities.
 - Given a stable `nginx-unprivileged` alpine tag with no critical or high findings in Trivy, then `frontend/Dockerfile` uses it. [CI]
 - Given the change, then the required "Trivy image scan" check and the E2E job stay green. [CI]
