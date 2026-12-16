@@ -33,6 +33,12 @@ async def load_sample_data(_: Admin, db: DbSession) -> dict[str, int | bool]:
     return await sample_data.load_samples(db)
 
 
+@router.post("/sample-data/datamappinggen")
+async def load_datamappinggen_sample_data(_: Admin, db: DbSession) -> dict[str, int | bool]:
+    """US-1406: seed the DataMappingGen UI -> API -> DB reference sample project."""
+    return await sample_data.load_datamappinggen_sample(db)
+
+
 @router.delete("/sample-data")
 async def remove_sample_data(_: Admin, db: DbSession) -> dict[str, int | bool]:
     return await sample_data.remove_samples(db)

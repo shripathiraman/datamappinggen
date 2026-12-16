@@ -22,13 +22,19 @@ export function HomePage() {
     if (isAdmin) api<SampleStatus>("/projects/sample-data").then(setSampleStatus).catch(() => setSampleStatus(null));
   }, [isAdmin]);
 
-  async function changeSampleData(method: "POST" | "DELETE") {
+  async function changeSampleData(method: "POST" | "DELETE", path = "/projects/sample-data") {
     setSampleBusy(true);
     setSampleMessage("");
     try {
-      const status = await api<SampleStatus>("/projects/sample-data", { method });
+      const status = await api<SampleStatus>(path, { method });
       setSampleStatus(status);
-      setSampleMessage(method === "POST" ? "Sample projects loaded." : "Sample projects removed.");
+      setSampleMessage(
+        method === "DELETE"
+          ? "Sample projects removed."
+          : path.endsWith("/datamappinggen")
+            ? "DataMappingGen sample project loaded."
+            : "Sample projects loaded.",
+      );
     } catch (error) {
       setSampleMessage(errorText(error));
     } finally {
@@ -52,6 +58,14 @@ export function HomePage() {
           <div className="actions">
             <button type="button" className="btn btn--primary" disabled={sampleBusy || sampleStatus?.loaded} onClick={() => void changeSampleData("POST")}>
               Load sample data
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={sampleBusy}
+              onClick={() => void changeSampleData("POST", "/projects/sample-data/datamappinggen")}
+            >
+              Load DataMappingGen sample
             </button>
             <button type="button" className="btn btn--secondary" disabled={sampleBusy || !sampleStatus?.loaded} onClick={() => void changeSampleData("DELETE")}>
               Remove sample data

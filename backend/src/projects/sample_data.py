@@ -576,7 +576,11 @@ async def sample_status(db: AsyncSession) -> dict[str, int | bool]:
 
 
 async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
-    if await db.scalar(select(Project.id).where(Project.is_sample).limit(1)):
+    if await db.scalar(
+        select(Project.id)
+        .where(Project.is_sample, Project.name.like("BlueHarbor Retail%"))
+        .limit(1)
+    ):
         return await sample_status(db)
 
     systems: dict[str, System] = {
@@ -727,6 +731,224 @@ async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
                 )
             ],
         )
+
+    await db.commit()
+    return await sample_status(db)
+
+
+DMG_SAMPLE_PROJECT_NAME = "DataMappingGen — UI → API → DB"
+
+_DMG_FLOWS = [
+    (
+        "Create Project (UI → API → DB)",
+        [
+            (
+                "DataMappingGen Web",
+                "application",
+                "Projects screen",
+                "ui_screen",
+                None,
+                [
+                    _F("name", "string", length=128, nullable=False),
+                    _F("description", "string", length=4000, nullable=True),
+                ],
+            ),
+            (
+                "DataMappingGen API",
+                "api",
+                "POST /api/projects",
+                "api_endpoint",
+                "POST /api/projects",
+                [
+                    _F("name", "string", length=128, nullable=False),
+                    _F("description", "string", length=4000, nullable=True),
+                ],
+            ),
+            (
+                "DataMappingGen DB",
+                "database",
+                "public.project",
+                "table",
+                "public.project",
+                [
+                    _F("id", "uuid", nullable=False, is_key=True),
+                    _F("name", "varchar", length=128, nullable=False),
+                    _F("description", "text", nullable=True),
+                    _F("is_sample", "boolean", nullable=False),
+                    _F("created_at", "timestamptz", nullable=False),
+                ],
+            ),
+        ],
+        [
+            [
+                _R("name", "direct", ("name",), "Trim whitespace"),
+                _R("description", "direct", ("description",), "Blank → null"),
+            ],
+            [
+                _R("id", "expression", (), "uuid.uuid4()"),
+                _R("name", "direct", ("name",)),
+                _R("description", "direct", ("description",)),
+                _R("is_sample", "constant", (), "false"),
+                _R("created_at", "expression", (), "now()"),
+            ],
+        ],
+    ),
+    (
+        "Save Mapping Row (UI → API → DB)",
+        [
+            (
+                "DataMappingGen Web",
+                "application",
+                "Mapping grid",
+                "ui_screen",
+                None,
+                [
+                    _F("targetFieldId", "uuid", nullable=False),
+                    _F("sourceFieldIds", "array", nullable=True),
+                    _F("transformType", "string", length=16, nullable=False),
+                    _F("rule", "string", length=4000, nullable=True),
+                    _F("note", "string", length=4000, nullable=True),
+                    _F("openQuestion", "boolean", nullable=False),
+                ],
+            ),
+            (
+                "DataMappingGen API",
+                "api",
+                "PUT /api/flows/{flow_id}/hops/{source_node_id}/{target_node_id}/mappings",
+                "api_endpoint",
+                "PUT /api/flows/{flow_id}/hops/{source_node_id}/{target_node_id}/mappings",
+                [
+                    _F("target_field_id", "uuid", nullable=False),
+                    _F("source_field_ids", "array", nullable=True),
+                    _F("transform_type", "string", length=16, nullable=False),
+                    _F("rule", "string", length=4000, nullable=True),
+                    _F("note", "string", length=4000, nullable=True),
+                    _F("open_question", "boolean", nullable=False),
+                ],
+            ),
+            (
+                "DataMappingGen DB",
+                "database",
+                "public.mapping",
+                "table",
+                "public.mapping",
+                [
+                    _F("id", "uuid", nullable=False, is_key=True),
+                    _F("flow_id", "uuid", nullable=False),
+                    _F("source_node_id", "uuid", nullable=False),
+                    _F("target_node_id", "uuid", nullable=False),
+                    _F("target_field_id", "uuid", nullable=False),
+                    _F("transform_type", "varchar", length=16, nullable=False),
+                    _F("rule", "text", nullable=True),
+                    _F("note", "text", nullable=True),
+                    _F("open_question", "boolean", nullable=False),
+                ],
+            ),
+        ],
+        [
+            [
+                _R("target_field_id", "direct", ("targetFieldId",)),
+                _R("source_field_ids", "direct", ("sourceFieldIds",)),
+                _R("transform_type", "direct", ("transformType",)),
+                _R("rule", "direct", ("rule",)),
+                _R("note", "direct", ("note",)),
+                _R("open_question", "direct", ("openQuestion",)),
+            ],
+            [
+                _R("id", "expression", (), "uuid.uuid4()"),
+                _R("flow_id", "expression", (), "Path parameter flow_id"),
+                _R("source_node_id", "expression", (), "Path parameter source_node_id"),
+                _R("target_node_id", "expression", (), "Path parameter target_node_id"),
+                _R("target_field_id", "direct", ("target_field_id",)),
+                _R("transform_type", "direct", ("transform_type",)),
+                _R("rule", "direct", ("rule",)),
+                _R("note", "direct", ("note",)),
+                _R("open_question", "direct", ("open_question",)),
+            ],
+        ],
+    ),
+]
+
+
+async def load_datamappinggen_sample(db: AsyncSession) -> dict[str, int | bool]:
+    """US-1406: seed DataMappingGen's own UI -> API -> DB reference project (is_sample=True)."""
+    if await db.scalar(
+        select(Project.id)
+        .where(Project.is_sample, Project.name == DMG_SAMPLE_PROJECT_NAME)
+        .limit(1)
+    ):
+        return await sample_status(db)
+
+    systems: dict[str, System] = {
+        system.name.casefold(): system
+        for system in await db.scalars(select(System).where(System.is_sample))
+    }
+    project = Project(
+        name=DMG_SAMPLE_PROJECT_NAME,
+        description="Self-documentation sample: DataMappingGen UI -> API -> DB mappings",
+        is_sample=True,
+    )
+    db.add(project)
+    await db.flush()
+
+    for flow_name, specs, hop_rules in _DMG_FLOWS:
+        current_datasets: list[Dataset] = []
+        current_fields: list[dict[str, Field]] = []
+        for (
+            system_name,
+            system_kind,
+            dataset_name,
+            dataset_kind,
+            physical_name,
+            field_specs,
+        ) in specs:
+            dataset, by_path = await _ensure_dataset_and_fields(
+                db,
+                systems,
+                system_name,
+                system_kind,
+                dataset_name,
+                dataset_kind,
+                physical_name,
+                field_specs,
+            )
+            current_datasets.append(dataset)
+            current_fields.append(by_path)
+
+        flow = Flow(
+            project_id=project.id,
+            name=flow_name,
+            scenario=1,
+            description="DataMappingGen UI → API → DB reference flow",
+            status="done",
+        )
+        db.add(flow)
+        await db.flush()
+
+        nodes: list[FlowNode] = []
+        for position, (node_type, dataset) in enumerate(
+            zip(SCENARIO_TEMPLATES[1][1], current_datasets, strict=True), start=1
+        ):
+            node = FlowNode(
+                flow_id=flow.id,
+                position=position,
+                node_type=node_type.value,
+                dataset_id=dataset.id,
+            )
+            db.add(node)
+            nodes.append(node)
+        await db.flush()
+
+        for (src_idx, dst_idx), rules in zip(pairwise(range(len(nodes))), hop_rules, strict=True):
+            await _add_mappings(
+                db,
+                flow,
+                nodes[src_idx],
+                nodes[dst_idx],
+                current_fields[src_idx],
+                current_fields[dst_idx],
+                rules,
+            )
 
     await db.commit()
     return await sample_status(db)
