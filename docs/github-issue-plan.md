@@ -86,10 +86,10 @@
 | US-1201 Collapse and expand the sidebar | E12 Tech improvement | P2 | MVP1 |
 | US-1202 Choose light, dark or system theme | E12 Tech improvement | P2 | MVP1 |
 | US-1301 Build the app without a .env file | E13 Tech debt | P1 | MVP1 |
-| US-1302 Move the web image back to nginx stable | E15 Tech debt (MVP2) | P2 | MVP2 |
 | US-1303 Cap the dataset list when a system delete is blocked | E13 Tech debt | P2 | MVP1 |
-| US-1304 Limit repeated failed sign-ins | E15 Tech debt (MVP2) | P1 | MVP2 |
-| US-1305 Keep an audit log of deletes | E15 Tech debt (MVP2) | P1 | MVP2 |
+| US-1501 Move the web image back to nginx stable | E15 Tech debt (MVP2) | P2 | MVP2 |
+| US-1502 Limit repeated failed sign-ins | E15 Tech debt (MVP2) | P1 | MVP2 |
+| US-1503 Keep an audit log of deletes | E15 Tech debt (MVP2) | P1 | MVP2 |
 | US-1401 Sample field metadata, sizes and mismatch warnings | E14 Sample data | P1 | MVP1 |
 | US-1402 Sample mapping notes and open questions | E14 Sample data | P1 | MVP1 |
 | US-1403 Draft sample flow with partial completeness and name-match suggestions | E14 Sample data | P1 | MVP1 |

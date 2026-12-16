@@ -332,7 +332,7 @@ As a **BA or engineer** spending long sessions in the tool, I want to pick a lig
 - Given the sidebar is collapsed (US-1201) or the screen is narrower than 900px, then the user menu, and with it the theme control, is still reachable by mouse and keyboard. [UI]
 
 ## E13 — Tech debt (MVP1)
-Epic issue [#99](https://github.com/shripathiraman/datamappinggen/issues/99). Shortcuts and hardening left from earlier epics, found in the 2026-12-15 status review. MVP2 tech-debt stories (`US-1302`, `US-1304`, `US-1305`) were moved to [E15 — Tech debt (MVP2)](#e15--tech-debt-mvp2).
+Epic issue [#99](https://github.com/shripathiraman/datamappinggen/issues/99). Shortcuts and hardening left from earlier epics, found in the 2026-12-15 status review. MVP2 tech-debt stories (`US-1501`, `US-1502`, `US-1503`, formerly `US-1302`, `US-1304`, `US-1305`) were moved to [E15 — Tech debt (MVP2)](#e15--tech-debt-mvp2).
 
 ### US-1301 Build the app without a .env file — P1
 Issue [#100](https://github.com/shripathiraman/datamappinggen/issues/100). MVP1. Today `docker-compose.yml` uses `${ADMIN_PASSWORD:?...}`, which Compose checks for every command, so even `build` and `config` fail without `.env`. The API already refuses to create the first admin without a valid `ADMIN_PASSWORD` (`backend/src/auth/service.py`).
@@ -354,14 +354,14 @@ As an **editor** deleting a system that still has many datasets, I want the bloc
 ## E15 — Tech debt (MVP2)
 Epic issue [#151](https://github.com/shripathiraman/datamappinggen/issues/151). Tech debt and hardening stories targeted for **MVP2** (moved from E13 [#99](https://github.com/shripathiraman/datamappinggen/issues/99)).
 
-### US-1302 Move the web image back to nginx stable — P2
+### US-1501 Move the web image back to nginx stable — P2
 Issue [#101](https://github.com/shripathiraman/datamappinggen/issues/101). MVP2 (moved from MVP1: upstream `1.30.7-alpine` not yet published). The web image uses `nginxinc/nginx-unprivileged:1.31-alpine` (mainline) because stable 1.30.6 had critical CVEs when E1 shipped. Build this only when a stable tag passes the scan.
 As an **admin**, I want the web image on the nginx stable line so that it gets fewer breaking changes while staying free of known critical vulnerabilities.
 - Given a stable `nginx-unprivileged` alpine tag with no critical or high findings in Trivy, then `frontend/Dockerfile` uses it. [CI]
 - Given the change, then the required "Trivy image scan" check and the E2E job stay green. [CI]
 - Given no stable tag passes Trivy, then the image stays on mainline and this issue says which tag was checked and when.
 
-### US-1304 Limit repeated failed sign-ins — P1
+### US-1502 Limit repeated failed sign-ins — P1
 Issue [#103](https://github.com/shripathiraman/datamappinggen/issues/103). MVP2. `POST /api/auth/login` has no limit today. Acceptable on one laptop (MVP1), needed before the MVP2 shared server. Local login stays for the admin account even after SSO.
 As an **admin** running the app on a shared server, I want repeated failed sign-ins slowed down so that passwords can't be guessed by brute force.
 - Given 5 failed sign-ins for the same username from the same client within 15 minutes, when another attempt is made, then the API answers 429 with `Retry-After`, even if the password is right. [API]
@@ -372,7 +372,7 @@ As an **admin** running the app on a shared server, I want repeated failed sign-
 - Given a 429, then the login page shows when to try again. [UI]
 - Given the limits, then they can be changed through environment variables documented in `.env.example`. [API]
 
-### US-1305 Keep an audit log of deletes — P1
+### US-1503 Keep an audit log of deletes — P1
 Issue [#104](https://github.com/shripathiraman/datamappinggen/issues/104). MVP2. Records only carry created/updated stamps (US-104), so a deleted record leaves no trace. **Open decision:** keep this as its own log, or fold it into E10 US-1001 Mapping history as one audit log.
 As an **admin** on a shared server, I want every delete recorded so that I can find out who removed a system, dataset, field, project, flow, node, mapping or user, and what went with it.
 - Given any delete of a system, dataset, field, project, flow, node, mapping or user, then an audit entry is written in the same transaction with who, when, the entity type, its id and name or path, and the number of records removed with it. [API]
