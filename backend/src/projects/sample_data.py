@@ -1,5 +1,6 @@
-"""US-106: one tagged sample project for each flow scenario."""
+"""US-106 & E14 (US-1401-US-1405): tagged sample projects covering all scenarios and features."""
 
+from dataclasses import dataclass
 from itertools import pairwise
 
 from sqlalchemy import delete, func, select
@@ -7,11 +8,39 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalogue.models import Dataset, Field, System
 from src.mappings.models import Mapping, MappingSource
-from src.projects.constants import SCENARIO_TEMPLATES
+from src.projects.constants import SCENARIO_TEMPLATES, NodeType
 from src.projects.models import Flow, FlowNode, Project
 
+
+@dataclass(frozen=True)
+class FieldSpec:
+    path: str
+    data_type: str
+    length: int | None = None
+    precision: int | None = None
+    scale: int | None = None
+    nullable: bool = True
+    is_key: bool = False
+    description: str | None = None
+    example: str | None = None
+
+
+@dataclass(frozen=True)
+class RuleSpec:
+    target_path: str
+    transform: str
+    source_paths: tuple[str, ...] = ()
+    rule: str = ""
+    note: str | None = None
+    open_question: bool = False
+
+
+_F = FieldSpec
+_R = RuleSpec
+
+
 # Each dataset is (system name, system kind, dataset name, dataset kind, physical name, fields).
-# Fields are (path, type); dot paths create the nested sample structures used by the scenarios.
+# Dot paths create the nested sample structures used by the scenarios.
 SAMPLES = [
     (
         "Customer sign-up",
@@ -24,11 +53,18 @@ SAMPLES = [
                 "ui_screen",
                 None,
                 [
-                    ("firstName", "string"),
-                    ("lastName", "string"),
-                    ("email", "string"),
-                    ("postcode", "string"),
-                    ("marketingOptIn", "boolean"),
+                    _F("firstName", "string", length=50, nullable=False, example="Priya"),
+                    _F("lastName", "string", length=50, nullable=False, example="Nair"),
+                    _F(
+                        "email",
+                        "string",
+                        length=254,
+                        nullable=False,
+                        description="Customer login and contact email",
+                        example="priya@blueharbor.example",
+                    ),
+                    _F("postcode", "string", length=16, example="SW1A 1AA"),
+                    _F("marketingOptIn", "boolean", nullable=False, example="true"),
                 ],
             ),
             (
@@ -38,12 +74,12 @@ SAMPLES = [
                 "api_endpoint",
                 "POST /api/v1/customers",
                 [
-                    ("customer.firstName", "string"),
-                    ("customer.lastName", "string"),
-                    ("customer.email", "string"),
-                    ("customer.address.postcode", "string"),
-                    ("customer.marketingOptIn", "boolean"),
-                    ("customer.channel", "string"),
+                    _F("customer.firstName", "string", length=50, nullable=False),
+                    _F("customer.lastName", "string", length=50, nullable=False),
+                    _F("customer.email", "string", length=254, nullable=False),
+                    _F("customer.address.postcode", "string", length=16),
+                    _F("customer.marketingOptIn", "boolean", nullable=False),
+                    _F("customer.channel", "string", length=16, nullable=False, example="WEB"),
                 ],
             ),
             (
@@ -53,13 +89,25 @@ SAMPLES = [
                 "table",
                 "crm.customer",
                 [
-                    ("customer_id", "uuid"),
-                    ("full_name", "string"),
-                    ("email", "string"),
-                    ("postcode", "string"),
-                    ("marketing_opt_in", "boolean"),
-                    ("source_channel", "string"),
-                    ("legacy_ref", "string"),
+                    _F(
+                        "customer_id",
+                        "uuid",
+                        nullable=False,
+                        is_key=True,
+                        description="Primary customer surrogate key",
+                    ),
+                    _F("full_name", "string", length=120, nullable=False, example="Priya Nair"),
+                    _F(
+                        "email",
+                        "string",
+                        length=254,
+                        nullable=False,
+                        description="Normalized lower-case email",
+                    ),
+                    _F("postcode", "string", length=16),
+                    _F("marketing_opt_in", "boolean", nullable=False),
+                    _F("source_channel", "string", length=16, nullable=False),
+                    _F("legacy_ref", "string", length=32),
                 ],
             ),
         ],
@@ -75,13 +123,19 @@ SAMPLES = [
                 "api_endpoint",
                 "GET /orders/{id}",
                 [
-                    ("order.id", "string"),
-                    ("order.customer.email", "string"),
-                    ("order.createdAt", "timestamp"),
-                    ("order.items[].sku", "string"),
-                    ("order.items[].quantity", "integer"),
-                    ("order.items[].price", "integer"),
-                    ("order.currency", "string"),
+                    _F("order.id", "string", length=36, nullable=False, is_key=True),
+                    _F("order.customer.email", "string", length=254, nullable=False),
+                    _F("order.createdAt", "timestamp", nullable=False),
+                    _F("order.items[].sku", "string", length=32, nullable=False),
+                    _F("order.items[].quantity", "integer", nullable=False, example="2"),
+                    _F(
+                        "order.items[].price",
+                        "integer",
+                        nullable=False,
+                        description="Unit price in minor currency units (cents)",
+                        example="1999",
+                    ),
+                    _F("order.currency", "string", length=3, nullable=False, example="EUR"),
                 ],
             ),
             (
@@ -91,15 +145,21 @@ SAMPLES = [
                 "api_endpoint",
                 "POST /sales-orders",
                 [
-                    ("salesOrder.externalRef", "string"),
-                    ("salesOrder.customerNo", "string"),
-                    ("salesOrder.orderDate", "date"),
-                    ("salesOrder.lines[].itemNo", "string"),
-                    ("salesOrder.lines[].qty", "integer"),
-                    ("salesOrder.lines[].unitPrice", "decimal"),
-                    ("salesOrder.currency", "string"),
-                    ("salesOrder.salesChannel", "string"),
-                    ("salesOrder.costCentre", "string"),
+                    _F("salesOrder.externalRef", "string", length=36, nullable=False, is_key=True),
+                    _F("salesOrder.customerNo", "string", length=20, nullable=False),
+                    _F("salesOrder.orderDate", "date", nullable=False),
+                    _F("salesOrder.lines[].itemNo", "string", length=32, nullable=False),
+                    _F("salesOrder.lines[].qty", "integer", nullable=False),
+                    _F(
+                        "salesOrder.lines[].unitPrice",
+                        "decimal",
+                        precision=12,
+                        scale=2,
+                        nullable=False,
+                    ),
+                    _F("salesOrder.currency", "string", length=3, nullable=False),
+                    _F("salesOrder.salesChannel", "string", length=16, nullable=False),
+                    _F("salesOrder.costCentre", "string", length=16),
                 ],
             ),
         ],
@@ -115,12 +175,12 @@ SAMPLES = [
                 "table",
                 "sales.transaction_line",
                 [
-                    ("txn_timestamp", "timestamp"),
-                    ("store_code", "string"),
-                    ("sku", "string"),
-                    ("qty", "integer"),
-                    ("line_total", "decimal"),
-                    ("discount", "decimal"),
+                    _F("txn_timestamp", "timestamp", nullable=False),
+                    _F("store_code", "string", length=16, nullable=False, is_key=True),
+                    _F("sku", "string", length=32, nullable=False, is_key=True),
+                    _F("qty", "integer", nullable=False),
+                    _F("line_total", "decimal", precision=12, scale=2, nullable=False),
+                    _F("discount", "decimal", precision=12, scale=2, nullable=False),
                 ],
             ),
             (
@@ -130,12 +190,12 @@ SAMPLES = [
                 "table",
                 "dwh.fact_sales",
                 [
-                    ("date_key", "integer"),
-                    ("store_key", "integer"),
-                    ("product_key", "integer"),
-                    ("quantity", "integer"),
-                    ("net_amount", "decimal"),
-                    ("load_batch_id", "string"),
+                    _F("date_key", "integer", nullable=False, is_key=True, example="20261215"),
+                    _F("store_key", "integer", nullable=False, is_key=True),
+                    _F("product_key", "integer", nullable=False, is_key=True),
+                    _F("quantity", "integer", nullable=False),
+                    _F("net_amount", "decimal", precision=14, scale=2, nullable=False),
+                    _F("load_batch_id", "string", length=36, nullable=False),
                 ],
             ),
             (
@@ -145,11 +205,11 @@ SAMPLES = [
                 "table",
                 "mart.daily_store_sales",
                 [
-                    ("sales_date", "date"),
-                    ("store_name", "string"),
-                    ("units_sold", "integer"),
-                    ("revenue", "decimal"),
-                    ("refreshed_at", "timestamp"),
+                    _F("sales_date", "date", nullable=False, is_key=True),
+                    _F("store_name", "string", length=80, nullable=False, is_key=True),
+                    _F("units_sold", "integer", nullable=False),
+                    _F("revenue", "decimal", precision=14, scale=2, nullable=False),
+                    _F("refreshed_at", "timestamp", nullable=False),
                 ],
             ),
         ],
@@ -165,13 +225,27 @@ SAMPLES = [
                 "table",
                 "INV.ITEM_MASTER",
                 [
-                    ("ITEM_NO", "integer"),
-                    ("ITEM_CODE", "string"),
-                    ("ITEM_DESC", "string"),
-                    ("CAT_CD", "string"),
-                    ("STATUS", "string"),
-                    ("WEIGHT_KG", "decimal"),
-                    ("CREATE_DT", "date"),
+                    _F("ITEM_NO", "integer", nullable=False, is_key=True, example="10042"),
+                    _F("ITEM_CODE", "string", length=32, nullable=False),
+                    _F(
+                        "ITEM_DESC",
+                        "varchar",
+                        length=255,
+                        nullable=False,
+                        description="Legacy item description (255 chars)",
+                        example="BlueHarbor Heavyweight Canvas Tote",
+                    ),
+                    _F("CAT_CD", "string", length=12, nullable=False),
+                    _F("STATUS", "string", length=1, nullable=False, example="A"),
+                    _F("WEIGHT_KG", "decimal", precision=8, scale=3),
+                    _F(
+                        "CREATE_DT",
+                        "string",
+                        length=20,
+                        nullable=False,
+                        description="Legacy ISO date string",
+                        example="2026-01-15",
+                    ),
                 ],
             ),
             (
@@ -181,15 +255,21 @@ SAMPLES = [
                 "table",
                 "catalog.product",
                 [
-                    ("product_id", "uuid"),
-                    ("legacy_item_no", "integer"),
-                    ("sku", "string"),
-                    ("name", "string"),
-                    ("category", "string"),
-                    ("is_active", "boolean"),
-                    ("weight_grams", "integer"),
-                    ("created_at", "date"),
-                    ("image_url", "string"),
+                    _F("product_id", "uuid", nullable=False, is_key=True),
+                    _F("legacy_item_no", "integer", nullable=False),
+                    _F("sku", "string", length=32, nullable=False),
+                    _F(
+                        "name",
+                        "varchar",
+                        length=120,
+                        nullable=False,
+                        description="Product display name (max 120 chars)",
+                    ),
+                    _F("category", "string", length=64, nullable=False),
+                    _F("is_active", "boolean", nullable=False),
+                    _F("weight_grams", "integer"),
+                    _F("created_at", "date", nullable=False),
+                    _F("image_url", "string", length=512),
                 ],
             ),
         ],
@@ -205,12 +285,12 @@ SAMPLES = [
                 "message",
                 "payment.succeeded",
                 [
-                    ("data.object.metadata.order_id", "string"),
-                    ("data.object.id", "string"),
-                    ("data.object.amount", "integer"),
-                    ("data.object.currency", "string"),
-                    ("data.object.payment_method_details.type", "string"),
-                    ("created", "integer"),
+                    _F("data.object.metadata.order_id", "string", length=36, nullable=False),
+                    _F("data.object.id", "string", length=64, nullable=False, is_key=True),
+                    _F("data.object.amount", "integer", nullable=False, example="4500"),
+                    _F("data.object.currency", "string", length=3, nullable=False, example="eur"),
+                    _F("data.object.payment_method_details.type", "string", length=24),
+                    _F("created", "integer", nullable=False, example="1765800000"),
                 ],
             ),
             (
@@ -220,122 +300,274 @@ SAMPLES = [
                 "api_endpoint",
                 "POST /internal/payments",
                 [
-                    ("payment.orderId", "string"),
-                    ("payment.providerRef", "string"),
-                    ("payment.amount", "decimal"),
-                    ("payment.currency", "string"),
-                    ("payment.method", "string"),
-                    ("payment.paidAt", "timestamp"),
-                    ("payment.status", "string"),
-                    ("payment.riskScore", "decimal"),
+                    _F("payment.orderId", "string", length=36, nullable=False),
+                    _F("payment.providerRef", "string", length=64, nullable=False, is_key=True),
+                    _F("payment.amount", "decimal", precision=12, scale=2, nullable=False),
+                    _F("payment.currency", "string", length=3, nullable=False),
+                    _F("payment.method", "string", length=16, nullable=False),
+                    _F("payment.paidAt", "timestamp", nullable=False),
+                    _F("payment.status", "string", length=16, nullable=False, example="PAID"),
+                    _F("payment.riskScore", "decimal", precision=5, scale=2),
                 ],
             ),
         ],
     ),
 ]
 
-# Target path -> (transform, source paths, rule). These compact recipes mirror the PRD examples.
-MAPPING_RULES = [
+# Target path -> RuleSpec. These compact recipes mirror the PRD examples plus notes/open questions.
+MAPPING_RULES: list[list[list[RuleSpec]]] = [
     [
         [
-            ("customer.firstName", "direct", ["firstName"], "Trim spaces"),
-            ("customer.lastName", "direct", ["lastName"], "Trim spaces"),
-            ("customer.email", "direct", ["email"], "Lower-case"),
-            ("customer.address.postcode", "direct", ["postcode"], "Upper-case, no spaces"),
-            (
+            _R("customer.firstName", "direct", ("firstName",), "Trim spaces"),
+            _R("customer.lastName", "direct", ("lastName",), "Trim spaces"),
+            _R("customer.email", "direct", ("email",), "Lower-case"),
+            _R("customer.address.postcode", "direct", ("postcode",), "Upper-case, no spaces"),
+            _R(
                 "customer.marketingOptIn",
                 "expression",
-                ["marketingOptIn"],
+                ("marketingOptIn",),
                 "Checked → true, else false",
             ),
-            ("customer.channel", "constant", [], "WEB"),
+            _R("customer.channel", "constant", (), "WEB"),
         ],
         [
-            ("customer_id", "expression", [], "Generated UUID on insert"),
-            (
+            _R("customer_id", "expression", (), "Generated UUID on insert"),
+            _R(
                 "full_name",
                 "concat",
-                ["customer.firstName", "customer.lastName"],
+                ("customer.firstName", "customer.lastName"),
                 'firstName + " " + lastName',
             ),
-            ("email", "direct", ["customer.email"], ""),
-            ("postcode", "direct", ["customer.address.postcode"], ""),
-            ("marketing_opt_in", "direct", ["customer.marketingOptIn"], ""),
-            ("source_channel", "direct", ["customer.channel"], ""),
-            ("legacy_ref", "not_needed", [], "Only used for migrated customers"),
+            _R("email", "direct", ("customer.email",)),
+            _R("postcode", "direct", ("customer.address.postcode",)),
+            _R("marketing_opt_in", "direct", ("customer.marketingOptIn",)),
+            _R("source_channel", "direct", ("customer.channel",)),
+            _R("legacy_ref", "not_needed", (), "Only used for migrated customers"),
         ],
     ],
     [
         [
-            ("salesOrder.externalRef", "direct", ["order.id"], ""),
-            (
+            _R("salesOrder.externalRef", "direct", ("order.id",)),
+            _R(
                 "salesOrder.customerNo",
                 "lookup",
-                ["order.customer.email"],
+                ("order.customer.email",),
                 "ERP customer number by email",
+                note="Confirm whether guest checkouts map to a shared B2C customer number.",
+                open_question=True,
             ),
-            (
+            _R(
                 "salesOrder.orderDate",
                 "expression",
-                ["order.createdAt"],
+                ("order.createdAt",),
                 "ISO timestamp → YYYY-MM-DD (Europe/Paris)",
             ),
-            ("salesOrder.lines[].itemNo", "direct", ["order.items[].sku"], ""),
-            ("salesOrder.lines[].qty", "direct", ["order.items[].quantity"], ""),
-            ("salesOrder.lines[].unitPrice", "expression", ["order.items[].price"], "Cents ÷ 100"),
-            ("salesOrder.currency", "direct", ["order.currency"], ""),
-            ("salesOrder.salesChannel", "constant", [], "ECOM"),
-            ("salesOrder.costCentre", "not_needed", [], "Set by ERP default rules"),
+            _R("salesOrder.lines[].itemNo", "direct", ("order.items[].sku",)),
+            _R("salesOrder.lines[].qty", "direct", ("order.items[].quantity",)),
+            _R(
+                "salesOrder.lines[].unitPrice",
+                "expression",
+                ("order.items[].price",),
+                "Cents ÷ 100",
+            ),
+            _R("salesOrder.currency", "direct", ("order.currency",)),
+            _R("salesOrder.salesChannel", "constant", (), "ECOM"),
+            _R("salesOrder.costCentre", "not_needed", (), "Set by ERP default rules"),
         ]
     ],
     [
         [
-            ("date_key", "expression", ["txn_timestamp"], "YYYYMMDD integer of local date"),
-            ("store_key", "lookup", ["store_code"], "Look up dwh.dim_store by store_code"),
-            ("product_key", "lookup", ["sku"], "Look up dwh.dim_product by sku; unknown → -1"),
-            ("quantity", "direct", ["qty"], ""),
-            ("net_amount", "expression", ["line_total", "discount"], "line_total - discount"),
-            ("load_batch_id", "expression", [], "ETL batch id"),
+            _R("date_key", "expression", ("txn_timestamp",), "YYYYMMDD integer of local date"),
+            _R("store_key", "lookup", ("store_code",), "Look up dwh.dim_store by store_code"),
+            _R("product_key", "lookup", ("sku",), "Look up dwh.dim_product by sku; unknown → -1"),
+            _R("quantity", "direct", ("qty",)),
+            _R("net_amount", "expression", ("line_total", "discount"), "line_total - discount"),
+            _R("load_batch_id", "expression", (), "ETL batch id"),
         ],
         [
-            ("sales_date", "expression", ["date_key"], "Convert key to date"),
-            ("store_name", "lookup", ["store_key"], "dwh.dim_store.store_name"),
-            ("units_sold", "expression", ["quantity"], "SUM per date + store"),
-            ("revenue", "expression", ["net_amount"], "SUM per date + store"),
-            ("refreshed_at", "expression", [], "Load timestamp"),
+            _R("sales_date", "expression", ("date_key",), "Convert key to date"),
+            _R("store_name", "lookup", ("store_key",), "dwh.dim_store.store_name"),
+            _R("units_sold", "expression", ("quantity",), "SUM per date + store"),
+            _R("revenue", "expression", ("net_amount",), "SUM per date + store"),
+            _R("refreshed_at", "expression", (), "Load timestamp"),
         ],
     ],
     [
         [
-            ("product_id", "expression", [], "New UUID"),
-            ("legacy_item_no", "direct", ["ITEM_NO"], ""),
-            ("sku", "direct", ["ITEM_CODE"], "Trim; upper-case"),
-            ("name", "direct", ["ITEM_DESC"], "Max 120 chars (legacy is 255)"),
-            ("category", "lookup", ["CAT_CD"], "Legacy category code → new category table"),
-            ("is_active", "expression", ["STATUS"], "A → true, else false"),
-            ("weight_grams", "expression", ["WEIGHT_KG"], "x 1000, round"),
-            ("created_at", "direct", ["CREATE_DT"], ""),
-            ("image_url", "not_needed", [], "Images loaded later by a separate job"),
+            _R("product_id", "expression", (), "New UUID"),
+            _R("legacy_item_no", "direct", ("ITEM_NO",)),
+            _R("sku", "direct", ("ITEM_CODE",), "Trim; upper-case"),
+            _R(
+                "name",
+                "direct",
+                ("ITEM_DESC",),
+                "Max 120 chars (legacy is 255)",
+                note="Truncate or clean long legacy descriptions before cutover.",
+                open_question=True,
+            ),
+            _R("category", "lookup", ("CAT_CD",), "Legacy category code → new category table"),
+            _R("is_active", "expression", ("STATUS",), "A → true, else false"),
+            _R("weight_grams", "expression", ("WEIGHT_KG",), "x 1000, round"),
+            _R(
+                "created_at",
+                "direct",
+                ("CREATE_DT",),
+                note="Source is a date string; confirm format before direct load.",
+            ),
+            _R("image_url", "not_needed", (), "Images loaded later by a separate job"),
         ]
     ],
     [
         [
-            ("payment.orderId", "direct", ["data.object.metadata.order_id"], ""),
-            ("payment.providerRef", "direct", ["data.object.id"], ""),
-            ("payment.amount", "expression", ["data.object.amount"], "Minor units → decimal"),
-            ("payment.currency", "direct", ["data.object.currency"], "Upper-case"),
-            (
+            _R("payment.orderId", "direct", ("data.object.metadata.order_id",)),
+            _R("payment.providerRef", "direct", ("data.object.id",)),
+            _R("payment.amount", "expression", ("data.object.amount",), "Minor units → decimal"),
+            _R("payment.currency", "direct", ("data.object.currency",), "Upper-case"),
+            _R(
                 "payment.method",
                 "lookup",
-                ["data.object.payment_method_details.type"],
+                ("data.object.payment_method_details.type",),
                 "card → CARD; paypal → PAYPAL; else OTHER",
             ),
-            ("payment.paidAt", "expression", ["created"], "Unix seconds → ISO timestamp"),
-            ("payment.status", "constant", [], "PAID"),
-            ("payment.riskScore", "not_needed", [], "Not used by Order Service"),
+            _R("payment.paidAt", "expression", ("created",), "Unix seconds → ISO timestamp"),
+            _R("payment.status", "constant", (), "PAID"),
+            _R("payment.riskScore", "not_needed", (), "Not used by Order Service"),
         ]
     ],
 ]
+
+# US-1403 / US-1404 / US-1405: draft cross-project flow reusing Customer DB -> crm.customer
+# through a reporting view into a file export, leaving unmapped targets for Suggest mappings.
+DRAFT_FEED_DATASETS = [
+    (
+        "Reporting DB",
+        "database",
+        "Customer export view",
+        "view",
+        "mart.v_customer_export",
+        [
+            _F("customer_id", "uuid", nullable=False, is_key=True),
+            _F("full_name", "string", length=120, nullable=False),
+            _F("email", "string", length=254, nullable=False),
+            _F("postcode", "string", length=16),
+        ],
+    ),
+    (
+        "Fulfilment SFTP",
+        "file",
+        "Customer feed CSV",
+        "file",
+        "outbound/customers.csv",
+        [
+            _F("customer_id", "uuid", nullable=False, is_key=True),
+            _F("full_name", "string", length=120, nullable=False),
+            _F("email", "string", length=254, nullable=False),
+        ],
+    ),
+]
+
+
+async def _ensure_dataset_and_fields(
+    db: AsyncSession,
+    systems: dict[str, System],
+    system_name: str,
+    system_kind: str,
+    dataset_name: str,
+    dataset_kind: str,
+    physical_name: str | None,
+    field_specs: list[FieldSpec],
+) -> tuple[Dataset, dict[str, Field]]:
+    key = system_name.casefold()
+    system = systems.get(key)
+    if system is None:
+        system = System(
+            name=system_name, kind=system_kind, owner="BlueHarbor Retail", is_sample=True
+        )
+        systems[key] = system
+        db.add(system)
+        await db.flush()
+    dataset = await db.scalar(
+        select(Dataset).where(
+            Dataset.system_id == system.id,
+            func.lower(Dataset.name) == dataset_name.casefold(),
+            Dataset.is_sample,
+        )
+    )
+    if dataset is None:
+        dataset = Dataset(
+            system_id=system.id,
+            name=dataset_name,
+            kind=dataset_kind,
+            physical_name=physical_name,
+            is_sample=True,
+        )
+        db.add(dataset)
+        await db.flush()
+    by_path = {
+        field.path: field
+        for field in await db.scalars(
+            select(Field).where(Field.dataset_id == dataset.id, Field.is_sample)
+        )
+    }
+    for spec in field_specs:
+        parts = spec.path.split(".")
+        parent = None
+        for i in range(len(parts)):
+            partial = ".".join(parts[: i + 1])
+            found = by_path.get(partial)
+            if found is None:
+                is_leaf = i == len(parts) - 1
+                field = Field(
+                    dataset_id=dataset.id,
+                    parent_field_id=parent.id if parent else None,
+                    name=parts[i].removesuffix("[]"),
+                    path=partial,
+                    is_array=parts[i].endswith("[]"),
+                    data_type=spec.data_type if is_leaf else "object",
+                    length=spec.length if is_leaf else None,
+                    precision=spec.precision if is_leaf else None,
+                    scale=spec.scale if is_leaf else None,
+                    nullable=spec.nullable if is_leaf else True,
+                    is_key=spec.is_key if is_leaf else False,
+                    description=spec.description if is_leaf else None,
+                    example=spec.example if is_leaf else None,
+                    is_sample=True,
+                )
+                db.add(field)
+                await db.flush()
+                by_path[partial] = field
+                found = field
+            parent = found
+    return dataset, by_path
+
+
+async def _add_mappings(
+    db: AsyncSession,
+    flow: Flow,
+    source_node: FlowNode,
+    target_node: FlowNode,
+    source_fields: dict[str, Field],
+    target_fields: dict[str, Field],
+    recipes: list[RuleSpec],
+) -> None:
+    for r in recipes:
+        target = target_fields[r.target_path]
+        mapping = Mapping(
+            flow_id=flow.id,
+            source_node_id=source_node.id,
+            target_node_id=target_node.id,
+            target_field_id=target.id,
+            transform_type=r.transform,
+            rule=r.rule or None,
+            note=r.note,
+            open_question=r.open_question,
+        )
+        db.add(mapping)
+        await db.flush()
+        db.add_all(
+            MappingSource(mapping_id=mapping.id, position=position, field_id=source_fields[path].id)
+            for position, path in enumerate(r.source_paths, start=1)
+        )
 
 
 async def sample_status(db: AsyncSession) -> dict[str, int | bool]:
@@ -351,6 +583,9 @@ async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
         system.name.casefold(): system
         for system in await db.scalars(select(System).where(System.is_sample))
     }
+    projects_by_name: dict[str, Project] = {}
+    customer_pair: tuple[Dataset, dict[str, Field]] | None = None
+
     # Share BlueHarbor Web Shop between sample 1 and 2, and create fields below each dataset.
     for project_name, scenario, specs in SAMPLES:
         project = Project(
@@ -358,6 +593,7 @@ async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
         )
         db.add(project)
         await db.flush()
+        projects_by_name[project_name] = project
         current_datasets: list[Dataset] = []
         current_fields: list[dict[str, Field]] = []
         for (
@@ -368,59 +604,18 @@ async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
             physical_name,
             field_specs,
         ) in specs:
-            key = system_name.casefold()
-            system = systems.get(key)
-            if system is None:
-                system = System(
-                    name=system_name, kind=system_kind, owner="BlueHarbor Retail", is_sample=True
-                )
-                systems[key] = system
-                db.add(system)
-                await db.flush()
-            dataset = await db.scalar(
-                select(Dataset).where(
-                    Dataset.system_id == system.id,
-                    func.lower(Dataset.name) == dataset_name.casefold(),
-                    Dataset.is_sample,
-                )
+            dataset, by_path = await _ensure_dataset_and_fields(
+                db,
+                systems,
+                system_name,
+                system_kind,
+                dataset_name,
+                dataset_kind,
+                physical_name,
+                field_specs,
             )
-            if dataset is None:
-                dataset = Dataset(
-                    system_id=system.id,
-                    name=dataset_name,
-                    kind=dataset_kind,
-                    physical_name=physical_name,
-                    is_sample=True,
-                )
-                db.add(dataset)
-                await db.flush()
-            by_path = {
-                field.path: field
-                for field in await db.scalars(
-                    select(Field).where(Field.dataset_id == dataset.id, Field.is_sample)
-                )
-            }
-            for path, data_type in field_specs:
-                parts = path.split(".")
-                parent = None
-                for i in range(len(parts)):
-                    partial = ".".join(parts[: i + 1])
-                    found = by_path.get(partial)
-                    if found is None:
-                        field = Field(
-                            dataset_id=dataset.id,
-                            parent_field_id=parent.id if parent else None,
-                            name=parts[i].removesuffix("[]"),
-                            path=partial,
-                            is_array=parts[i].endswith("[]"),
-                            data_type=data_type if i == len(parts) - 1 else "object",
-                            is_sample=True,
-                        )
-                        db.add(field)
-                        await db.flush()
-                        by_path[partial] = field
-                        found = field
-                    parent = found
+            if physical_name == "crm.customer":
+                customer_pair = (dataset, by_path)
             current_datasets.append(dataset)
             current_fields.append(by_path)
         flow = Flow(
@@ -448,27 +643,91 @@ async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
             nodes.append(node)
         await db.flush()
         for hop_index, (source_node, target_node) in enumerate(pairwise(nodes)):
-            source_fields = current_fields[hop_index]
-            target_fields = current_fields[hop_index + 1]
-            recipes = MAPPING_RULES[scenario - 1][hop_index]
-            for target_path, transform, source_paths, rule in recipes:
-                target = target_fields[target_path]
-                mapping = Mapping(
-                    flow_id=flow.id,
-                    source_node_id=source_node.id,
-                    target_node_id=target_node.id,
-                    target_field_id=target.id,
-                    transform_type=transform,
-                    rule=rule or None,
+            await _add_mappings(
+                db,
+                flow,
+                source_node,
+                target_node,
+                current_fields[hop_index],
+                current_fields[hop_index + 1],
+                MAPPING_RULES[scenario - 1][hop_index],
+            )
+
+    # US-1403 / US-1404 / US-1405: draft cross-project flow under Project 2 reusing crm.customer.
+    if customer_pair is not None:
+        cust_ds, cust_fields = customer_pair
+        view_ds, view_fields = await _ensure_dataset_and_fields(
+            db, systems, *DRAFT_FEED_DATASETS[0]
+        )
+        file_ds, file_fields = await _ensure_dataset_and_fields(
+            db, systems, *DRAFT_FEED_DATASETS[1]
+        )
+        draft_flow = Flow(
+            project_id=projects_by_name["Order sync to ERP"].id,
+            name="Customer export feed",
+            scenario=None,
+            description="Draft outbound feed reusing Customer DB for fulfilment",
+            status="draft",
+        )
+        db.add(draft_flow)
+        await db.flush()
+        draft_nodes = [
+            FlowNode(
+                flow_id=draft_flow.id,
+                position=1,
+                node_type=NodeType.DB.value,
+                dataset_id=cust_ds.id,
+                label=cust_ds.name,
+            ),
+            FlowNode(
+                flow_id=draft_flow.id,
+                position=2,
+                node_type=NodeType.DB.value,
+                dataset_id=view_ds.id,
+                label=view_ds.name,
+            ),
+            FlowNode(
+                flow_id=draft_flow.id,
+                position=3,
+                node_type=NodeType.FILE.value,
+                dataset_id=file_ds.id,
+                label=file_ds.name,
+            ),
+        ]
+        db.add_all(draft_nodes)
+        await db.flush()
+        await _add_mappings(
+            db,
+            draft_flow,
+            draft_nodes[0],
+            draft_nodes[1],
+            cust_fields,
+            view_fields,
+            [
+                _R("customer_id", "direct", ("customer_id",)),
+                _R("full_name", "direct", ("full_name",)),
+                _R("email", "direct", ("email",)),
+                _R("postcode", "direct", ("postcode",)),
+            ],
+        )
+        # Leave customer_id and full_name unmapped in hop 2 for partial completeness & US-406.
+        await _add_mappings(
+            db,
+            draft_flow,
+            draft_nodes[1],
+            draft_nodes[2],
+            view_fields,
+            file_fields,
+            [
+                _R(
+                    "email",
+                    "direct",
+                    ("email",),
+                    note="Remaining fields can be auto-suggested by name.",
                 )
-                db.add(mapping)
-                await db.flush()
-                db.add_all(
-                    MappingSource(
-                        mapping_id=mapping.id, position=position, field_id=source_fields[path].id
-                    )
-                    for position, path in enumerate(source_paths, start=1)
-                )
+            ],
+        )
+
     await db.commit()
     return await sample_status(db)
 
