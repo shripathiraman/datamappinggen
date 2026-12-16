@@ -88,6 +88,12 @@ As a **BA, data architect, or engineer**, I want to browse the catalogue as a co
 - Given any System, Dataset, or Field row is selected (click or `Enter`/`Space`), then a `360px` Side Inspector opens showing a clickable breadcrumb, metadata properties, on-demand `Used in` references (`/datasets/{id}/usage` or `/fields/{id}/usage`), and quick links (`Open page`, `Impact report`, `Field lineage`), dismissible via close button or `Escape`. [UI] [API]
 - Given `role="tree"`, then `ArrowUp`/`ArrowDown`/`ArrowRight`/`ArrowLeft` navigate and expand/collapse nodes; all UI uses semantic tokens (WCAG 2.1 AA in Light & Dark themes), and the filter bar and Side Inspector wrap/stack cleanly on narrower viewports without horizontal overflow. [UI]
 
+### US-208 Return to catalogue from detail, impact and lineage pages — P1
+As a **BA, data architect, or engineer**, I want a contextual `← Back to Catalogue` link and preserved tree state when opening a System, Dataset, Field, Impact report, or Field lineage from the Catalogue so that I can inspect full details without losing my place.
+- Given I open a System, Dataset, Field, Impact report, or Field lineage from the Catalogue (Side Inspector or List view), then the target page displays a `← Back to Catalogue` link that returns to the Catalogue with my active search, filters, and view mode intact. [UI]
+- Given I navigate to one of those pages from `Systems` or a direct URL instead, then the existing breadcrumbs stay unchanged and no `← Back to Catalogue` link is shown. [UI]
+- Given I return to the Catalogue (via `← Back to Catalogue` or browser Back), then my expanded tree branches and selected Side Inspector item are restored from session state. [UI]
+
 ---
 
 ## E3 — Projects & flows (MVP1)
