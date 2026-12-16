@@ -58,7 +58,7 @@ jobs:
       - name: Migrations match models
         run: uv run alembic upgrade head && uv run alembic check
       - name: Pytest (unit + API via httpx)
-        run: uv run pytest --cov --cov-report=term --cov-report=xml --junitxml=junit-backend.xml
+        run: uv run pytest
       - name: Coverage summary
         if: always()
         run: |
@@ -76,6 +76,8 @@ jobs:
           path: |
             backend/junit-backend.xml
             backend/coverage.xml
+            backend/reports/pytest-report.html
+            backend/allure-results
           if-no-files-found: ignore
 
   frontend:
@@ -166,5 +168,6 @@ jobs:
           path: |
             frontend/playwright-report
             frontend/test-results
+            frontend/allure-results
           if-no-files-found: ignore
           retention-days: 14
