@@ -143,7 +143,11 @@ Every target field in every hop is either mapped or marked "not needed", so each
 | Nested JSON paths and arrays | P1 API, P2 lines[], P5 webhook |
 | All five transform types | direct, concat (P1), lookup (P2, P3, P4, P5), constant (P1, P2, P5), expression (all) |
 | "Not needed" fields | P1, P2, P4, P5 |
-| Length mismatch warning | P4 `name` |
+| Length & type mismatch warnings | P4 `name` (255 → 120), P4 `created_at` (string → date) |
+| Mapping notes & open questions (US-405) | P2 `salesOrder.customerNo`, P4 `name`, P4 `created_at` |
+| Draft flow, partial completeness & suggestions (US-406) | P2 secondary flow `Customer export feed` (hop 2 at 33%, `customer_id` & `full_name` unmapped) |
+| Cross-project dataset reuse, Impact & Lineage (US-702, US-703) | `Customer DB` → `crm.customer` reused in P1 and P2 (`Customer export feed`) |
+| File & view dataset/node kinds | `Customer export view` (`view`), `Fulfilment SFTP` / `Customer feed CSV` (`file` / `File`) |
 | One system reused across projects | BlueHarbor Web Shop in P1 and P2 |
 | All four DB engines | Postgres (P1, P3, P4), SQL Server (P3), Oracle (P4); MySQL covered in discovery tests |
 | API field import (US-606) | P2 and P5 payloads can be pasted as sample JSON |
