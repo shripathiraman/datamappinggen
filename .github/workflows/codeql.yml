@@ -1,22 +1,17 @@
-# CodeQL code scanning (advanced setup).
-# Runs on EVERY pull request to main (no path filters) so the ruleset's
-# "Require code scanning results" rule always gets a result, even on docs-only PRs.
-# Languages are detected from the files in the repo, so Python and
-# JavaScript/TypeScript start being scanned automatically once that code lands.
+# CodeQL must run on every PR because the branch ruleset requires code scanning results.
+# Do not use workflow path filters or skip analysis for docs-only PRs without
+# first validating the code-scanning ruleset behavior.
 name: CodeQL
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   schedule:
-    - cron: "27 3 * * 1" # weekly, Monday 03:27 UTC
+    - cron: "27 3 * * 1"
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   detect:
     name: Detect languages
@@ -37,7 +32,6 @@ jobs:
           fi
           echo "languages=[$langs]" >> "$GITHUB_OUTPUT"
           echo "Languages: [$langs]"
-
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: detect

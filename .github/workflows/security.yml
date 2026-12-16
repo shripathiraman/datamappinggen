@@ -1,52 +1,87 @@
-# Supply-chain and vulnerability checks that the main-branch ruleset requires.
-# No path filters on purpose: a required check that never runs would block
-# docs-only PRs forever.
+# Required jobs always run. Expensive steps are bypassed on documentation-only PRs.
 name: Security checks
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   schedule:
-    - cron: "41 3 * * 1" # weekly, catches newly published CVEs
+    - cron: "41 3 * * 1"
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
+  detect-changes:
+    name: Detect documentation-only PR
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: classify
+        name: Classify changed files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          echo 'docs_only=false' >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT_NAME" != 'pull_request' ]]; then exit 0; fi
+          # Fail open to scanning when the diff cannot be classified.
+          if ! git cat-file -e "$BASE_SHA^{commit}" || ! git cat-file -e "$HEAD_SHA^{commit}"; then exit 0; fi
+          mapfile -d '' files < <(git diff --name-only -z "$BASE_SHA" "$HEAD_SHA")
+          if (( ${#files[@]} == 0 )); then exit 0; fi
+          for file in "${files[@]}"; do
+            # All .md files are docs, except paths that can affect automation or security.
+            case "$file" in
+              .github/*|*/.github/*|*Dockerfile*|*requirements*.txt|*package*.json|*lock*|*pyproject.toml|*poetry.toml|*\.env*|*\.yaml|*\.yml|*\.tf|*\.tfvars) exit 0 ;;
+              *.md|*.mdx|docs/*) ;;
+              *) exit 0 ;;
+            esac
+          done
+          echo 'docs_only=true' >> "$GITHUB_OUTPUT"
   dependency-review:
-    # Job name = required status check context in the ruleset. Do not rename casually.
     name: Dependency review
+    needs: detect-changes
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
       pull-requests: write
     steps:
+      - name: Documentation-only PR
+        if: needs.detect-changes.outputs.docs_only == 'true'
+        run: echo 'No dependency changes; dependency review not needed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.detect-changes.outputs.docs_only != 'true'
         with:
           persist-credentials: false
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        if: needs.detect-changes.outputs.docs_only != 'true'
         with:
           fail-on-severity: high
           comment-summary-in-pr: on-failure
-
   trivy-fs:
-    # Job name = required status check context in the ruleset. Do not rename casually.
     name: Trivy scan
+    needs: detect-changes
     runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
     steps:
+      - name: Documentation-only PR
+        if: needs.detect-changes.outputs.docs_only == 'true'
+        run: echo 'Documentation-only PR; filesystem scan not needed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.detect-changes.outputs.docs_only != 'true'
         with:
           persist-credentials: false
-      # Pinned to a commit published after the March 2026 trivy-action tag hijack
-      # (GHSA-69fq-xp46-6x23 / CVE-2026-33634). Never use a floating tag here.
       - name: Scan repo (dependencies, secrets, Dockerfile/IaC misconfig)
+        if: needs.detect-changes.outputs.docs_only != 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
@@ -54,42 +89,45 @@ jobs:
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "1"
+          exit-code: '1'
           format: sarif
           output: trivy-fs.sarif
       - name: Upload Trivy results to code scanning
-        if: always() && hashFiles('trivy-fs.sarif') != ''
+        if: always() && needs.detect-changes.outputs.docs_only != 'true' && hashFiles('trivy-fs.sarif') != ''
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
-
-  # Container image scan of both app images (api, web). One job, so the required
-  # status check context "Trivy image scan" stays the same.
   trivy-image:
-    # Job name = required status check context in the ruleset. Do not rename casually.
     name: Trivy image scan
+    needs: detect-changes
     runs-on: ubuntu-latest
     steps:
+      - name: Documentation-only PR
+        if: needs.detect-changes.outputs.docs_only == 'true'
+        run: echo 'Documentation-only PR; Docker image scans not needed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.detect-changes.outputs.docs_only != 'true'
         with:
           persist-credentials: false
       - name: Build images
+        if: needs.detect-changes.outputs.docs_only != 'true'
         run: |
           docker build -t datamappinggen-api:ci backend
           docker build -t datamappinggen-web:ci frontend
       - name: Scan api image
+        if: needs.detect-changes.outputs.docs_only != 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: datamappinggen-api:ci
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "1"
+          exit-code: '1'
       - name: Scan web image
-        if: always()
+        if: always() && needs.detect-changes.result == 'success' && needs.detect-changes.outputs.docs_only != 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: datamappinggen-web:ci
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "1"
+          exit-code: '1'
