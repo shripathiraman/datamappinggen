@@ -407,3 +407,8 @@ As a **new user**, I want a sample dataset and its fields reused across multiple
 ### US-1405 Sample file and view dataset kinds — P2
 As a **new user**, I want sample data to include `file` systems/datasets/nodes and `view` datasets so that every catalogue and flow node kind is represented.
 - Given sample data is loaded, then the sample catalogue includes at least one `file` system/dataset (with a `File` flow node) and one `view` dataset. [API]
+
+### US-1406 Sample project for DataMappingGen UI → API → DB — P2
+As a **new user or team member**, I want a sample project (or seedable flow) capturing DataMappingGen's own `UI → API → DB` data mappings—built using the app's DB connection discovery and API schema (OpenAPI) import—so that the tool documents its own architecture as a realistic end-to-end reference.
+- Given the DataMappingGen Postgres DB connection (US-602) and OpenAPI schema (`/api/openapi.json`, US-606), then the core catalogue datasets (`ui_screen`, `api_endpoint`, `table`) and fields for DataMappingGen's main flows can be captured and mapped end to end (`UI → API → DB`). [API] [UI]
+- Given sample data is loaded (or the DataMappingGen sample is seeded), then it is tagged as sample data (`is_sample`) so "Remove sample data" cleans it up cleanly without touching user-created projects. [API]

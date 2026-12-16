@@ -28,7 +28,7 @@
 | E11 | AI assist | Later | 0 |
 | E12 | Tech improvement | MVP1 | 2 |
 | E13 | Tech debt | MVP1 / MVP2 | 5 |
-| E14 | Sample data | MVP1 | 6 |
+| E14 | Sample data | MVP1 | 7 |
 
 ## Story issues
 
@@ -94,5 +94,6 @@
 | US-1403 Draft sample flow with partial completeness and name-match suggestions | E14 Sample data | P1 | MVP1 |
 | US-1404 Cross-flow and multi-project sample dataset reuse | E14 Sample data | P1 | MVP1 |
 | US-1405 Sample file and view dataset kinds | E14 Sample data | P2 | MVP1 |
+| US-1406 Sample project for DataMappingGen UI -> API -> DB | E14 Sample data | P2 | MVP1 |
 
-**Totals:** 14 epics (13 existing epic issues + E14), 60 stories (52 MVP1, 8 MVP2).
+**Totals:** 14 epics (13 existing epic issues + E14), 61 stories (53 MVP1, 8 MVP2).
