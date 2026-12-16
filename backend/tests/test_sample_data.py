@@ -146,3 +146,57 @@ async def test_retained_sample_catalogue_can_be_reused_after_removal(
     loaded = await admin.post("/api/projects/sample-data")
     assert loaded.status_code == 200, loaded.text
     assert loaded.json() == {"loaded": True, "project_count": 5}
+
+
+@pytest.mark.asyncio
+async def test_remove_sample_data_cleans_all_systems_datasets_and_nested_fields(
+    admin: AsyncClient,
+) -> None:
+    """US-1407 AC1: Remove sample data deletes all unreferenced sample systems, datasets, fields."""
+    real_sys = (
+        await admin.post("/api/systems", json={"name": "Real Sys", "kind": "database"})
+    ).json()
+    real_ds = (
+        await admin.post(
+            f"/api/systems/{real_sys['id']}/datasets",
+            json={"name": "real_tbl", "kind": "table"},
+        )
+    ).json()
+    await admin.post(
+        f"/api/datasets/{real_ds['id']}/fields",
+        json={"name": "id", "data_type": "integer"},
+    )
+    await admin.post("/api/projects", json={"name": "Real project"})
+
+    assert (await admin.post("/api/projects/sample-data")).status_code == 200
+    systems_before = (await admin.get("/api/systems")).json()
+    assert len(systems_before) > 1
+
+    removed = await admin.delete("/api/projects/sample-data")
+    assert removed.status_code == 200
+    assert removed.json() == {"loaded": False, "project_count": 0}
+
+    systems_after = (await admin.get("/api/systems")).json()
+    assert [s["name"] for s in systems_after] == ["Real Sys"]
+    projects_after = (await admin.get("/api/projects")).json()
+    assert [p["name"] for p in projects_after] == ["Real project"]
+
+
+@pytest.mark.asyncio
+async def test_sample_status_reports_loaded_for_orphaned_sample_catalogue(
+    admin: AsyncClient,
+) -> None:
+    """US-1407 AC2: orphaned is_sample catalogue rows keep loaded=True until removed."""
+    await admin.post("/api/projects/sample-data")
+    for p in (await admin.get("/api/projects")).json():
+        for f in (await admin.get(f"/api/projects/{p['id']}/flows")).json():
+            assert (await admin.delete(f"/api/flows/{f['id']}")).status_code == 204
+        assert (await admin.delete(f"/api/projects/{p['id']}")).status_code == 204
+
+    status = (await admin.get("/api/projects/sample-data")).json()
+    assert status == {"loaded": True, "project_count": 0}
+
+    removed = await admin.delete("/api/projects/sample-data")
+    assert removed.status_code == 200
+    assert removed.json() == {"loaded": False, "project_count": 0}
+    assert (await admin.get("/api/systems")).json() == []
