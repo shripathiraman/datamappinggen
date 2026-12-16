@@ -119,6 +119,7 @@ export interface CatalogueField {
   is_key: boolean;
   description: string | null;
   example: string | null;
+  missing_in_source?: boolean;
   audit: AuditInfo;
 }
 

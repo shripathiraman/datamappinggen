@@ -27,6 +27,7 @@ class HopField(CustomModel):
     length: int | None
     precision: int | None
     scale: int | None
+    missing_in_source: bool = False
 
 
 class MappingWarning(CustomModel):

@@ -141,6 +141,7 @@ class FieldOut(CustomModel):
     is_key: bool
     description: str | None
     example: str | None
+    missing_in_source: bool = False
     audit: AuditInfo
 
 

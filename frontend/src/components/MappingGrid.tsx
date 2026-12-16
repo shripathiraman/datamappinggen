@@ -484,7 +484,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
       </p>
       {warned > 0 && (
         <p className="mapping-warnings__summary">
-          <TriangleAlert aria-hidden size={16} /> {warned} {warned === 1 ? "row has" : "rows have"} a type or length warning. They are saved; check them before go-live.
+          <TriangleAlert aria-hidden size={16} /> {warned} {warned === 1 ? "row has" : "rows have"} a type, length, or missing-in-source warning. They are saved; check them before go-live.
         </p>
       )}
       {canWrite && suggestionError && (

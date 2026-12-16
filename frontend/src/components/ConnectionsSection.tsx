@@ -232,8 +232,14 @@ export function ConnectionsSection({
             onClose={() => setDiscovering(null)}
             onImported={(res: DiscoverImportOut) => {
               setDiscovering(null);
+              const extras = [
+                res.fields_removed ? `${res.fields_removed} removed` : "",
+                res.fields_flagged_missing ? `${res.fields_flagged_missing} flagged missing in source` : "",
+              ]
+                .filter(Boolean)
+                .join(", ");
               setNotice(
-                `Imported ${res.datasets_created + res.datasets_updated} datasets and ${res.fields_created + res.fields_updated} fields.`,
+                `Imported ${res.datasets_created + res.datasets_updated} datasets and ${res.fields_created + res.fields_updated} fields${extras ? ` (${extras})` : ""}.`,
               );
               onDiscovered?.();
             }}

@@ -92,6 +92,7 @@ class Field(AuditMixin, Base):
     is_key: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     description: Mapped[str | None] = mapped_column(Text)
     example: Mapped[str | None] = mapped_column(Text)
+    missing_in_source: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     __table_args__ = (
