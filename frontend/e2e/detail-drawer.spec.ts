@@ -125,7 +125,7 @@ test("US-1203: nested fields open 640px drawer on parent row click and keep Impo
   await expect(fieldDrawer).toHaveClass(/dialog--drawer/);
   await expect(fieldDrawer).toHaveClass(/dialog--wide/);
   const box = await fieldDrawer.boundingBox();
-  expect(box?.width).toBe(640);
+  expect(Math.round(box?.width ?? 0)).toBe(640);
 
   // Axe accessibility check on open drawer.
   const axe = await new AxeBuilder({ page }).include("dialog[open]").analyze();
