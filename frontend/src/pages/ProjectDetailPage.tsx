@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, errorText } from "../api/client";
@@ -69,12 +69,18 @@ function ProjectDetail({ projectId }: { projectId: string }) {
             <h1>{project.name}</h1>
             {project.description && <p className="page__lede">{project.description}</p>}
           </div>
-          <CanWrite>
-            <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
-              <Plus aria-hidden size={18} />
-              New flow
-            </button>
-          </CanWrite>
+          <div className="actions">
+            <a href={`/api/projects/${projectId}/export.xlsx`} download className="btn btn--secondary">
+              <Download aria-hidden size={18} />
+              Export .xlsx
+            </a>
+            <CanWrite>
+              <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+                <Plus aria-hidden size={18} />
+                New flow
+              </button>
+            </CanWrite>
+          </div>
         </header>
       )}
 

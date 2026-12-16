@@ -53,3 +53,17 @@ async def export_flow(flow_id: uuid.UUID, _: CurrentUser, db: DbSession) -> Resp
     """US-801: export a flow's mappings to an .xlsx workbook (one sheet per hop + Summary)."""
     body, flow_name = await service.export_flow_xlsx(db, flow_id)
     return _xlsx_response(body, _safe_filename(flow_name, "flow"))
+
+
+@router.get(
+    "/projects/{project_id}/export.xlsx",
+    response_class=Response,
+    responses={
+        200: {"content": {_XLSX: {}}, "description": "Excel project export"},
+        404: {"description": "Project not found"},
+    },
+)
+async def export_project(project_id: uuid.UUID, _: CurrentUser, db: DbSession) -> Response:
+    """US-803: export all flows of a project to an .xlsx workbook (one sheet per hop + Summary)."""
+    body, project_name = await service.export_project_xlsx(db, project_id)
+    return _xlsx_response(body, _safe_filename(project_name, "project"))
