@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Braces, Brackets, CircleDot } from "lucide-react";
+import { ChevronDown, ChevronRight, Braces, Brackets } from "lucide-react";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { treeRows } from "../api/fieldTree";
 import {
@@ -381,5 +381,5 @@ function RowIcon({ node, hasChildren }: { node: SelectedNode; hasChildren: boole
   }
   if (node.field.is_array) return <Brackets aria-hidden size={15} className="cat-row__icon" />;
   if (hasChildren) return <Braces aria-hidden size={15} className="cat-row__icon" />;
-  return <CircleDot aria-hidden size={13} className="cat-row__icon cat-row__icon--leaf" />;
+  return null;
 }
