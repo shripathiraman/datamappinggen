@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Download, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Plus, Upload } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
@@ -15,6 +15,7 @@ import { Tabs } from "../components/Tabs";
 import { UsedIn } from "../components/UsedIn";
 import { FieldLineage } from "../components/FieldLineage";
 import { ImpactReport } from "../components/ImpactReport";
+import { SchemaImportDialog } from "../components/SchemaImportDialog";
 import { DatasetKindBadge } from "./SystemDetailPage";
 
 /** Common types across databases, APIs and files. Free text: any type a system uses is fine. */
@@ -68,6 +69,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const [fields, setFields] = useState<CatalogueField[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [importingSchema, setImportingSchema] = useState(false);
   const [selected, setSelected] = useState<CatalogueField | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -172,6 +174,10 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
               Export .xlsx
             </a>
             <CanWrite>
+              <button type="button" className="btn btn--secondary" onClick={() => setImportingSchema(true)}>
+                <Upload aria-hidden size={18} />
+                Import schema
+              </button>
               <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
                 <Plus aria-hidden size={18} />
                 Add field
@@ -278,6 +284,16 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         </section>
       )}
 
+      <SchemaImportDialog
+        open={importingSchema}
+        datasetId={datasetId}
+        onClose={() => setImportingSchema(false)}
+        onApplied={(res) => {
+          setImportingSchema(false);
+          setFields(res.fields);
+          setNotice(`Imported schema: ${res.created} created, ${res.updated} updated, ${res.unchanged} unchanged.`);
+        }}
+      />
       <Dialog open={creating} title="Add field" onClose={() => setCreating(false)}>
         {creating && (
           <FieldForm

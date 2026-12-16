@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 
+from src.api_schema.router import router as api_schema_router
 from src.audit import current_actor_id
 from src.auth.router import router as auth_router
 from src.auth.service import bootstrap_admin
@@ -76,6 +77,7 @@ for r in (
     impact_router,
     imports_router,
     exports_router,
+    api_schema_router,
     connections_router,
 ):
     app.include_router(r, prefix="/api")
