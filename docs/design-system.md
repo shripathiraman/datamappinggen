@@ -93,3 +93,9 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
 - **Grid Cell Density & Version Badges:**
   - Mapping grid rows stay single-line height by default: reusable rules render as a single chip (`<Rule Name> · v1`), and available updates render as a non-blocking `--warn` badge (`v2 available`) that opens a side-by-side diff inside the inspector rather than blocking edits.
   - All new interactive controls meet WCAG 2.1 AA (`4.5:1` text contrast, `3:1` non-text border/focus contrast, `44px` minimum target height) and are verified in Light and Dark themes via `e2e/theme.spec.ts`.
+
+## Modal & Import Rules (E18)
+
+- **Wide centered `<Dialog>` modals on `/import`**: File and schema imports (`Import catalogue fields`, `Import mappings`, `Import API schema`) open inside centered wide (`960px`) `<Dialog>` modals triggered from each template section's `.import-template__head .actions` bar (`Excel template`, `CSV template`, and rightmost `Import` `btn--primary`).
+- **Ephemeral controls & active-import guards**: Apply `data-no-dirty` to non-persisted file pickers, profile/sheet/header selectors, preview filters, and import option checkboxes so closing an idle modal never triggers false `"You have unsaved changes"` discard prompts. While an import commit is in flight (`busy === "import"`), block accidental backdrop/Escape dismissal.
+- **Preview bar, status filters & table polish**: Keep `Import N rows` (`btn--primary`) in a sticky top action bar above the preview table alongside clickable status filter tabs (`All`, `New`, `Update`, `Unchanged`, `Skipped`, `Errors`). Use `.table__num` (`tabular-nums`) on preview row indices and render `—` for empty optional examples instead of `None`.

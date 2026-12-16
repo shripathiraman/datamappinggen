@@ -573,3 +573,37 @@ As an **admin**, I want to promote proven project rules to Global scope and prev
 - Given a project-scoped rule, when an admin clicks "Promote to Global" (and no global name collision exists), then `scope` becomes `'global'` and the rule becomes selectable across all projects. [API][UI]
 - Given a non-admin (`editor` or `viewer`) calls the promote endpoint, then the API returns `403`. [API]
 - Given a rule version is referenced by one or more mappings, when a user attempts to delete it, then deletion is blocked (`409`) and the referencing flows and mappings are listed. [API][UI]
+
+## E18 — Flexible Excel/CSV import & reusable import profiles (MVP2)
+
+### US-1801 Column-mapped import for non-standard Excel/CSV files (Fields & Mappings) — P0
+Issue [#180](https://github.com/shripathiraman/datamappinggen/issues/180).
+As a **BA**, I want to upload spreadsheets with arbitrary column names and header rows and map incoming headers to DataMappingGen fields so that I do not have to manually reformat vendor or legacy files into a fixed template.
+- Given I upload a `.xlsx`, `.xls`, or `.csv` file for Catalogue Fields or Flow Mappings where headers are on row 4 and named differently from the standard template, when I select the worksheet and header row `4`, then the Column Mapper auto-matches recognized columns (exact, normalized, and synonym matches) and displays 3 sample data rows per column. [API][UI]
+- Given unmapped incoming columns remain, when I map them to DataMappingGen target fields or mark them `Ignore` and click `Preview`, then the normalized rows run through standard validation preview without requiring a fixed template. [API][UI]
+- Given required target attributes (such as `path` for fields or `target_path` for mappings) are not yet mapped, then `Preview` remains disabled with a clear inline prompt naming the missing required mappings. [UI]
+
+### US-1802 Save and reuse project-scoped Import Profiles (with Promote to Global) — P0
+Issue [#181](https://github.com/shripathiraman/datamappinggen/issues/181).
+As a **BA or admin**, I want to save column-mapping configurations as reusable Import Profiles inside my project and promote proven profiles to Global so that recurring file drops across projects import in seconds.
+- Given I have configured sheet, header row, column mappings, and defaults in the Column Mapper, when I click `Save as Import Profile` with a profile name inside Project A, then the profile is stored with `scope = 'project'` and appears in Project A's profile selector. [API][UI]
+- Given an `ImportProfile` exists in Project A, when a BA in Project B opens the profile selector, then Project A's private profile is not shown unless promoted. [API][UI]
+- Given a saved profile is selected on a new upload where a new column (e.g., `Is_PII`) was added or a required column was renamed, then all matching headers auto-apply and the UI prompts only for the unmatched/missing columns. [API][UI]
+- Given an `admin` clicks `Promote to Global` on a project-scoped `ImportProfile` (and no global name conflict exists), then `scope` becomes `'global'` and the profile is selectable across all projects; non-admins receive `403`. [API][UI]
+
+### US-1803 Wide-modal import workflow on `/import` with safe lifecycle guards — P0
+Issue [#182](https://github.com/shripathiraman/datamappinggen/issues/182).
+As a **BA**, I want the field and mapping import flows on `/import` to open inside centered wide modals triggered from each template section so that template documentation stays accessible and wide preview tables have ample room.
+- Given I open `/import` as an `editor` or `admin`, then template downloads (`Excel template`, `CSV template`) and column reference tables are visible immediately at the top of each section, with `Import` (`btn--primary`) as the rightmost button in `.import-template__head .actions`. [UI]
+- Given I click `Import` in the Fields or Mappings section, then a centered wide (`960px`) `<Dialog>` opens (`Import catalogue fields` / `Import mappings`), and Hop Mapping Import arranges `Project`, `Flow`, and `Hop` in a compact 3-column grid at the top. [UI]
+- Given I select a file, change `Project`/`Flow`/`Hop`, or toggle `Create missing...` inside the import modal, when I close the modal while idle, then no false `"You have unsaved changes"` discard prompt appears (`data-no-dirty`). [UI]
+- Given a large file import is actively committing (`busy === "import"`), when I press `Escape` or click the backdrop, then dismissal is blocked or requires explicit confirmation so background job polling and the error-report link are not lost. [UI]
+- Given I open `/import` as a `viewer`, then `Import` buttons are hidden and a clear read-only notice explains that templates are downloadable while editors/admins can upload changes. [UI]
+
+### US-1804 Preview commit bar, clickable status filters, and import table polish — P1
+Issue [#183](https://github.com/shripathiraman/datamappinggen/issues/183).
+As a **BA**, I want the commit CTA and clickable status filters placed above the preview table so that I can filter to `New` or `Update` rows and commit large imports without scrolling past hundreds of rows.
+- Given a preview finishes with mixed row statuses, when I view the preview step inside the modal, then `Import N rows` (`btn--primary`) sits in a sticky top bar next to the summary (replacing `Preview` as the primary CTA), and clicking `All`, `New`, `Update`, `Unchanged`, `Skipped`, or `Errors` filters the preview table immediately. [UI]
+- Given I toggle `Create missing...` after a preview has already run, then an inline prompt (`"Setting changed — click Preview to re-check"`) explains why the preview needs refreshing. [UI]
+- Given a mapping import completes inside the modal, then `"Open this hop's mappings"` appears inside the green `.alert--ok` completion banner rather than below the preview table. [UI]
+- Given the template documentation tables and preview rows render, then optional columns without examples display `—` instead of `None`, preview row numbers use `.table__num` (`tabular-nums`), and `/import` shows a skeleton placeholder while loading templates. [UI]

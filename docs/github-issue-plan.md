@@ -1,13 +1,13 @@
 # GitHub issue plan
 
-**Status (2026-12-16):** 95 GitHub issues created so far: 17 epic issues (`#2`, `#9`, `#16`, `#22`, `#29`, `#35`, `#41`, `#45`, `#49`–`#51`, `#62`, `#99`, `#128`, `#151`, `#166`, `#167`; 11 closed, 6 open), 66 story issues (55 closed in MVP1, 11 open in MVP2: `#101`, `#103`, `#104`, `#168`–`#171`, `#173`, `#174`, `#176`, `#177`), and 12 bug issues (`#70`, `#71`, `#87`–`#91`, `#158`, `#162`–`#164` closed; `#172` open in MVP2). 7 planned stories in [user-stories.md](user-stories.md) do not have GitHub issues yet: MVP2 stories `US-901`–`US-904` (E9) and `US-1001`–`US-1002` (E10), and `US-1203` (E12).
+**Status (2026-12-16):** 100 GitHub issues created so far: 18 epic issues (`#2`, `#9`, `#16`, `#22`, `#29`, `#35`, `#41`, `#45`, `#49`–`#51`, `#62`, `#99`, `#128`, `#151`, `#166`, `#167`, `#179`; 11 closed, 7 open), 70 story issues (55 closed in MVP1, 15 open in MVP2: `#101`, `#103`, `#104`, `#168`–`#171`, `#173`, `#174`, `#176`, `#177`, `#180`–`#183`), and 12 bug issues (`#70`, `#71`, `#87`–`#91`, `#158`, `#162`–`#164` closed; `#172` open in MVP2). 7 planned stories in [user-stories.md](user-stories.md) do not have GitHub issues yet: MVP2 stories `US-901`–`US-904` (E9), `US-1001`–`US-1002` (E10), and `US-1203` (E12).
 
 ## Structure
 
 - **Milestones:** `MVP1`, `MVP2`, `Later`.
-- **Epic issues:** one per epic (E1–E17), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
+- **Epic issues:** one per epic (E1–E18), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
 - **Story issues:** one per user story, label `type:story`, plus `epic:E<n>` and `priority:P0|P1|P2`. Title = `US-xxx <story name>`. Body = story statement, acceptance criteria as a checklist, test type, links to PRD and relevant ADR.
-- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E17`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
+- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E18`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
 - **Definition of done** (in every story): AC automated as pytest/httpx or Playwright tests, CI green, PR links the issue with `Closes #n`.
 - **Not included:** a GitHub Projects board. It can only be created through GitHub's GraphQL API, which this environment cannot use. You can add one in the GitHub UI in a minute and filter by milestone.
 
@@ -32,6 +32,7 @@
 | E15 | Tech debt (MVP2) | MVP2 | 3 | [#151](https://github.com/shripathiraman/datamappinggen/issues/151) | Open |
 | E16 | Complex data mapping & branching flows | MVP2 | 4 | [#166](https://github.com/shripathiraman/datamappinggen/issues/166) | Open |
 | E17 | Reusable transformation & lookup library | MVP2 | 4 | [#167](https://github.com/shripathiraman/datamappinggen/issues/167) | Open |
+| E18 | Flexible Excel/CSV import & reusable import profiles | MVP2 | 4 | [#179](https://github.com/shripathiraman/datamappinggen/issues/179) | Open |
 
 ## Story issues
 
@@ -110,8 +111,12 @@
 | US-1702 Reusable structured lookup definitions | E17 Reusable transformation & lookup library | P0 | MVP2 | [#174](https://github.com/shripathiraman/datamappinggen/issues/174) | Open |
 | US-1703 Rule versioning and non-blocking upgrade notifications | E17 Reusable transformation & lookup library | P1 | MVP2 | [#176](https://github.com/shripathiraman/datamappinggen/issues/176) | Open |
 | US-1704 Promote project rule to Global and dependency delete guards | E17 Reusable transformation & lookup library | P1 | MVP2 | [#177](https://github.com/shripathiraman/datamappinggen/issues/177) | Open |
+| US-1801 Column-mapped import for non-standard Excel/CSV files (Fields & Mappings) | E18 Flexible Excel/CSV import & reusable import profiles | P0 | MVP2 | [#180](https://github.com/shripathiraman/datamappinggen/issues/180) | Open |
+| US-1802 Save and reuse project-scoped Import Profiles (with Promote to Global) | E18 Flexible Excel/CSV import & reusable import profiles | P0 | MVP2 | [#181](https://github.com/shripathiraman/datamappinggen/issues/181) | Open |
+| US-1803 Wide-modal import workflow on `/import` with safe lifecycle guards | E18 Flexible Excel/CSV import & reusable import profiles | P0 | MVP2 | [#182](https://github.com/shripathiraman/datamappinggen/issues/182) | Open |
+| US-1804 Preview commit bar, clickable status filters, and import table polish | E18 Flexible Excel/CSV import & reusable import profiles | P1 | MVP2 | [#183](https://github.com/shripathiraman/datamappinggen/issues/183) | Open |
 
-**Totals:** 17 epics (E1–E17), 73 stories (56 MVP1, 17 MVP2; 66 with GitHub issues, 7 not yet created), 12 bug issues.
+**Totals:** 18 epics (E1–E18), 77 stories (56 MVP1, 21 MVP2; 70 with GitHub issues, 7 not yet created), 12 bug issues.
 
 ## Bug issues
 
