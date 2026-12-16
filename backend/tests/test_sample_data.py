@@ -58,7 +58,8 @@ async def test_sample_data_exercises_warnings_notes_draft_impact_and_kinds(
     p4_flow = (await admin.get(f"/api/projects/{p4_id}/flows")).json()[0]
     p4_detail = (await admin.get(f"/api/flows/{p4_flow['id']}")).json()
     n0, n1 = p4_detail["nodes"][0]["id"], p4_detail["nodes"][1]["id"]
-    p4_mappings = (await admin.get(f"/api/flows/{p4_flow['id']}/hops/{n0}/{n1}/mappings")).json()
+    p4_hop = (await admin.get(f"/api/flows/{p4_flow['id']}/hops/{n0}/{n1}")).json()
+    p4_mappings = p4_hop["mappings"]
     warning_kinds = {w["kind"] for row in p4_mappings for w in row["warnings"]}
     assert {"length", "type"} <= warning_kinds
     assert any(row["open_question"] for row in p4_mappings)
@@ -88,7 +89,7 @@ async def test_sample_data_exercises_warnings_notes_draft_impact_and_kinds(
     suggestions = (
         await admin.get(f"/api/flows/{draft['id']}/hops/{h2_src}/{h2_tgt}/suggestions")
     ).json()
-    suggested_targets = {s["target_path"] for s in suggestions["suggestions"]}
+    suggested_targets = {s["target_path"] for s in suggestions}
     assert {"customer_id", "full_name"} <= suggested_targets
 
     # US-1404: crm.customer is reused across P1 and P2 (multi-project impact & cross-flow lineage).
