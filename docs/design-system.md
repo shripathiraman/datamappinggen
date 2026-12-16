@@ -36,7 +36,7 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 ## Rules
 - WCAG 2.1 AA: 4.5:1 text contrast, visible 3px focus ring, 44px minimum targets, labels on every input, `prefers-reduced-motion` respected.
 - Role and status badges always carry a text label; colour only reinforces it.
-- Native `<dialog>` for modals (focus trap and Escape for free).
+- Native `<dialog>` for modals and right-side detail drawers (focus trap, `inert` background, and `Escape` for free; see US-1203).
 - Hide what a role can't do (`CanWrite`), and the API enforces it anyway.
 - Copy: sentence case, verbs on buttons ("Add user", "Deactivate user"), errors say what to do next.
 
@@ -61,3 +61,10 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - Master-detail explorer: `role="tree"` hierarchy (`System → Dataset → Field → Nested fields`) with `1px solid var(--border)` vertical indentation guides, `Tree | List` segmented toggle, and a `360px` sticky Side Inspector (`--accent-wash` row selection).
 - Uses semantic tokens only (no hex values in CSS) with `150ms` transitions respecting `prefers-reduced-motion`.
 - Filter controls wrap cleanly on narrow viewports, and the Side Inspector stacks below the tree below `1120px` so row metadata stays legible without horizontal overflow.
+
+## Right-Side Detail Drawer (US-1203)
+- **Hybrid surface split**: Standard CRUD, inspection, flow node, and table discovery overlays use a right-docked slide-over `<dialog>` drawer (`100dvh`, sticky `.dialog__head` + scrollable `.dialog__body`); wide multi-column import previews (`Import API schema`, `Import mappings`, `960px`) and single-field prompts (`Test connection` password, `520px`) remain centered modals. `CatalogueSideInspector` (`/catalogue`, `US-207`) stays an inline split pane.
+- **Width tiers**: `520px` for standard create/edit forms, `640px` for multi-tab Field inspection and Discover tables, collapsing to `100vw` below `640px`.
+- **Tokens & motion**: `--surface` panel with `1px solid var(--border)` left hairline, `--shadow`, `--backdrop` scrim, and `--accent-wash` (`is-selected`) active table row highlight. `200ms` `translateX(100%) → translateX(0)` slide-in using `--ease`, disabled under `prefers-reduced-motion`. Locks background page scroll while open so only the drawer body scrolls.
+- **Unsaved-changes guard**: Automatic `<form>` snapshot comparison intercepts backdrop click, `Escape` (`onCancel`), `×`, and header pagination when dirty, showing an inline `role="alert"` bar under the sticky header (`Keep editing` auto-focused, `Discard changes` / `Discard & continue`).
+- **Header record pagination**: Existing-record table drawers (Systems, Datasets, Fields, Connections, Projects, Users) show `‹` / `›` buttons and a `tabular-nums` counter (e.g. `1 / 12`) beside `×`, stepping through visible table order and scrolling the active row into view.
