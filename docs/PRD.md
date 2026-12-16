@@ -99,6 +99,8 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E11 | AI assist (MCP / RAG) | Later | not broken down yet |
 | E12 | Tech improvement | MVP1 | US-1201 – US-1202 |
 | E13 | Tech debt | MVP1 (US-1304, US-1305 MVP2) | US-1301 – US-1305 |
+| E16 | Complex data mapping & branching flows | MVP2 | US-1601 – US-1604 |
+| E17 | Reusable transformation & lookup library | MVP2 | US-1701 – US-1704 |
 
 ## Scope
 
@@ -124,6 +126,15 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 - Any engine beyond the four listed databases.
 - Running or validating transformation rules against real data.
 
+### In Scope — MVP2 Extensions: Complex Mapping & Reusable Transformation Library (2026-12-16)
+
+In addition to shared deployment, OIDC SSO (`E9`), and versioning/approvals (`E10`), MVP2 extends the core mapping model with:
+
+- **[Certain] Multi-Source (`N:1`) and Multi-Target (`1:N`) Branching Flows (`E16`):** Directed DAG edges (`FlowEdge`) supporting converging sources, diverging targets, and conditional branches while preventing cycles.
+- **[Certain] Dedicated Hop Transform Steps (`E16`):** Ordered dataset-level shaping steps (`join`, `filter`, `aggregate`, `split`) attached to a hop, configured in a dedicated Transform Step drawer and summarized as compact badges in `NodeChain`.
+- **[Certain] Field-Level `Calculate` & `Rule & Lineage Inspector` (`E16`):** A right slide-over inspector drawer for multi-source formulas (`calculate`), reusable rule binding, and hop-by-hop lineage without widening or cluttering the BA Mapping Grid.
+- **[Certain] Project-Scoped Reusable Transformation & Lookup Library (`E17`):** Centralized `MappingRule` and `LookupDefinition` registry (`backend/src/rules/`), project-scoped by default with admin **Promote to Global**, immutable versioning (`v1`, `v2`), non-blocking `"v2 available"` upgrade badges, and full dependency/impact tracking.
+
 ### Future Considerations
 
 - **MVP2:** shared server, SSO (OIDC), project-level roles, versioning and approvals (confirmed 2026-12-12).
@@ -144,6 +155,10 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | **Mapping** | flow_id, source_node_id, target_node_id, target_field_id, source_field_ids[], transform_type (incl. `not_needed`, US-403), rule (the reason when not needed), note, open_question (US-405; a direct row with no sources is kept, unmapped, while it has either) | Only between adjacent nodes |
 | **Connection** | name, engine, host, port, database, username, encrypted secret | See ADR-0003 |
 | **User** | username, password hash, role (`admin`, `editor`, `viewer`) | See ADR-0004 |
+| **FlowEdge** | flow_id, source_node_id, target_node_id, label, condition_expr | Directed hop edge (MVP2); supports `N:1` and `1:N` branching without cycles (ADR-0005) |
+| **HopTransformStep** | flow_id, target_node_id, position, step_type (`join`, `filter`, `aggregate`, `split`), step_spec (`JSONB`), summary | Dataset-level operations executed per hop (MVP2; ADR-0005) |
+| **MappingRule** | project_id (nullable if global), scope (`project`, `global`), name, rule_type (`calculate`, `lookup`, `concat`, `constant`, `expression`, `split`), description | Project-scoped by default; promotable to `global` by admin (MVP2; ADR-0006) |
+| **MappingRuleVersion** | rule_id, version (int), status (`draft`, `published`, `deprecated`), rule_spec (`JSONB`), summary, input_signature, output_signature | Immutable version pinned by `Mapping.rule_version_id` (MVP2; ADR-0006) |
 
 ### Functional Requirements
 
@@ -189,6 +204,19 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 
 #### Export (E8)
 - FR-26: Users export a flow, a dataset, or a whole project to .xlsx; the flow export can be re-imported (round trip).
+
+#### Complex Data Mapping & Branching Flows (E16, MVP2)
+- FR-27: Users can connect multiple source nodes into one target node (`N:1`) and one source node into multiple target nodes (`1:N`) with optional branch labels/conditions; cyclic edges are rejected (`422`).
+- FR-28: Users can attach ordered `HopTransformStep` records (`join`, `filter`, `aggregate`, `split`) to any hop via a dedicated Transform Step drawer; each step stores structured `step_spec` parameters and a required plain-English `summary`.
+- FR-29: In the Mapping Grid, BAs can pick source fields from any incoming source node of the hop (or named outputs from an `aggregate` step) and author `calculate` formulas in the right-hand **Rule & Lineage Inspector** drawer.
+- FR-30: Lineage (`US-702`) and Impact Reports (`US-703`) include fields referenced inside `join` keys, `filter` predicates, `aggregate` group-bys/measures, and `split` routing conditions.
+
+#### Reusable Transformation & Lookup Library (E17, MVP2)
+- FR-31: Users can browse, search, create, and edit reusable transformation rules and structured lookup definitions inside a centralized **Rules Library** scoped to their project (`scope = 'project'`).
+- FR-32: Reusable lookup definitions bind to a Catalogue `Dataset` (`reference_dataset_id`), match key field, return field, and optional default value, and register that reference dataset in Impact Analysis.
+- FR-33: Publishing changes to an existing rule creates an immutable new version (`v2`, `v3`...); existing mappings remain pinned to their selected version and display a non-blocking `"v2 available"` badge with diff preview.
+- FR-34: Admins can promote a project-scoped rule to `global` (`Promote to Global`), making it selectable across all projects after uniqueness validation.
+- FR-35: Deleting a rule version or reference dataset used by active mappings is blocked (`409`) with a list of referencing projects, flows, and mappings.
 
 ### User Experience
 
@@ -319,6 +347,8 @@ Dates are not committed. Order of delivery:
 - [ADR-0002 Nested field data model](adr/0002-nested-field-model.md)
 - [ADR-0003 Credential storage for auto-discovery](adr/0003-credential-storage.md)
 - [ADR-0004 Authentication: simple login, then SSO](adr/0004-authentication.md)
+- [ADR-0005 Complex flow graph and transform steps](adr/0005-complex-flow-graph-and-transform-steps.md)
+- [ADR-0006 Reusable rules, lookups, and versioning](adr/0006-reusable-rules-lookups-and-versioning.md)
 - [GitHub issue plan](github-issue-plan.md)
 - [Sample projects, one per scenario](sample-projects.md)
 
@@ -329,3 +359,4 @@ Dates are not committed. Order of delivery:
 | 0.2 | 2026-12-12 | Open questions resolved: Project entity, viewer role, versioning/approvals in MVP2, API field import in MVP1; sample projects added |
 | 0.3 | 2026-12-14 | E12 Tech improvement epic (#62) added with US-1201 collapsible sidebar (#64) and US-1202 light/dark/system theme (#66), both P2 |
 | 0.4 | 2026-12-15 | E13 Tech debt epic (#99) added with US-1301 – US-1305 (#100–#104); login rate limiting and delete audit log are MVP2 |
+| 0.5 | 2026-12-16 | MVP2 extensions added: E16 (Complex data mapping & branching flows, US-1601 – US-1604, FR-27–FR-30, `FlowEdge`, `HopTransformStep`) and E17 (Reusable transformation & lookup library, US-1701 – US-1704, FR-31–FR-35, `MappingRule`, `MappingRuleVersion`) |
