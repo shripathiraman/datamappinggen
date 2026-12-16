@@ -195,6 +195,9 @@ function FlowDetail({ flowId }: { flowId: string }) {
             )}
           </div>
           <div className="actions">
+            <Link to={`/flows/${flow.id}/impact`} className="btn btn--secondary">
+              Impact report
+            </Link>
             <a
               href={`/api/flows/${flow.id}/export.xlsx`}
               download

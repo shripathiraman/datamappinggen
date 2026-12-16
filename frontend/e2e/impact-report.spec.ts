@@ -72,7 +72,7 @@ test("US-703: field and dataset impact reports show affected mappings and export
   // 2. Open Impact from the main navigation rail, pick the dataset, and verify report + axe.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Impact" }).click();
   await expect(page).toHaveURL(/\/impact$/);
-  await page.getByLabel("Filter datasets or fields").fill(`ImpSrc ${tok}`);
+  await page.getByLabel("Filter datasets, fields, or flows").fill(`ImpSrc ${tok}`);
   await page.getByRole("button", { name: new RegExp(`ImpSys ${tok} › ImpSrc ${tok}`) }).click();
   await expect(page.getByText(`ImpProj ${tok}`)).toBeVisible();
   await expect(page.getByText("LOWER(email)")).toBeVisible();
@@ -101,4 +101,31 @@ test("US-703: field and dataset impact reports show affected mappings and export
   expect(rows![1]).toContain(`ImpProj ${tok}`);
   expect(rows![1]).toContain(`ImpFlow ${tok}`);
   expect(rows![1]).toContain("LOWER(email)");
+
+  // 4. US-706: Flow-level impact report from the flow page shows external flows sharing datasets.
+  const proj2 = await apiCall<{ id: string }>(page, "POST", "/projects", {
+    name: `ImpProj2 ${tok}`,
+  });
+  const flow2 = await apiCall<{ id: string }>(page, "POST", `/projects/${proj2.id}/flows`, {
+    name: `ImpFlow2 ${tok}`,
+  });
+  const m1 = await apiCall<{ nodes: Array<{ id: string }> }>(page, "POST", `/flows/${flow2.id}/nodes`, {
+    node_type: "DB",
+    dataset_id: dsSrc.id,
+    label: `ImpSrc ${tok}`,
+  });
+  const m2 = await apiCall<{ nodes: Array<{ id: string }> }>(page, "POST", `/flows/${flow2.id}/nodes`, {
+    node_type: "DB",
+    dataset_id: dsDst.id,
+    label: `ImpDst ${tok}`,
+  });
+  await apiCall(page, "PUT", `/flows/${flow2.id}/hops/${m1.nodes[0].id}/${m2.nodes[1].id}/mappings`, {
+    rows: [{ source_field_ids: [fSrc.id], target_field_id: fDst.id, transform_type: "direct" }],
+  });
+
+  await page.goto(`/flows/${flow.id}`);
+  await page.getByRole("link", { name: "Impact report" }).click();
+  await expect(page).toHaveURL(new RegExp(`/flows/${flow.id}/impact$`));
+  await expect(page.getByText(`ImpProj2 ${tok}`)).toBeVisible();
+  await expect(page.getByRole("link", { name: `ImpFlow2 ${tok}` })).toBeVisible();
 });

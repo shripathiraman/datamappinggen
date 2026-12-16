@@ -28,15 +28,15 @@ class ImpactRow(CustomModel):
 
 
 class ImpactReportOut(CustomModel):
-    """US-703: affected projects, flows, hops, mappings and transform rules."""
+    """US-703 / US-706: affected projects, flows, hops, mappings and transform rules."""
 
-    subject_kind: Literal["field", "dataset"]
+    subject_kind: Literal["field", "dataset", "flow"]
     subject_id: uuid.UUID
     subject_name: str
-    system_id: uuid.UUID
-    system_name: str
-    dataset_id: uuid.UUID
-    dataset_name: str
+    system_id: uuid.UUID | None = None
+    system_name: str | None = None
+    dataset_id: uuid.UUID | None = None
+    dataset_name: str | None = None
     project_count: int
     flow_count: int
     mapping_count: int

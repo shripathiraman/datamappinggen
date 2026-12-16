@@ -36,6 +36,7 @@ export function App() {
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/:projectId" element={<ProjectDetailPage />} />
             <Route path="flows/:flowId" element={<FlowPage />} />
+            <Route path="flows/:flowId/impact" element={<ImpactReportPage kind="flow" />} />
             <Route path="catalogue" element={<CataloguePage />} />
             <Route path="systems" element={<SystemsPage />} />
             <Route path="systems/:systemId" element={<SystemDetailPage />} />

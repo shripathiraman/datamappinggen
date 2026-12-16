@@ -2,7 +2,7 @@ import { ArrowRight, Download, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { errorText } from "../api/client";
-import { fetchImpactReport, impactXlsxUrl } from "../api/impact";
+import { fetchImpactReport, impactXlsxUrl, type ImpactKind } from "../api/impact";
 import type { ImpactReport as ImpactReportData } from "../api/types";
 import { flowUrl, mappingUrl } from "../routes";
 
@@ -15,7 +15,7 @@ export function ImpactReport({
   showFullPageLink = false,
   onLoaded,
 }: {
-  kind: "field" | "dataset";
+  kind: ImpactKind;
   id: string;
   showFullPageLink?: boolean;
   onLoaded?: (data: ImpactReportData) => void;
@@ -54,7 +54,8 @@ export function ImpactReport({
   }
   if (!data) return <p className="muted">Loading impact report…</p>;
 
-  const fullPagePath = kind === "field" ? `/fields/${id}/impact` : `/datasets/${id}/impact`;
+  const fullPagePath =
+    kind === "field" ? `/fields/${id}/impact` : kind === "dataset" ? `/datasets/${id}/impact` : `/flows/${id}/impact`;
 
   return (
     <div className="stack">
@@ -77,7 +78,11 @@ export function ImpactReport({
       </div>
 
       {data.rows.length === 0 ? (
-        <p className="empty">No mappings reference this {kind} yet.</p>
+        <p className="empty">
+          {kind === "flow"
+            ? "No external mappings reference the datasets in this flow yet."
+            : `No mappings reference this ${kind} yet.`}
+        </p>
       ) : (
         <div className="table-wrap">
           <table className="table">
@@ -86,7 +91,7 @@ export function ImpactReport({
               <tr>
                 <th scope="col">Project / Flow</th>
                 <th scope="col">Hop</th>
-                {kind === "dataset" && <th scope="col">Field</th>}
+                {(kind === "dataset" || kind === "flow") && <th scope="col">Field</th>}
                 <th scope="col">Mapping</th>
                 <th scope="col">Transform</th>
                 <th scope="col">
@@ -110,7 +115,7 @@ export function ImpactReport({
                       {r.target_node.name}
                     </span>
                   </td>
-                  {kind === "dataset" && (
+                  {(kind === "dataset" || kind === "flow") && (
                     <td>
                       <code>{r.field_path}</code>{" "}
                       <span className="badge">{r.side}</span>

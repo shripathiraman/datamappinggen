@@ -16,6 +16,7 @@ from src.impact.schemas import ImpactReportOut, ImpactRow
 from src.imports.report import _text_cell
 from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
+from src.projects.exceptions import FlowNotFound
 from src.projects.models import Flow, FlowNode, Project
 
 IMPACT_SHEET = "Impact report"
@@ -189,13 +190,13 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
 
 def _summarize(
     *,
-    subject_kind: Literal["field", "dataset"],
+    subject_kind: Literal["field", "dataset", "flow"],
     subject_id: uuid.UUID,
     subject_name: str,
-    system_id: uuid.UUID,
-    system_name: str,
-    dataset_id: uuid.UUID,
-    dataset_name: str,
+    system_id: uuid.UUID | None = None,
+    system_name: str | None = None,
+    dataset_id: uuid.UUID | None = None,
+    dataset_name: str | None = None,
     rows: list[ImpactRow],
 ) -> ImpactReportOut:
     return ImpactReportOut(
@@ -286,6 +287,34 @@ async def get_dataset_impact(db: AsyncSession, dataset_id: uuid.UUID) -> ImpactR
     )
 
 
+async def get_flow_impact(db: AsyncSession, flow_id: uuid.UUID) -> ImpactReportOut:
+    """US-706: external projects, flows and mappings sharing datasets touched by ``flow_id``."""
+    flow = await db.get(Flow, flow_id)
+    if flow is None:
+        raise FlowNotFound()
+
+    dataset_ids = list(
+        await db.scalars(
+            select(FlowNode.dataset_id)
+            .where(FlowNode.flow_id == flow_id, FlowNode.dataset_id.is_not(None))
+            .distinct()
+        )
+    )
+    field_ids = (
+        list(await db.scalars(select(Field.id).where(Field.dataset_id.in_(dataset_ids))))
+        if dataset_ids
+        else []
+    )
+    all_rows = await _build_rows(db, field_ids)
+    rows = [r for r in all_rows if r.flow_id != flow_id]
+    return _summarize(
+        subject_kind="flow",
+        subject_id=flow.id,
+        subject_name=flow.name,
+        rows=rows,
+    )
+
+
 def impact_to_xlsx(report: ImpactReportOut) -> bytes:
     """US-703 AC2: export the impact report rows as an .xlsx workbook."""
     wb = Workbook(write_only=True)
@@ -314,16 +343,21 @@ def impact_to_xlsx(report: ImpactReportOut) -> bytes:
     summary.append(
         [_text_cell(summary, "Field", bold=True), _text_cell(summary, "Value", bold=True)]
     )
-    for label, val in (
-        ("Subject type", report.subject_kind),
-        ("System", report.system_name),
-        ("Dataset", report.dataset_name),
-        ("Subject", report.subject_name),
-        ("Affected projects", str(report.project_count)),
-        ("Affected flows", str(report.flow_count)),
-        ("Affected mappings", str(report.mapping_count)),
-        ("Report rows", str(len(report.rows))),
-    ):
+    summary_rows = [("Subject type", report.subject_kind)]
+    if report.system_name:
+        summary_rows.append(("System", report.system_name))
+    if report.dataset_name:
+        summary_rows.append(("Dataset", report.dataset_name))
+    summary_rows.extend(
+        [
+            ("Subject", report.subject_name),
+            ("Affected projects", str(report.project_count)),
+            ("Affected flows", str(report.flow_count)),
+            ("Affected mappings", str(report.mapping_count)),
+            ("Report rows", str(len(report.rows))),
+        ]
+    )
+    for label, val in summary_rows:
         summary.append([_text_cell(summary, label, bold=True), _text_cell(summary, val)])
 
     out = io.BytesIO()

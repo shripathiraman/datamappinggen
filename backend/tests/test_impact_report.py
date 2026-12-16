@@ -245,3 +245,47 @@ async def test_parent_object_field_aggregates_impact_lineage_and_usage(
         lin = await admin.get(f"/api/fields/{parent['id']}/lineage")
         assert lin.status_code == 200
         assert {e["target_field"]["path"] for e in lin.json()["downstream"]} == {"sku", "qty"}
+
+
+async def test_flow_impact_report_and_xlsx_export(anon: AsyncClient, admin: AsyncClient) -> None:
+    """US-706: flow impact lists external projects/flows sharing datasets and exports .xlsx."""
+    crm = await _system(admin, "FlowImpCRM")
+    dw = await _system(admin, "FlowImpDW")
+    api_sys = await _system(admin, "FlowImpAPI", "api")
+
+    customers = await _dataset(admin, crm, "Customers")
+    dim_cust = await _dataset(admin, dw, "DimCust")
+    order_api = await _dataset(admin, api_sys, "OrderAPI", "api_endpoint")
+
+    c_email = await _field(admin, customers, "email")
+    dw_email = await _field(admin, dim_cust, "email_addr")
+    api_email = await _field(admin, order_api, "customer.email")
+
+    p1 = await _project(admin, "FlowImp Alpha")
+    p2 = await _project(admin, "FlowImp Beta")
+
+    flow1, n1 = await _flow_with_datasets(admin, p1, "CRM to DW", [customers, dim_cust])
+    await _map(admin, flow1, n1[0], n1[1], [c_email], dw_email)
+
+    flow2, n2 = await _flow_with_datasets(admin, p2, "CRM to API", [customers, order_api])
+    await _map(admin, flow2, n2[0], n2[1], [c_email], api_email)
+
+    assert (await anon.get(f"/api/flows/{flow1['id']}/impact")).status_code == 401
+    assert (await admin.get(f"/api/flows/{uuid.uuid4()}/impact")).status_code == 404
+
+    r = await admin.get(f"/api/flows/{flow1['id']}/impact")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["subject_kind"] == "flow"
+    assert body["subject_name"] == "CRM to DW"
+    assert body["project_count"] == 1
+    assert body["flow_count"] == 1
+    assert body["mapping_count"] == 1
+    assert [row["flow_name"] for row in body["rows"]] == ["CRM to API"]
+
+    xr = await admin.get(f"/api/flows/{flow1['id']}/impact.xlsx")
+    assert xr.status_code == 200
+    wb = load_workbook(io.BytesIO(xr.content))
+    rows = list(wb["Impact report"].iter_rows(values_only=True))
+    assert len(rows) == 2
+    assert "CRM to API" in rows[1]

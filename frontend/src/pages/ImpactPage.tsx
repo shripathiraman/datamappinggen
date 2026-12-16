@@ -2,25 +2,34 @@ import { Activity, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
-import type { SearchHit, SearchResult } from "../api/types";
+import type { ImpactKind } from "../api/impact";
+import type { FlowSummary, GlobalSearchResult, Project, SearchResult } from "../api/types";
 import { SelectField, TextField } from "../components/Field";
 import { ImpactReport } from "../components/ImpactReport";
 
 const DEBOUNCE_MS = 200;
 
+interface PickerItem {
+  entity: ImpactKind;
+  id: string;
+  label: string;
+}
+
 /**
- * US-704: Top-level Impact Report hub reachable from the main navigation rail.
- * Lets a tech lead search for any dataset or field and inspect/export its impact report directly.
+ * US-704 / US-706: Top-level Impact Report hub reachable from the main navigation rail.
+ * Lets a tech lead search for any dataset, field, or flow and inspect/export its impact report directly.
  */
 export function ImpactPage() {
   const [params, setParams] = useSearchParams();
-  const kindParam = params.get("kind") === "field" ? "field" : params.get("kind") === "dataset" ? "dataset" : null;
+  const rawKind = params.get("kind");
+  const kindParam: ImpactKind | null =
+    rawKind === "field" || rawKind === "dataset" || rawKind === "flow" ? rawKind : null;
   const idParam = params.get("id") ?? "";
 
   const [query, setQuery] = useState("");
-  const [entityFilter, setEntityFilter] = useState<"" | "dataset" | "field">("");
+  const [entityFilter, setEntityFilter] = useState<"" | ImpactKind>("");
   const [debounced, setDebounced] = useState("");
-  const [result, setResult] = useState<SearchResult | null>(null);
+  const [items, setItems] = useState<PickerItem[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,31 +39,70 @@ export function ImpactPage() {
 
   useEffect(() => {
     let current = true;
-    const qs = new URLSearchParams({ limit: "12" });
-    if (entityFilter) {
-      qs.append("entity", entityFilter);
-    } else {
-      qs.append("entity", "dataset");
-      qs.append("entity", "field");
-    }
-    if (debounced) qs.set("q", debounced);
 
-    api<SearchResult>(`/catalogue/search?${qs.toString()}`).then(
-      (res) => {
-        if (!current) return;
-        setResult(res);
-        setSearchError(null);
-      },
-      (err: unknown) => current && setSearchError(errorText(err)),
-    );
+    async function load() {
+      const next: PickerItem[] = [];
+
+      if (entityFilter !== "flow") {
+        const qs = new URLSearchParams({ limit: "12" });
+        if (entityFilter) {
+          qs.append("entity", entityFilter);
+        } else {
+          qs.append("entity", "dataset");
+          qs.append("entity", "field");
+        }
+        if (debounced) qs.set("q", debounced);
+        const res = await api<SearchResult>(`/catalogue/search?${qs.toString()}`);
+        for (const h of res.hits) {
+          next.push({
+            entity: h.entity === "field" ? "field" : "dataset",
+            id: h.id,
+            label:
+              h.entity === "field"
+                ? `${h.system_name} › ${h.dataset_name} › ${h.path}`
+                : `${h.system_name} › ${h.name}`,
+          });
+        }
+      }
+
+      if (entityFilter === "flow" || (entityFilter === "" && debounced)) {
+        if (debounced) {
+          const g = await api<GlobalSearchResult>(
+            `/search?q=${encodeURIComponent(debounced)}&limit=12`,
+          );
+          for (const f of g.flows.items) {
+            next.push({ entity: "flow", id: f.id, label: `${f.project_name} › ${f.name}` });
+          }
+        } else {
+          const projects = await api<Project[]>("/projects");
+          const groups = await Promise.all(
+            projects.slice(0, 12).map(async (p) => ({
+              project: p,
+              flows: await api<FlowSummary[]>(`/projects/${p.id}/flows`),
+            })),
+          );
+          for (const { project, flows } of groups) {
+            for (const f of flows) {
+              if (next.length >= 12) break;
+              next.push({ entity: "flow", id: f.id, label: `${project.name} › ${f.name}` });
+            }
+          }
+        }
+      }
+
+      if (!current) return;
+      setItems(next.slice(0, 12));
+      setSearchError(null);
+    }
+
+    load().catch((err: unknown) => current && setSearchError(errorText(err)));
     return () => {
       current = false;
     };
   }, [debounced, entityFilter]);
 
-  function selectHit(hit: SearchHit) {
-    const kind = hit.entity === "field" ? "field" : "dataset";
-    setParams({ kind, id: hit.id });
+  function selectItem(item: PickerItem) {
+    setParams({ kind: item.entity, id: item.id });
   }
 
   return (
@@ -62,19 +110,19 @@ export function ImpactPage() {
       <header className="page__head">
         <h1>Impact report</h1>
         <p className="page__lede">
-          Pick a dataset or field to see every affected project, flow, hop, mapping and transform rule before making a change.
+          Pick a dataset, field, or flow to see every affected project, flow, hop, mapping and transform rule before making a change.
         </p>
       </header>
 
-      <section className="panel stack stack--tight" aria-label="Choose a dataset or field">
+      <section className="panel stack stack--tight" aria-label="Choose a dataset, field, or flow">
         <div className="impact-picker__controls">
           <div className="filters__text">
             <TextField
-              label="Filter datasets or fields"
+              label="Filter datasets, fields, or flows"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="e.g. customer_id or Customers"
+              placeholder="e.g. customer_id, Customers, or Order sync"
               autoComplete="off"
               maxLength={200}
             />
@@ -83,11 +131,12 @@ export function ImpactPage() {
           <SelectField
             label="Show"
             value={entityFilter}
-            onChange={(e) => setEntityFilter(e.target.value as "" | "dataset" | "field")}
+            onChange={(e) => setEntityFilter(e.target.value as "" | ImpactKind)}
           >
-            <option value="">Datasets &amp; Fields</option>
+            <option value="">Datasets, Fields &amp; Flows</option>
             <option value="dataset">Datasets</option>
             <option value="field">Fields</option>
+            <option value="flow">Flows</option>
           </SelectField>
         </div>
 
@@ -97,28 +146,26 @@ export function ImpactPage() {
           </p>
         )}
 
-        {result && result.hits.length === 0 && (
-          <p className="muted">No datasets or fields matched “{debounced}”.</p>
+        {items && items.length === 0 && (
+          <p className="muted">No datasets, fields, or flows matched “{debounced}”.</p>
         )}
 
-        {result && result.hits.length > 0 && (
-          <ul className="impact-picker__list" aria-label="Datasets and fields">
-            {result.hits.map((h) => {
-              const selected = idParam === h.id && kindParam === h.entity;
-              const label =
-                h.entity === "field"
-                  ? `${h.system_name} › ${h.dataset_name} › ${h.path}`
-                  : `${h.system_name} › ${h.name}`;
+        {items && items.length > 0 && (
+          <ul className="impact-picker__list" aria-label="Datasets, fields, and flows">
+            {items.map((item) => {
+              const selected = idParam === item.id && kindParam === item.entity;
+              const badgeLabel =
+                item.entity === "field" ? "Field" : item.entity === "dataset" ? "Dataset" : "Flow";
               return (
-                <li key={`${h.entity}:${h.id}`}>
+                <li key={`${item.entity}:${item.id}`}>
                   <button
                     type="button"
                     className={selected ? "impact-picker__item impact-picker__item--active" : "impact-picker__item"}
                     aria-pressed={selected}
-                    onClick={() => selectHit(h)}
+                    onClick={() => selectItem(item)}
                   >
-                    <span className="impact-picker__label">{label}</span>
-                    <span className="badge">{h.entity === "field" ? "Field" : "Dataset"}</span>
+                    <span className="impact-picker__label">{item.label}</span>
+                    <span className="badge">{badgeLabel}</span>
                   </button>
                 </li>
               );
@@ -132,7 +179,7 @@ export function ImpactPage() {
       ) : (
         <div className="empty">
           <Activity aria-hidden size={22} />
-          <p>Select a dataset or field above to generate its impact report.</p>
+          <p>Select a dataset, field, or flow above to generate its impact report.</p>
         </div>
       )}
     </div>

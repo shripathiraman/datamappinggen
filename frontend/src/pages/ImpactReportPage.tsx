@@ -1,14 +1,15 @@
 import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
+import type { ImpactKind } from "../api/impact";
 import type { ImpactReport as ImpactReportData } from "../api/types";
 import { ImpactReport } from "../components/ImpactReport";
 
 /**
- * US-703: Dedicated impact report page for a field or dataset.
+ * US-703 / US-706: Dedicated impact report page for a field, dataset, or flow.
  */
-export function ImpactReportPage({ kind }: { kind: "field" | "dataset" }) {
+export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
   const params = useParams();
-  const id = (kind === "field" ? params.fieldId : params.datasetId) ?? "";
+  const id = (kind === "field" ? params.fieldId : kind === "dataset" ? params.datasetId : params.flowId) ?? "";
   const [data, setData] = useState<ImpactReportData | null>(null);
   const handleLoaded = useCallback((res: ImpactReportData) => setData(res), []);
 
@@ -18,15 +19,27 @@ export function ImpactReportPage({ kind }: { kind: "field" | "dataset" }) {
         {data ? (
           <>
             <nav aria-label="Breadcrumb" className="crumb">
-              <Link to={`/systems/${data.system_id}`}>{data.system_name}</Link>
-              <span aria-hidden> › </span>
-              <Link to={`/datasets/${data.dataset_id}`}>{data.dataset_name}</Link>
+              {kind === "flow" ? (
+                <>
+                  <Link to="/projects">Projects</Link>
+                  <span aria-hidden> › </span>
+                  <Link to={`/flows/${id}`}>{data.subject_name}</Link>
+                </>
+              ) : (
+                <>
+                  <Link to={`/systems/${data.system_id}`}>{data.system_name}</Link>
+                  <span aria-hidden> › </span>
+                  <Link to={`/datasets/${data.dataset_id}`}>{data.dataset_name}</Link>
+                </>
+              )}
             </nav>
             <h1>
               Impact report: <code>{data.subject_name}</code>
             </h1>
             <p className="page__lede">
-              Affected projects, flows, hops, mappings and transform rules for this {kind}.
+              {kind === "flow"
+                ? "External projects, flows, hops, mappings and transform rules sharing datasets with this flow."
+                : `Affected projects, flows, hops, mappings and transform rules for this ${kind}.`}
             </p>
           </>
         ) : (
