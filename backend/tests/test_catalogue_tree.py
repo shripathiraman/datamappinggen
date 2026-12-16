@@ -90,3 +90,19 @@ async def test_data_type_filter_matches_fields_only(admin: AsyncClient) -> None:
         ("order", False),
         ("order.total", True),
     ]
+
+
+async def test_entity_filter_preserves_true_child_counts(admin: AsyncClient) -> None:
+    crm = await system(admin, "CRM", "application")
+    customers = await dataset(admin, crm, "Customers", "table")
+    await field(admin, customers, "id", "bigint")
+    await field(admin, customers, "email", "varchar")
+
+    sys_only = await get_tree(admin, entity="system")
+    assert sys_only["systems"][0]["datasets"] == []
+    assert sys_only["systems"][0]["dataset_count"] == 1
+    assert sys_only["systems"][0]["field_count"] == 2
+
+    ds_only = await get_tree(admin, entity="dataset")
+    assert ds_only["systems"][0]["datasets"][0]["fields"] == []
+    assert ds_only["systems"][0]["datasets"][0]["field_count"] == 2

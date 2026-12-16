@@ -70,7 +70,9 @@ export function CatalogueSideInspector({
   const ds = selected.kind === "dataset" || selected.kind === "field" ? selected.dataset : null;
   const field = selected.kind === "field" ? selected.field : null;
 
-  const totalSystemFields = sys.datasets.reduce((acc, d) => acc + d.fields.length, 0);
+  const totalSystemFields = sys.field_count ?? sys.datasets.reduce((acc, d) => acc + d.fields.length, 0);
+  const totalSystemDatasets = sys.dataset_count ?? sys.datasets.length;
+  const totalDatasetFields = ds ? (ds.field_count ?? ds.fields.length) : 0;
 
   return (
     <aside className="cat-inspector" aria-label="Catalogue item details">
@@ -119,14 +121,14 @@ export function CatalogueSideInspector({
           <>
             <h2 className="cat-inspector__title">{ds.name}</h2>
             <p className="cat-inspector__subtitle num">
-              {DATASET_KIND_LABEL[ds.kind]} · {ds.fields.length} {ds.fields.length === 1 ? "field" : "fields"}
+              {DATASET_KIND_LABEL[ds.kind]} · {totalDatasetFields} {totalDatasetFields === 1 ? "field" : "fields"}
             </p>
           </>
         ) : (
           <>
             <h2 className="cat-inspector__title">{sys.name}</h2>
             <p className="cat-inspector__subtitle num">
-              {SYSTEM_KIND_LABEL[sys.kind]} · {sys.datasets.length} {sys.datasets.length === 1 ? "dataset" : "datasets"} · {totalSystemFields}{" "}
+              {SYSTEM_KIND_LABEL[sys.kind]} · {totalSystemDatasets} {totalSystemDatasets === 1 ? "dataset" : "datasets"} · {totalSystemFields}{" "}
               {totalSystemFields === 1 ? "field" : "fields"}
             </p>
           </>
@@ -178,9 +180,9 @@ export function CatalogueSideInspector({
               <dt>Kind</dt>
               <dd>{SYSTEM_KIND_LABEL[sys.kind]}</dd>
               <dt>Owner</dt>
-              <dd>{sys.owner ?? <span className="muted">None</span>}</dd>
+              <dd>{sys.owner ?? <span className="muted">—</span>}</dd>
               <dt>Description</dt>
-              <dd>{sys.description ?? <span className="muted">None</span>}</dd>
+              <dd>{sys.description ?? <span className="muted">—</span>}</dd>
             </>
           )}
           {selected.kind === "dataset" && ds && (
@@ -188,9 +190,9 @@ export function CatalogueSideInspector({
               <dt>Kind</dt>
               <dd>{DATASET_KIND_LABEL[ds.kind]}</dd>
               <dt>Physical name</dt>
-              <dd>{ds.physical_name ? <code>{ds.physical_name}</code> : <span className="muted">None</span>}</dd>
+              <dd>{ds.physical_name ? <code>{ds.physical_name}</code> : <span className="muted">—</span>}</dd>
               <dt>Description</dt>
-              <dd>{ds.description ?? <span className="muted">None</span>}</dd>
+              <dd>{ds.description ?? <span className="muted">—</span>}</dd>
             </>
           )}
           {selected.kind === "field" && field && (
@@ -208,9 +210,9 @@ export function CatalogueSideInspector({
                 ) : null}
               </dd>
               <dt>Example</dt>
-              <dd>{field.example ? <code>{field.example}</code> : <span className="muted">None</span>}</dd>
+              <dd>{field.example ? <code>{field.example}</code> : <span className="muted">—</span>}</dd>
               <dt>Description</dt>
-              <dd>{field.description ?? <span className="muted">None</span>}</dd>
+              <dd>{field.description ?? <span className="muted">—</span>}</dd>
             </>
           )}
         </dl>
@@ -218,21 +220,28 @@ export function CatalogueSideInspector({
 
       {selected.kind === "system" ? (
         <section className="cat-inspector__section" aria-label="Datasets in system">
-          <h3 className="cat-inspector__section-title num">Datasets ({sys.datasets.length})</h3>
+          <h3 className="cat-inspector__section-title num">Datasets ({totalSystemDatasets})</h3>
           {sys.datasets.length === 0 ? (
-            <p className="muted">No datasets registered under this system yet.</p>
+            <p className="muted">
+              {totalSystemDatasets > 0
+                ? "Datasets are hidden by the active filter."
+                : "No datasets registered under this system yet."}
+            </p>
           ) : (
             <ul className="cat-ref-list">
-              {sys.datasets.map((d) => (
-                <li key={d.id}>
-                  <button type="button" className="cat-ref-card cat-ref-card--btn" onClick={() => onSelectDataset(sys, d)}>
-                    <span className="cat-ref-card__title">{d.name}</span>
-                    <span className="cat-ref-card__meta num">
-                      {DATASET_KIND_LABEL[d.kind]} · {d.fields.length} {d.fields.length === 1 ? "field" : "fields"}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {sys.datasets.map((d) => {
+                const dsFieldsCount = d.field_count ?? d.fields.length;
+                return (
+                  <li key={d.id}>
+                    <button type="button" className="cat-ref-card cat-ref-card--btn" onClick={() => onSelectDataset(sys, d)}>
+                      <span className="cat-ref-card__title">{d.name}</span>
+                      <span className="cat-ref-card__meta num">
+                        {DATASET_KIND_LABEL[d.kind]} · {dsFieldsCount} {dsFieldsCount === 1 ? "field" : "fields"}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -243,6 +252,7 @@ export function CatalogueSideInspector({
             usages={usages}
             error={usageError}
             showField={selected.kind === "dataset"}
+            linkState={linkState}
           />
         </section>
       )}
@@ -255,11 +265,13 @@ function UsageSummary({
   usages,
   error,
   showField,
+  linkState,
 }: {
   noun: "dataset" | "field";
   usages: FieldUsage[] | null;
   error: string | null;
   showField: boolean;
+  linkState: { fromCatalogue: string };
 }) {
   if (error) {
     return (
@@ -282,6 +294,27 @@ function UsageSummary({
   const mappingsCount = new Set(usages.map((u) => u.mapping_id)).size;
   const flowsCount = new Set(usages.map((u) => u.flow.id)).size;
 
+  // Group usages by Flow -> Hop so multiple mappings on the same hop don't repeat project/flow/hop chrome.
+  type HopGroup = {
+    key: string;
+    flow: FieldUsage["flow"];
+    source_node: FieldUsage["source_node"];
+    target_node: FieldUsage["target_node"];
+    items: FieldUsage[];
+  };
+  const hopGroups: HopGroup[] = [];
+  const byKey = new Map<string, HopGroup>();
+  for (const u of usages) {
+    const k = `${u.flow.id}:${u.source_node.id}:${u.target_node.id}`;
+    let group = byKey.get(k);
+    if (!group) {
+      group = { key: k, flow: u.flow, source_node: u.source_node, target_node: u.target_node, items: [] };
+      byKey.set(k, group);
+      hopGroups.push(group);
+    }
+    group.items.push(u);
+  }
+
   return (
     <>
       <h3 className="cat-inspector__section-title num">
@@ -292,28 +325,39 @@ function UsageSummary({
         <p className="muted">No flow uses this {noun} yet.</p>
       ) : (
         <ul className="cat-ref-list">
-          {usages.map((u) => (
-            <li key={`${u.mapping_id}:${u.field_id}:${u.side}`}>
-              <Link className="cat-ref-card" to={mappingUrl(u.flow.id, u.target_node.id, u.mapping_id)}>
+          {hopGroups.map((group) => (
+            <li key={group.key} className="cat-ref-group">
+              <div className="cat-ref-group__head">
                 <span className="cat-ref-card__title">
-                  <span className="muted">{u.flow.project_name} › </span>
-                  {u.flow.name}
+                  <span className="muted">{group.flow.project_name} › </span>
+                  {group.flow.name}
                 </span>
                 <span className="cat-ref-card__hop">
-                  {u.source_node.name}
+                  {group.source_node.name}
                   <ArrowRight aria-hidden size={12} />
-                  {u.target_node.name}
+                  {group.target_node.name}
                 </span>
-                <span className="cat-ref-card__meta">
-                  {u.side === "source" ? "Read as source" : "Written as target"}
-                  {showField && (
-                    <>
-                      {" · "}
-                      <code>{u.field_path}</code>
-                    </>
-                  )}
-                </span>
-              </Link>
+              </div>
+              <ul className="cat-ref-group__items">
+                {group.items.map((u) => (
+                  <li key={`${u.mapping_id}:${u.field_id}:${u.side}`}>
+                    <Link
+                      className="cat-ref-item"
+                      to={mappingUrl(u.flow.id, u.target_node.id, u.mapping_id)}
+                      state={linkState}
+                    >
+                      <span className="cat-ref-item__side">
+                        {u.side === "source" ? "Source" : "Target"}
+                      </span>
+                      {showField ? (
+                        <code className="cat-ref-item__path">{u.field_path}</code>
+                      ) : (
+                        <span className="cat-ref-item__path">Open mapping</span>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </li>
           ))}
         </ul>

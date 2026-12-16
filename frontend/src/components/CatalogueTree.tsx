@@ -150,7 +150,7 @@ function buildFlatRows(systems: TreeSystem[], expandedIds: ReadonlySet<string>):
 }
 
 /** Highlight case-insensitive substring matches for `q` without dangerouslySetInnerHTML. */
-function HighlightText({ text, query }: { text: string; query: string }) {
+export function HighlightText({ text, query }: { text: string; query: string }) {
   const trimmed = query.trim();
   if (!trimmed) return <>{text}</>;
   const lower = text.toLowerCase();
@@ -198,7 +198,11 @@ export function CatalogueTree({
 
   function focusRow(key: string) {
     setFocusedKey(key);
-    requestAnimationFrame(() => rowRefs.current.get(key)?.focus());
+    requestAnimationFrame(() => {
+      const el = rowRefs.current.get(key);
+      el?.focus();
+      el?.scrollIntoView({ block: "nearest" });
+    });
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -215,6 +219,13 @@ export function CatalogueTree({
       e.preventDefault();
       const prev = rows[Math.max(0, idx - 1)];
       if (prev) focusRow(prev.key);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      if (rows[0]) focusRow(rows[0].key);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      const last = rows[rows.length - 1];
+      if (last) focusRow(last.key);
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
       if (current.hasChildren && !current.isExpanded) {
@@ -260,10 +271,13 @@ export function CatalogueTree({
             aria-expanded={row.hasChildren ? row.isExpanded : undefined}
             aria-selected={isSelected}
             tabIndex={row.key === activeFocusKey ? 0 : -1}
-            className={`cat-row${isSelected ? " cat-row--selected" : ""}${isDimmed ? " cat-row--dimmed" : ""}`}
+            className={`cat-row cat-row--${node.kind}${isSelected ? " cat-row--selected" : ""}${isDimmed ? " cat-row--dimmed" : ""}`}
             onClick={() => {
               setFocusedKey(row.key);
               onSelect(node);
+            }}
+            onDoubleClick={() => {
+              if (row.hasChildren) onToggleExpand(row.key);
             }}
           >
             <div className="cat-row__main">
@@ -338,7 +352,8 @@ export function CatalogueTree({
                   <span>{SYSTEM_KIND_LABEL[node.system.kind]}</span>
                   <span aria-hidden>·</span>
                   <span className="num">
-                    {node.system.datasets.length} {node.system.datasets.length === 1 ? "dataset" : "datasets"}
+                    {node.system.dataset_count ?? node.system.datasets.length}{" "}
+                    {(node.system.dataset_count ?? node.system.datasets.length) === 1 ? "dataset" : "datasets"}
                   </span>
                 </>
               )}
@@ -347,7 +362,8 @@ export function CatalogueTree({
                   <span>{DATASET_KIND_LABEL[node.dataset.kind]}</span>
                   <span aria-hidden>·</span>
                   <span className="num">
-                    {node.dataset.fields.length} {node.dataset.fields.length === 1 ? "field" : "fields"}
+                    {node.dataset.field_count ?? node.dataset.fields.length}{" "}
+                    {(node.dataset.field_count ?? node.dataset.fields.length) === 1 ? "field" : "fields"}
                   </span>
                 </>
               )}

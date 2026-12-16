@@ -247,6 +247,7 @@ class TreeDataset(CustomModel):
     physical_name: str | None
     description: str | None
     matched: bool = False
+    field_count: int = 0
     fields: list[TreeField]
 
 
@@ -259,6 +260,8 @@ class TreeSystem(CustomModel):
     owner: str | None
     description: str | None
     matched: bool = False
+    dataset_count: int = 0
+    field_count: int = 0
     datasets: list[TreeDataset]
 
 

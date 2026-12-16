@@ -207,6 +207,7 @@ export interface TreeDataset {
   physical_name: string | null;
   description: string | null;
   matched: boolean;
+  field_count: number;
   fields: TreeField[];
 }
 
@@ -218,6 +219,8 @@ export interface TreeSystem {
   owner: string | null;
   description: string | null;
   matched: boolean;
+  dataset_count: number;
+  field_count: number;
   datasets: TreeDataset[];
 }
 
