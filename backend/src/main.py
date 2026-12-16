@@ -10,6 +10,8 @@ from src.auth.service import bootstrap_admin
 from src.catalogue.router import datasets_router, fields_router, search_router
 from src.catalogue.router import router as catalogue_router
 from src.config import settings
+from src.connections.crypto import validate_secret_key
+from src.connections.router import router as connections_router
 from src.database import SessionFactory
 from src.exports.router import router as exports_router
 from src.health.router import router as health_router
@@ -27,6 +29,7 @@ logging.basicConfig(level=logging.INFO)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    validate_secret_key()
     async with SessionFactory() as db:
         await bootstrap_admin(db)
     yield
@@ -73,5 +76,6 @@ for r in (
     impact_router,
     imports_router,
     exports_router,
+    connections_router,
 ):
     app.include_router(r, prefix="/api")

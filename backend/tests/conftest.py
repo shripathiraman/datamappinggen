@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 
 os.environ.setdefault("DATABASE_URL", "postgresql://dmg:dmg@localhost:55432/dmg")
 os.environ.setdefault("ENVIRONMENT", "test")
+os.environ.setdefault("DMG_SECRET_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 os.environ["ADMIN_USERNAME"] = "admin"
 os.environ["ADMIN_PASSWORD"] = "admin-password-123"
 
@@ -41,7 +42,7 @@ async def _clean_db() -> AsyncIterator[None]:
         await conn.execute(
             text(
                 "TRUNCATE app_user, user_session, system, dataset, field, project, flow, flow_node,"
-                " mapping, mapping_source"
+                " mapping, mapping_source, db_connection"
                 " CASCADE"
             )
         )
