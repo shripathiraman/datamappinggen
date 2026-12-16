@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import APIRouter
 
-from src.auth.dependencies import CurrentUser, DbSession, Writer
+from src.auth.dependencies import DbSession, Writer
 from src.discovery import service
 from src.discovery.schemas import (
     DiscoveredSchema,
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/connections", tags=["discovery"])
 @router.post("/{connection_id}/discover/tables", response_model=list[DiscoveredSchema])
 async def discover_tables(
     connection_id: uuid.UUID,
-    _: CurrentUser,
+    _: Writer,
     db: DbSession,
     body: DiscoverTablesRequest | None = None,
 ) -> list[DiscoveredSchema]:

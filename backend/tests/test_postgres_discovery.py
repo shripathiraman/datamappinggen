@@ -25,16 +25,17 @@ async def _connection(
     password: str | None = None,
     save_password: bool = True,
 ) -> dict:
+    url = engine.url
     r = await client.post(
         "/api/connections",
         json={
             "system_id": system_id,
             "name": name,
             "engine": "postgres",
-            "host": "localhost",
-            "port": 55432,
-            "database": "dmg",
-            "username": "dmg",
+            "host": url.host or "localhost",
+            "port": url.port or 5432,
+            "database": url.database or "dmg",
+            "username": url.username or "dmg",
             "password": password,
             "save_password": save_password,
         },
@@ -72,7 +73,7 @@ async def test_discover_tables_and_import_columns_from_live_postgres(
 ) -> None:
     """AC1 & AC2: list schemas/tables and import datasets + fields (type, length, nullable, PK)."""
     sys = await _system(admin)
-    conn = await _connection(admin, sys["id"], password="dmg")
+    conn = await _connection(admin, sys["id"], password=engine.url.password or "dmg")
 
     tr = await admin.post(f"/api/connections/{conn['id']}/discover/tables", json={})
     assert tr.status_code == 200, tr.text
@@ -138,7 +139,7 @@ async def test_discover_tables_and_import_columns_from_live_postgres(
 async def test_discovery_queries_metadata_catalogs_only(admin: AsyncClient) -> None:
     """AC3: only information_schema metadata catalogs are queried, never user table rows."""
     sys = await _system(admin)
-    conn = await _connection(admin, sys["id"], password="dmg")
+    conn = await _connection(admin, sys["id"], password=engine.url.password or "dmg")
 
     executed_sql: list[str] = []
     mock_pg = AsyncMock()
@@ -183,6 +184,7 @@ async def test_prompted_password_redaction_and_rbac(
 ) -> None:
     sys = await _system(admin)
     conn = await _connection(admin, sys["id"], password=None, save_password=False)
+    db_pw = engine.url.password or "dmg"
 
     # Missing password when save_password=False -> 422.
     r_missing = await admin.post(f"/api/connections/{conn['id']}/discover/tables", json={})
@@ -190,7 +192,7 @@ async def test_prompted_password_redaction_and_rbac(
 
     # Supplying password works without saving it.
     r_ok = await admin.post(
-        f"/api/connections/{conn['id']}/discover/tables", json={"password": "dmg"}
+        f"/api/connections/{conn['id']}/discover/tables", json={"password": db_pw}
     )
     assert r_ok.status_code == 200
 
@@ -202,21 +204,21 @@ async def test_prompted_password_redaction_and_rbac(
     assert r_bad.status_code == 422
     assert secret not in r_bad.text
 
-    # RBAC: viewer can discover tables, cannot import; anon gets 401.
+    # RBAC: viewer gets 403 on discovery write routes; anon gets 401.
     assert (
         await anon.post(f"/api/connections/{conn['id']}/discover/tables", json={})
     ).status_code == 401
     viewer = await login_as("viewer")
     assert (
         await viewer.post(
-            f"/api/connections/{conn['id']}/discover/tables", json={"password": "dmg"}
+            f"/api/connections/{conn['id']}/discover/tables", json={"password": db_pw}
         )
-    ).status_code == 200
+    ).status_code == 403
     assert (
         await viewer.post(
             f"/api/connections/{conn['id']}/discover/import",
             json={
-                "password": "dmg",
+                "password": db_pw,
                 "tables": [{"schema_name": "sales_disc", "name": "customers"}],
             },
         )
