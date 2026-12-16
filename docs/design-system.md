@@ -3,19 +3,22 @@
 Generated with the **ui-ux-pro-max** skill (`--design-system`, query "B2B data governance productivity tool") and reviewed with Anthropic's **frontend-design** skill. Tokens live in `frontend/src/styles/tokens.css`.
 
 ## Direction
+
 A working tool for BAs and engineers who today live in Excel and SQL clients: ink on paper, dense but calm, one signal colour. The one expressive element is the login page's mapping sketch (screen → API → table) whose wires draw in once; everything else stays quiet.
 
 Changes from the skill's raw output and why:
+
 - Kept its flat style, light mode and teal focus colour; darkened teal to `#0F766E` so white text passes 4.5:1.
 - Replaced its orange CTA with teal for actions and kept amber for warnings only, so colour means one thing.
 - Swapped Plus Jakarta Sans for **IBM Plex Sans** (engineering/data heritage, excellent tabular figures) and **IBM Plex Mono** used only for identifiers (field paths, usernames), where monospace carries meaning.
 - Fonts are self-hosted (`@fontsource`), so the app works offline on a laptop and the CSP can stay `font-src 'self'`.
 
 ## Palette
+
 Semantic tokens (US-1202). Components use only these; `app.css` has no hex values. Ratios are WCAG contrast against `--surface` unless noted, and are re-checked in both themes by `e2e/theme.spec.ts` (axe for text, a token check for non-text 3:1).
 
 | Token | Light | Dark | Use |
-|-------|-------|------|-----|
+| ------- | ------- | ------ | ----- |
 | `--bg` | #F6F7F9 | #0E131B | App background |
 | `--surface` | #FFFFFF | #161D28 | Tables, dialogs, menus |
 | `--surface-2` | #FAFBFC | #1B2330 | Table header |
@@ -34,6 +37,7 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 | `--wire` | #5EEAD4 | #5EEAD4 | Mapping wires and marks on the rail |
 
 ## Rules
+
 - WCAG 2.1 AA: 4.5:1 text contrast, visible 3px focus ring, 44px minimum targets, labels on every input, `prefers-reduced-motion` respected.
 - Role and status badges always carry a text label; colour only reinforces it.
 - Native `<dialog>` for modals and right-side detail drawers (focus trap, `inert` background, and `Escape` for free; see US-1203).
@@ -41,6 +45,7 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - Copy: sentence case, verbs on buttons ("Add user", "Deactivate user"), errors say what to do next.
 
 ## Sidebar (US-1201)
+
 - Expanded rail is 248px. Collapsed rail is 64px and icon-only; the brand shows the mark only and the user block shows only the avatar button that opens the user menu.
 - The collapse toggle is a `<button>` with `aria-expanded` and `aria-controls` pointing at the rail, labelled "Collapse sidebar" / "Expand sidebar", and at least 44px.
 - Collapsed nav links keep their text as the accessible name (visually hidden) and show it as a tooltip on hover and keyboard focus.
@@ -50,6 +55,7 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - Width change animates only when `prefers-reduced-motion` allows it.
 
 ## Themes (US-1202)
+
 - Built in US-1202. The user menu is a disclosure button (`aria-expanded`) opening a panel with a native radio group, not an ARIA `menu`: native radios announce the current choice and give arrow-key selection for free. Escape, a click outside or tabbing out closes it; Escape returns focus to the button.
 - Three choices: **Light**, **Dark** and **System** (default, follows `prefers-color-scheme`). Shown as a labelled radio group in the user menu, never as a single cycling icon, so the current state is always visible.
 - Components use **semantic tokens** only (for example `--bg`, `--surface`, `--text`, `--text-2`, `--border`, `--rail-bg`, `--rail-text`, `--accent`, `--focus`). No hex values in `app.css`. The rail and login story use their own `--rail-bg` token (they used `--ink` before US-1202).
@@ -58,13 +64,32 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - The choice is stored in `localStorage` per browser and applied before first paint by a small static script (`frontend/public/theme-init.js`, logic mirrored in `src/theme.ts`; key `dmg.theme`, absent = System) (the CSP allows no inline script), so there is no flash of the wrong theme, including on the login page.
 
 ## Catalogue Tree & Side Inspector (US-207)
+
 - Master-detail explorer: `role="tree"` hierarchy (`System → Dataset → Field → Nested fields`) with continuous full-height `1px solid var(--border)` vertical indentation guides aligned under each parent chevron (leaf fields omit dot icons), `Tree | List` segmented toggle, and a `360px` sticky Side Inspector (`--accent-wash` row selection).
 - Uses semantic tokens only (no hex values in CSS) with `150ms` transitions respecting `prefers-reduced-motion`.
 - Filter controls wrap cleanly on narrow viewports, and the Side Inspector stacks below the tree below `1120px` so row metadata stays legible without horizontal overflow.
 
 ## Right-Side Detail Drawer (US-1203)
+
 - **Hybrid surface split**: Standard CRUD, inspection, flow node, and table discovery overlays use a right-docked slide-over `<dialog>` drawer (`100dvh`, sticky `.dialog__head` + scrollable `.dialog__body`); wide multi-column import previews (`Import API schema`, `Import mappings`, `960px`) and single-field prompts (`Test connection` password, `520px`) remain centered modals. `CatalogueSideInspector` (`/catalogue`, `US-207`) stays an inline split pane.
 - **Width tiers**: `520px` for standard create/edit forms, `640px` for multi-tab Field inspection and Discover tables, collapsing to `100vw` below `640px`.
 - **Tokens & motion**: `--surface` panel with `1px solid var(--border)` left hairline, `--shadow`, `--backdrop` scrim, and `--accent-wash` (`is-selected`) active table row highlight. `200ms` `translateX(100%) → translateX(0)` slide-in using `--ease`, disabled under `prefers-reduced-motion`. Locks background page scroll while open so only the drawer body scrolls.
 - **Unsaved-changes guard**: Automatic `<form>` snapshot comparison intercepts backdrop click, `Escape` (`onCancel`), `×`, and header pagination when dirty, showing an inline `role="alert"` bar under the sticky header (`Keep editing` auto-focused, `Discard changes` / `Discard & continue`).
 - **Header record pagination**: Existing-record table drawers (Systems, Datasets, Fields, Connections, Projects, Users) show `‹` / `›` buttons and a `tabular-nums` counter (e.g. `1 / 12`) beside `×`, stepping through visible table order and scrolling the active row into view.
+
+## MVP2 Complex Mapping & Rules Library UI Patterns
+
+Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warnings) and **UI UX Pro Max** (high-density B2B data tables, keyboard-first focus management) guidelines:
+
+- **Consistent 3-Zone Navigation:**
+  - Add **Rules** (`Rules Library`) to the primary left rail (`AppShell`) using the existing icon + tooltip pattern (`US-1201`) so BAs and Tech Leads reach centralized rules and lookups in one click.
+  - Keep context via top breadcrumbs (`Projects › <Project> › <Flow> › <Hop>`) and never stack modal dialogs on top of drawers.
+- **Flow Diagram (`NodeChain`) Branching & Step Badges:**
+  - Render `N:1` (converging sources) and `1:N` (diverging targets) left-to-right with clean orthogonal/curved wires using `--border-strong` (inactive) and `--accent` (selected branch).
+  - Display compact, pill-shaped **Hop Transform Step** badges (`Join`, `Filter`, `Aggregate`, `Split`) directly on the hop connector; clicking a badge opens the **Transform Step Drawer** in place.
+- **Right Slide-Over Inspector (`Rule & Lineage Inspector` / `Transform Step Drawer`):**
+  - Width: `420px`–`480px` on desktop (`>= 1024px`), full-width sheet below `900px`.
+  - Uses `--surface` background, `1px solid --border` left divider, sticky header with close button (`Escape` closes and returns focus to the triggering grid cell/badge per React focus best practices), and tabbed sections (`Rule`, `Lineage`, `Used In`).
+- **Grid Cell Density & Version Badges:**
+  - Mapping grid rows stay single-line height by default: reusable rules render as a single chip (`<Rule Name> · v1`), and available updates render as a non-blocking `--warn` badge (`v2 available`) that opens a side-by-side diff inside the inspector rather than blocking edits.
+  - All new interactive controls meet WCAG 2.1 AA (`4.5:1` text contrast, `3:1` non-text border/focus contrast, `44px` minimum target height) and are verified in Light and Dark themes via `e2e/theme.spec.ts`.

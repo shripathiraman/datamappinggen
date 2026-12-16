@@ -8,8 +8,10 @@ Personas: BA (Priya), Engineer (Ethan), Tech lead (Maya), Admin. See [PRD](PRD.m
 ---
 
 ## E1 — Foundation & access (MVP1)
+Epic issue [#2](https://github.com/shripathiraman/datamappinggen/issues/2).
 
 ### US-101 Run the app with one command — P0
+Issue [#3](https://github.com/shripathiraman/datamappinggen/issues/3).
 As an **engineer**, I want to start the whole app with `docker compose up` so that anyone can run it on a laptop without installing Python, Node or Postgres.
 - Given a machine with Docker, when I run `docker compose up`, then `web`, `api` and `db` containers start and the login page loads on `http://localhost:8080`. [UI]
 - Given a fresh volume, when the `api` starts, then Alembic migrations run automatically and the pgvector extension is enabled. [API]
@@ -17,6 +19,7 @@ As an **engineer**, I want to start the whole app with `docker compose up` so th
 - Given I stop and restart the stack, then all data is still present. [API]
 
 ### US-102 Sign in and out — P0
+Issue [#4](https://github.com/shripathiraman/datamappinggen/issues/4).
 As a **user**, I want to sign in with a username and password so that only known people can view and change mappings.
 - Given valid credentials, when I sign in, then I land on the home page and a session is created. [UI]
 - Given invalid credentials, when I sign in, then I see a generic "invalid username or password" message. [UI]
@@ -24,6 +27,7 @@ As a **user**, I want to sign in with a username and password so that only known
 - Given I sign out, then my session is invalidated server-side. [API]
 
 ### US-103 Manage users — P0
+Issue [#5](https://github.com/shripathiraman/datamappinggen/issues/5).
 As an **admin**, I want to create, deactivate and reset users so that I control who has access.
 - Given the first start, when no users exist, then an admin is created from `ADMIN_USERNAME`/`ADMIN_PASSWORD` env vars. [API]
 - Given I am admin, when I create a user with role `admin`, `editor` or `viewer`, then they can sign in. [UI]
@@ -33,10 +37,12 @@ As an **admin**, I want to create, deactivate and reset users so that I control 
 - Given I am a viewer, then I can browse, search, view lineage and export. [UI]
 
 ### US-104 Audit stamps on every record — P1
+Issue [#6](https://github.com/shripathiraman/datamappinggen/issues/6).
 As a **tech lead**, I want to see who created and last changed any record and when so that I know whom to ask.
 - Given any system, dataset, field, flow or mapping, when it is created or updated, then created_by/at and updated_by/at are stored and shown in the detail view. [API][UI]
 
 ### US-105 CI pipeline — P0
+Issue [#7](https://github.com/shripathiraman/datamappinggen/issues/7).
 As an **engineer**, I want every PR to run lint, unit/API tests and Playwright smoke tests so that main stays releasable.
 - Given a PR, when CI runs, then ruff, pytest (with httpx), ESLint/TypeScript check and Playwright smoke run and must pass. [CI]
 - Given CI passes, then a test report and coverage summary are attached to the run. [CI]
@@ -44,25 +50,30 @@ As an **engineer**, I want every PR to run lint, unit/API tests and Playwright s
 ---
 
 ## E2 — System & dataset catalogue (MVP1)
+Epic issue [#9](https://github.com/shripathiraman/datamappinggen/issues/9).
 
 ### US-201 Manage systems — P0
+Issue [#10](https://github.com/shripathiraman/datamappinggen/issues/10).
 As a **BA**, I want to register systems (application, database, DWH, API, file) so that every flow points at a shared definition.
 - Given I create a system with name and kind, then it appears in the catalogue. [UI]
 - Given a system name already exists (case-insensitive), when I create another, then I get a validation error. [API]
 - Given a system has datasets used in mappings, when I delete it, then deletion is blocked and the referencing flows are listed. [API]
 
 ### US-202 Manage datasets — P0
+Issue [#11](https://github.com/shripathiraman/datamappinggen/issues/11).
 As a **BA**, I want to add datasets (table, view, API endpoint, UI screen, file, message) to a system so that fields are grouped the way the system exposes them.
 - Given a system, when I add a dataset with name, kind and physical name, then it shows under that system. [UI]
 - Given a duplicate dataset name within the same system, then I get a validation error. [API]
 
 ### US-203 Manage fields — P0
+Issue [#12](https://github.com/shripathiraman/datamappinggen/issues/12).
 As an **engineer**, I want to add and edit fields with type, length, nullable, key and description so that mappings are precise.
 - Given a dataset, when I add a field, then name, data type, length/precision, nullable, is_key, description and example are saved. [API]
 - Given I start typing a field name, then existing fields in the dataset are suggested to avoid duplicates. [UI]
 - Given a field is used in a mapping, when I delete it, then deletion is blocked and referencing mappings are listed (US-205). [API]
 
 ### US-204 Nested JSON fields — P0
+Issue [#13](https://github.com/shripathiraman/datamappinggen/issues/13).
 As an **engineer**, I want to define nested fields with a path such as `order.items[].sku` so that API payloads and JSON columns can be mapped at leaf level.
 - Given I enter path `order.items[].sku`, then parent fields `order` and `order.items[]` are created if missing and linked by parent_field_id. [API]
 - Given nested fields, when I view the dataset, then fields display as a collapsible tree with array markers. [UI]
@@ -70,16 +81,19 @@ As an **engineer**, I want to define nested fields with a path such as `order.it
 - Given I rename a parent, then child paths update accordingly. [API]
 
 ### US-205 See where a field is used — P0
+Issue [#14](https://github.com/shripathiraman/datamappinggen/issues/14).
 As a **tech lead**, I want to see every flow and mapping that uses a field or dataset so that I do not break flows when editing the catalogue.
 - Given a field, when I open its "Used in" tab, then I see each flow, node pair and mapping, with links. [UI]
 - Given a dataset, then "Used in" aggregates all its fields. [API]
 
 ### US-206 Browse and filter the catalogue — P1
+Issue [#15](https://github.com/shripathiraman/datamappinggen/issues/15).
 As a **BA**, I want to browse systems → datasets → fields and filter by name, kind and type so that I can find and reuse existing definitions.
 - Given the catalogue, when I filter by text, then systems, datasets and fields matching name, path or description are shown with their full path `system › dataset › path`. [UI]
 - Given 100,000 fields, then filtering returns in under 1 second. [API]
 
 ### US-207 Catalogue tree view and side inspector — P1
+Issue [#155](https://github.com/shripathiraman/datamappinggen/issues/155).
 As a **BA, data architect, or engineer**, I want to browse the catalogue as a collapsible `System → Dataset → Field` tree with a Side Inspector so that I can explore hierarchy and downstream usage without repeated parent paths or leaving the Catalogue screen.
 - Given the Catalogue page, then **Tree** view is active by default alongside a **Tree | List** segmented toggle (`?view=list` for List), and a toolbar shows summary counts (`N systems · M datasets · K fields`), `Expand all`, and `Collapse all`. [UI]
 - Given no active filters, then all Systems start collapsed; expanding a System reveals its Datasets, expanding a Dataset reveals its top-level Fields, and container/array fields (`order`, `items[]`) expand recursively via `parent_field_id` with vertical guide lines. [UI]
@@ -89,6 +103,7 @@ As a **BA, data architect, or engineer**, I want to browse the catalogue as a co
 - Given `role="tree"`, then `ArrowUp`/`ArrowDown`/`ArrowRight`/`ArrowLeft` navigate and expand/collapse nodes; all UI uses semantic tokens (WCAG 2.1 AA in Light & Dark themes), and the filter bar and Side Inspector wrap/stack cleanly on narrower viewports without horizontal overflow. [UI]
 
 ### US-208 Return to catalogue from detail, impact and lineage pages — P1
+Issue [#156](https://github.com/shripathiraman/datamappinggen/issues/156).
 As a **BA, data architect, or engineer**, I want a contextual `← Back to Catalogue` link and preserved tree state when opening a System, Dataset, Field, Impact report, or Field lineage from the Catalogue so that I can inspect full details without losing my place.
 - Given I open a System, Dataset, Field, Impact report, or Field lineage from the Catalogue (Side Inspector or List view), then the target page displays a `← Back to Catalogue` link that returns to the Catalogue with my active search, filters, and view mode intact. [UI]
 - Given I navigate to one of those pages from `Systems` or a direct URL instead, then the existing breadcrumbs stay unchanged and no `← Back to Catalogue` link is shown. [UI]
@@ -97,39 +112,47 @@ As a **BA, data architect, or engineer**, I want a contextual `← Back to Catal
 ---
 
 ## E3 — Projects & flows (MVP1)
+Epic issue [#16](https://github.com/shripathiraman/datamappinggen/issues/16).
 
 ### US-301 Manage projects — P0
+Issue [#17](https://github.com/shripathiraman/datamappinggen/issues/17).
 As a **BA**, I want to create projects so that flows for one initiative are grouped together.
 - Given I create a project with name and description, then it appears in the project list with its flow count. [UI]
 - Given a project with flows, when I delete it, then I must confirm and its flows and mappings are deleted (catalogue entries are kept). [API]
 
 ### US-302 Create a flow from a scenario template — P0
+Issue [#18](https://github.com/shripathiraman/datamappinggen/issues/18).
 As a **BA**, I want to create a flow from one of the five scenario templates or blank so that I start with the right node chain.
 - Given I pick template 1 (UI → API → DB), then three empty nodes of type UI, API, DB are created. [UI]
 - Given templates 2, 4 and 5, then two nodes of the right types are created; template 3 creates DB → DB → DB. [API]
 - Given "blank", then the flow has no nodes. [API]
 
 ### US-303 Manage nodes in a flow — P0
+Issue [#19](https://github.com/shripathiraman/datamappinggen/issues/19).
 As a **BA**, I want to add, reorder and remove nodes and link each to a catalogue dataset so that the flow reflects the real data path.
 - Given a flow, when I add a node, then I choose its type and search-select an existing dataset or create one inline. [UI]
 - Given a node with mappings, when I move or remove it, then I see a warning listing the mappings that will be deleted and must confirm. [UI][API]
 - Given node positions, then they are always contiguous (1..n). [API]
 
 ### US-304 Flow diagram — P1
+Issue [#20](https://github.com/shripathiraman/datamappinggen/issues/20).
 As a **tech lead**, I want to see the flow as a left-to-right chain with completeness per hop so that I understand it at a glance.
 - Given a flow, then nodes render left to right with type icon, system and dataset names. [UI]
 - Given mappings exist, then each hop shows "mapped / total target fields". [UI]
 - Given I click a hop, then the mapping grid for that node pair opens. [UI]
 
 ### US-305 Clone a flow — P2
+Issue [#21](https://github.com/shripathiraman/datamappinggen/issues/21).
 As a **BA**, I want to clone a flow into the same or another project so that similar integrations start from an existing spec.
 - Given a flow, when I clone it, then nodes and mappings are copied and point to the same catalogue fields. [API]
 
 ---
 
 ## E4 — Field mapping & transformations (MVP1)
+Epic issue [#22](https://github.com/shripathiraman/datamappinggen/issues/22).
 
 ### US-401 Map fields between adjacent nodes — P0
+Issue [#23](https://github.com/shripathiraman/datamappinggen/issues/23).
 As a **BA**, I want a grid listing every target field with a source picker so that I can map a node pair quickly.
 - Given adjacent nodes N and N+1, when I open the hop, then all fields of N+1's dataset are listed as rows (nested as tree). [UI]
 - Given a row, when I type in the source cell, then fields of N's dataset are suggested; I can pick one or several. [UI]
@@ -137,6 +160,7 @@ As a **BA**, I want a grid listing every target field with a source picker so th
 - Given I tab through cells and paste a column from Excel, then values fill row by row. [UI]
 
 ### US-402 Transformation type and rule — P0
+Issue [#24](https://github.com/shripathiraman/datamappinggen/issues/24).
 As a **BA**, I want to choose a transformation type and write the rule so that engineers know exactly how to derive the target.
 - Given a mapping, then I can choose `direct`, `concat`, `lookup`, `constant` or `expression`. [UI]
 - Given type `concat`, `lookup`, `constant` or `expression`, when the rule is empty, then saving fails with a message. [API]
@@ -144,22 +168,26 @@ As a **BA**, I want to choose a transformation type and write the rule so that e
 - Given type `constant`, then zero source fields are allowed. [API]
 
 ### US-403 Completeness and "not needed" — P0
+Issue [#25](https://github.com/shripathiraman/datamappinggen/issues/25).
 As a **BA**, I want to mark target fields as "not needed" and see completeness so that I know when a flow is finished.
 - Given a target field, when I mark it "not needed" with a reason, then it counts as complete. [API]
 - Given a hop, then completeness % = (mapped + not needed) / total target fields. [API]
 - Given a flow below 100%, when I mark it `done`, then I see which hops are incomplete and must confirm. [UI]
 
 ### US-404 Type and length mismatch warnings — P1
+Issue [#26](https://github.com/shripathiraman/datamappinggen/issues/26).
 As an **engineer**, I want warnings when source and target types or lengths do not fit so that I catch truncation early.
 - Given source `varchar(50)` and target `varchar(20)`, then the mapping shows a length warning. [UI]
 - Given source `string` and target `integer` with type `direct`, then a type warning is shown. [API]
 - Given warnings, then saving is never blocked. [API]
 
 ### US-405 Notes and open questions on mappings — P1
+Issue [#27](https://github.com/shripathiraman/datamappinggen/issues/27).
 As a **BA**, I want to add notes and flag a mapping as "open question" so that unresolved items are tracked.
 - Given a mapping, when I flag it, then it shows in an "Open questions" filter for the flow. [UI]
 
 ### US-406 Suggest mappings by name — P2
+Issue [#28](https://github.com/shripathiraman/datamappinggen/issues/28).
 As a **BA**, I want the tool to suggest source fields whose names match target fields so that obvious mappings take one click.
 - Given unmapped target `customer_id` and source `CustomerId`, then a suggestion appears (case, underscore and camelCase insensitive). [API]
 - Given I accept all suggestions, then direct mappings are created only for unmapped rows. [UI]
@@ -167,12 +195,15 @@ As a **BA**, I want the tool to suggest source fields whose names match target f
 ---
 
 ## E5 — Bulk import from Excel/CSV (MVP1)
+Epic issue [#29](https://github.com/shripathiraman/datamappinggen/issues/29).
 
 ### US-501 Download import templates — P0
+Issue [#30](https://github.com/shripathiraman/datamappinggen/issues/30).
 As a **BA**, I want to download Excel and CSV templates for fields and for mappings so that I can prepare data offline.
 - Given the import page, when I download a template, then it has header row, example row and a "README" sheet explaining each column. [UI]
 
 ### US-502 Import catalogue fields — P0
+Issue [#31](https://github.com/shripathiraman/datamappinggen/issues/31).
 As a **BA**, I want to import fields (incl. nested paths) from Excel/CSV so that I do not type hundreds of fields.
 - Given a valid file, when I upload it, then I see a preview with each row marked new, update, or error. [UI]
 - Given I commit, then only valid rows are written; systems/datasets are created if "create missing" is ticked. [API]
@@ -180,12 +211,14 @@ As a **BA**, I want to import fields (incl. nested paths) from Excel/CSV so that
 - Given nested paths in the file, then parent fields are created as in US-204. [API]
 
 ### US-503 Import mappings — P0
+Issue [#32](https://github.com/shripathiraman/datamappinggen/issues/32).
 As a **BA**, I want to import mappings for a flow from Excel/CSV so that existing spreadsheet specs move into the tool.
 - Given a file with source path, target path, transform type and rule per row, when I import into a hop, then mappings are created against existing fields. [API]
 - Given a row referencing an unknown field, then it is an error row, unless "create missing fields" is ticked. [API]
 - Given an exported flow file (US-801), when re-imported, then the result is identical (round trip). [API]
 
 ### US-504 Import error report — P1
+Issue [#34](https://github.com/shripathiraman/datamappinggen/issues/34).
 As a **BA**, I want to download the rejected rows with reasons so that I can fix and re-import them.
 - Given an import with errors, then I can download the original rows plus an `error` column. [UI]
 - Given a file over 10,000 rows, then it is processed in the background with a progress indicator. [UI]
@@ -193,35 +226,42 @@ As a **BA**, I want to download the rejected rows with reasons so that I can fix
 ---
 
 ## E6 — Schema auto-discovery (MVP1)
+Epic issue [#35](https://github.com/shripathiraman/datamappinggen/issues/35).
 
 ### US-601 Save a database connection securely — P0
+Issue [#36](https://github.com/shripathiraman/datamappinggen/issues/36).
 As an **engineer**, I want to save a Postgres connection with encrypted credentials so that I can discover schemas without re-typing secrets.
 - Given I save a connection, then the password is encrypted at rest with the key from `DMG_SECRET_KEY` (ADR-0003). [API]
 - Given any API response or log line, then the secret never appears. [API]
 - Given the key is missing at startup, then the API refuses to start with a clear error. [API]
 
 ### US-602 Discover tables and columns (Postgres) — P0
+Issue [#37](https://github.com/shripathiraman/datamappinggen/issues/37).
 As an **engineer**, I want to pick schemas and tables from a connection and import their columns so that the catalogue matches the real database.
 - Given a connection, when I open discovery, then I see schemas and tables to select. [UI]
 - Given I import selected tables, then one dataset per table and one field per column (type, length, nullable, PK) are created under the chosen system. [API]
 - Given discovery runs, then only metadata catalogs are queried, never table rows. [API]
 
 ### US-603 Support SQL Server, Oracle and MySQL — P1
+Issue [#38](https://github.com/shripathiraman/datamappinggen/issues/38).
 As an **engineer**, I want the same discovery for SQL Server, Oracle and MySQL so that all our common databases are covered.
 - Given a connection for each engine, then test connection and discovery behave as in US-602. [API] (integration tests against containers)
 - Given a driver is unavailable, then that engine is hidden with a message, not a crash. [API]
 
 ### US-604 Re-discover and show drift — P1
+Issue [#39](https://github.com/shripathiraman/datamappinggen/issues/39).
 As an **engineer**, I want to re-run discovery and see added, removed and changed columns so that the catalogue stays current.
 - Given a previously discovered table, when I re-run, then I see added, removed and type-changed columns before applying. [UI]
 - Given a removed column is mapped, then it is flagged `missing in source`, not deleted, and its mappings are highlighted. [API]
 
 ### US-605 Test connection and read-only advice — P1
+Issue [#40](https://github.com/shripathiraman/datamappinggen/issues/40).
 As an **engineer**, I want to test a connection and be warned if the account can write so that discovery is safe.
 - Given I click "Test", then I see success or a specific error (auth, network, database not found). [UI]
 - Given the account has write privileges (where detectable), then I see a warning recommending a read-only account. [API]
 
 ### US-606 Import API fields from sample JSON, OpenAPI or JSON Schema — P0
+Issue [#55](https://github.com/shripathiraman/datamappinggen/issues/55).
 As an **engineer or BA**, I want to create an API dataset's fields by pasting a sample JSON payload or uploading an OpenAPI 3 / JSON Schema file so that I don't type nested API fields by hand.
 - Given I paste a sample JSON payload into an API dataset, then one field per key is created with nested paths (e.g. `order.items[].sku`), parent links and inferred types. [API]
 - Given I upload an OpenAPI 3.x file (JSON or YAML), then I can pick an operation and request or response body, and its schema becomes fields, including `$ref` resolution, required → not nullable, and descriptions. [API]
@@ -233,57 +273,69 @@ As an **engineer or BA**, I want to create an API dataset's fields by pasting a 
 ---
 
 ## E7 — Search, lineage & impact (MVP1)
+Epic issue [#41](https://github.com/shripathiraman/datamappinggen/issues/41).
 
 ### US-701 Global search — P0
+Issue [#42](https://github.com/shripathiraman/datamappinggen/issues/42).
 As a **tech lead**, I want one search box across systems, datasets, fields and flows so that I find anything in seconds.
 - Given a query, then results are grouped by type, show `system › dataset › path`, and link to the record. [UI]
 - Given matches on name, path or description (partial and case-insensitive), then they are returned in under 1 second at MVP1 scale. [API]
 
 ### US-702 Field lineage — P0
+Issue [#43](https://github.com/shripathiraman/datamappinggen/issues/43).
 As a **tech lead**, I want to see where a field comes from and where it goes across all flows so that I understand its full journey.
 - Given a field, when I open lineage, then upstream and downstream fields are shown hop by hop across flows that share catalogue fields. [UI]
 - Given a cycle, then traversal stops at visited fields and marks the cycle. [API]
 - Given 10 hops, then the lineage API responds in under 2 seconds. [API]
 
 ### US-703 Impact report — P0
+Issue [#44](https://github.com/shripathiraman/datamappinggen/issues/44).
 As a **tech lead**, I want an impact report for a field or dataset so that I can assess a change before making it.
 - Given a field or dataset, then the report lists affected projects, flows, hops, mappings and transform rules. [UI]
 - Given the report, when I export it, then I get an .xlsx file with the same rows. [API]
 
 ### US-704 Impact report menu and hub page — P1
+Issue [#115](https://github.com/shripathiraman/datamappinggen/issues/115).
 As a **tech lead**, I want a dedicated Impact menu item in the main navigation and a hub page where I can search for any dataset or field so that I can run an impact report in one click without drilling through Systems.
 - Given any signed-in user, then an **Impact** link is visible in the main navigation rail and opens `/impact`. [UI]
 - Given `/impact`, when I filter and select a dataset or field, then its impact report is displayed on the page with an **Export .xlsx** action. [UI]
 
 ### US-705 Aggregate impact and lineage for parent object fields — P1
+Issue [#135](https://github.com/shripathiraman/datamappinggen/issues/135).
 As a **tech lead**, I want impact reports, usage and lineage on a parent `object` or array field (such as `order` or `order.items[]`) to aggregate all descendant leaf fields so that changing a nested structure does not falsely report zero impact.
 - Given a parent `object` or array field with mapped descendant leaf fields, when I open its Impact report (US-703, US-704), then all mappings referencing any descendant field are listed and exported to `.xlsx`. [API] [UI]
 - Given a parent `object` or array field with mapped descendant leaf fields, when I open its Field lineage (US-702) or Used in (US-205), then upstream/downstream hops for its descendant fields are included. [API]
 
 ### US-706 Flow-level impact report — P2
+Issue [#136](https://github.com/shripathiraman/datamappinggen/issues/136).
 As a **tech lead**, I want an impact report for a data flow showing which other projects and flows share or depend on the datasets touched by its nodes so that I can assess cross-flow impact before changing a flow.
 - Given a flow, when I open its Impact report from the flow page or `/impact`, then it lists affected external projects, flows, hops and mappings across the datasets linked to the flow's nodes, with an **Export .xlsx** action. [API] [UI]
 
 ---
 
 ## E8 — Excel export (MVP1)
+Epic issue [#45](https://github.com/shripathiraman/datamappinggen/issues/45).
 
 ### US-801 Export a flow — P0
+Issue [#46](https://github.com/shripathiraman/datamappinggen/issues/46).
 As a **BA**, I want to export a flow's mappings to Excel so that I can share it for sign-off.
 - Given a flow, when I export, then I get one sheet per hop with source path, target path, types, transform type, rule and notes, plus a summary sheet. [API]
 - Given the exported file, then it can be re-imported (US-503). [API]
 
 ### US-802 Export a dataset — P1
+Issue [#47](https://github.com/shripathiraman/datamappinggen/issues/47).
 As an **engineer**, I want to export a dataset's fields to Excel so that I can share the definition.
 - Given a dataset, then the export uses the same columns as the field import template. [API]
 
 ### US-803 Export a whole project — P1
+Issue [#48](https://github.com/shripathiraman/datamappinggen/issues/48).
 As a **BA**, I want to export all flows of a project in one workbook so that stakeholders get a single document.
 - Given a project, then the workbook has a summary sheet and one sheet per flow hop. [API]
 
 ---
 
 ## E9 — Shared deployment & SSO (MVP2)
+Epic issue [#49](https://github.com/shripathiraman/datamappinggen/issues/49).
 
 ### US-901 Deploy on a shared server — P0
 As an **admin**, I want to deploy the same images on a shared server with TLS and backups so that the team works on one instance.
@@ -305,6 +357,7 @@ As a **BA**, I want to import what I captured on my laptop into the shared serve
 ---
 
 ## E10 — Change control: versioning & approvals (MVP2)
+Epic issue [#50](https://github.com/shripathiraman/datamappinggen/issues/50).
 
 ### US-1001 Mapping history — P1
 As a **tech lead**, I want to see the change history of a flow's mappings so that I know what changed and when.
@@ -317,6 +370,7 @@ As a **BA**, I want to submit a flow for review and record approval so that sign
 ---
 
 ## E11 — AI assist (Later, not broken down)
+Epic issue [#51](https://github.com/shripathiraman/datamappinggen/issues/51).
 MCP server for catalogue and lineage, semantic search over fields with pgvector, AI mapping suggestions, possibly MCP-UI widgets. Stories will be written once MVP1 data exists.
 
 ---
@@ -407,8 +461,10 @@ As an **admin** on a shared server, I want every delete recorded so that I can f
 ---
 
 ## E14 — Sample data (MVP1)
+Epic issue [#128](https://github.com/shripathiraman/datamappinggen/issues/128).
 
 ### US-106 Load sample data — P2
+Issue [#8](https://github.com/shripathiraman/datamappinggen/issues/8).
 As a **new user**, I want to load sample data covering all five scenarios so that I can learn the tool before entering real projects.
 - Given an empty instance, when an admin clicks "Load sample data", then the five [sample projects](sample-projects.md), one per scenario, are created. [UI]
 - Given sample data exists, when the admin clicks "Remove sample data", then only the sample records are removed. [API]
@@ -416,32 +472,104 @@ As a **new user**, I want to load sample data covering all five scenarios so tha
 _Moved from E1 on 2026-12-14 to E4, then to E14 on 2026-12-16. It keeps its US-106 id and issue #8._
 
 ### US-1401 Sample field metadata, sizes and mismatch warnings — P1
+Issue [#129](https://github.com/shripathiraman/datamappinggen/issues/129).
 As a **new user**, I want sample fields to include realistic sizes, precision/scale, nullability, keys, descriptions, examples and mismatch cases so that I can see type and length warnings in action.
 - Given sample data is loaded, then P4 `ITEM_DESC` (length 255) → `name` (length 120) triggers a length mismatch warning, and at least one `direct` mapping triggers a type mismatch warning (US-404). [API] [UI]
 - Given sample fields, then `is_key`, `nullable`, `description` and `example` metadata are populated on representative fields (US-203). [API]
 
 ### US-1402 Sample mapping notes and open questions — P1
+Issue [#130](https://github.com/shripathiraman/datamappinggen/issues/130).
 As a **new user**, I want sample mappings to include notes and open questions so that I can explore the Open questions workflow without creating my own data first.
 - Given sample data is loaded, then at least two sample mappings carry a `note` and at least one is flagged `open_question = true` and appears in the flow's Open questions filter (US-405). [API] [UI]
 
 ### US-1403 Draft sample flow with partial completeness and name-match suggestions — P1
+Issue [#131](https://github.com/shripathiraman/datamappinggen/issues/131).
 As a **new user**, I want a draft sample flow with unmapped target fields so that I can see partial hop completeness and test Suggest mappings by name.
 - Given sample data is loaded, then at least one sample flow is `draft` with at least one hop below 100% completeness and unmapped target fields whose names match source fields for US-406 suggestions. [API] [UI]
 
 ### US-1404 Cross-flow and multi-project sample dataset reuse — P1
+Issue [#132](https://github.com/shripathiraman/datamappinggen/issues/132).
 As a **new user**, I want a sample dataset and its fields reused across multiple projects and flows so that Impact Report, Used in and cross-flow Field Lineage show meaningful multi-flow results.
 - Given sample data is loaded, then at least one sample dataset and its fields appear in at least two projects/flows, so Impact Report (US-703, US-704) reports `>= 2` projects and `>= 2` flows and Field Lineage (US-702) traverses across flows. [API] [UI]
 
 ### US-1405 Sample file and view dataset kinds — P2
+Issue [#133](https://github.com/shripathiraman/datamappinggen/issues/133).
 As a **new user**, I want sample data to include `file` systems/datasets/nodes and `view` datasets so that every catalogue and flow node kind is represented.
 - Given sample data is loaded, then the sample catalogue includes at least one `file` system/dataset (with a `File` flow node) and one `view` dataset. [API]
 
 ### US-1406 Sample project for DataMappingGen UI → API → DB — P2
+Issue [#141](https://github.com/shripathiraman/datamappinggen/issues/141).
 As a **new user or team member**, I want a sample project (or seedable flow) capturing DataMappingGen's own `UI → API → DB` data mappings—built using the app's DB connection discovery and API schema (OpenAPI) import—so that the tool documents its own architecture as a realistic end-to-end reference.
 - Given the DataMappingGen Postgres DB connection (US-602) and OpenAPI schema (`/api/openapi.json`, US-606), then the core catalogue datasets (`ui_screen`, `api_endpoint`, `table`) and fields for DataMappingGen's main flows can be captured and mapped end to end (`UI → API → DB`). [API] [UI]
 - Given sample data is loaded (or the DataMappingGen sample is seeded), then it is tagged as sample data (`is_sample`) so "Remove sample data" cleans it up cleanly without touching user-created projects. [API]
 
 ### US-1407 Clean up all sample catalogue and project data on remove — P1
+Issue [#148](https://github.com/shripathiraman/datamappinggen/issues/148).
 As an **admin**, I want "Remove sample data" to remove every sample project, flow, mapping, field, dataset, and system (while preserving any sample rows now referenced by user-created flows and reporting them), so that no orphaned sample data remains in the catalogue.
 - Given sample data is loaded (BlueHarbor Retail and/or DataMappingGen), when an admin clicks "Remove sample data", then all unreferenced `is_sample` projects, flows, mappings, fields (including nested parent/child fields), datasets, and systems are deleted, while user-created records remain untouched. [API] [UI]
 - Given orphaned `is_sample` systems, datasets, or fields remain after sample projects are removed, then `GET /api/projects/sample-data` still reports sample data present so "Remove sample data" stays enabled in the UI until all unreferenced sample data is cleaned up. [API] [UI]
+
+---
+
+## E16 — Complex data mapping & branching flows (MVP2)
+Epic issue [#166](https://github.com/shripathiraman/datamappinggen/issues/166).
+
+### US-1601 Multi-source (N:1) and multi-target (1:N) flow topologies — P0
+Issue [#168](https://github.com/shripathiraman/datamappinggen/issues/168).
+As a **BA or architect**, I want to connect multiple source nodes into one target node and fan out one source node to multiple targets so that real-world integrations and warehouse loads are modeled accurately.
+- Given a flow, when I connect two source nodes (`CRM.Customers` and `Billing.Accounts`) into one target node (`DWH.Dim_Customer`), then both directed edges are saved and rendered in the flow diagram without data loss. [API][UI]
+- Given one source node connected to two target nodes (`1:N`), when I click either branch in the flow diagram, then the mapping grid opens for that specific target branch. [UI]
+- Given an edge that would create a cycle (`A -> B -> A`), when submitted to the API, then it is rejected with `422` and a clear cycle message. [API]
+- Given an existing MVP1 linear flow with no explicit edges, when opened in MVP2, then it renders and functions identically to MVP1. [API][UI]
+
+### US-1602 Dedicated hop transform steps (Join, Filter, Aggregate, Split) — P0
+Issue [#169](https://github.com/shripathiraman/datamappinggen/issues/169).
+As a **BA or engineer**, I want to define dataset-level `join`, `filter`, `aggregate`, and `split` steps on a hop in a dedicated Transform Step drawer so that complex shaping rules are structured and not duplicated across field rows.
+- Given a hop with multiple incoming source nodes, when I open the Transform Step drawer and add a `join` step with join type (`inner`, `left`, `right`, `full`), source datasets, and join key pairs, then the step is saved and a compact `Join` badge displays on the hop. [API][UI]
+- Given a hop, when I add a `filter` step with a predicate condition and plain-English summary, then it is saved and displayed in the hop badge list. [API][UI]
+- Given a hop, when I add an `aggregate` step with group-by fields and aggregate measures (`SUM`, `COUNT`, `MIN`, `MAX`, `AVG`) with output aliases, then those aliases become selectable as sources in the hop's mapping grid. [API][UI]
+- Given a `1:N` branching source node, when I add a `split` step defining routing conditions per target node, then each outgoing branch displays its routing label in the flow diagram. [API][UI]
+- Given a transform step with missing required `step_spec` fields or empty summary, when submitted to the API, then saving fails with `422`. [API]
+
+### US-1603 Field-level Calculate and Rule & Lineage Inspector drawer — P0
+Issue [#170](https://github.com/shripathiraman/datamappinggen/issues/170).
+As a **BA**, I want to author multi-source `calculate` mappings and inspect field lineage in a right slide-over inspector drawer so that the main mapping grid remains fast and uncluttered.
+- Given a hop with multiple source nodes, when I map a target field with type `calculate`, then I can select multiple source fields across any incoming source node of that hop and enter a calculation expression in the Rule & Lineage Inspector drawer. [UI][API]
+- Given a `calculate` mapping is saved, then the grid cell displays a compact summary chip (e.g., `Calculate (2 sources)`) without expanding row height excessively. [UI]
+- Given any row in the mapping grid, when I open the Rule & Lineage Inspector, then I see the field's upstream/downstream lineage and transform details without navigating away from the flow page. [UI]
+
+### US-1604 Step-level dependency tracking in Lineage & Impact reports — P1
+Issue [#171](https://github.com/shripathiraman/datamappinggen/issues/171).
+As a **tech lead**, I want fields used in `join` keys, `filter` predicates, `aggregate` group-bys, and `split` conditions to appear in Lineage and Impact reports so that schema changes never break hidden step dependencies.
+- Given `CRM.Customers.customer_id` is used only as a `join` key (and not mapped directly to a target column), when I run the Impact Report for `CRM.Customers.customer_id`, then the `join` step and affected flow appear in the report and `.xlsx` export. [API][UI]
+
+---
+
+## E17 — Reusable transformation & lookup library (MVP2)
+Epic issue [#167](https://github.com/shripathiraman/datamappinggen/issues/167).
+
+### US-1701 Project-scoped reusable transformation rules — P0
+Issue [#173](https://github.com/shripathiraman/datamappinggen/issues/173).
+As a **BA**, I want to save and reuse standardized transformation rules within my project so that teammates apply consistent business logic without copy-pasting formulas.
+- Given I am in a project, when I open the Rules Library or click "Save as reusable rule" in the Rule & Lineage Inspector, then I can create a named rule (`calculate`, `concat`, `constant`, `expression`, `split`) scoped to that project (`scope = 'project'`). [API][UI]
+- Given a rule exists in Project A, when a BA in Project B opens their rule picker, then Project A's private rule is not shown. [API][UI]
+- Given I attach a reusable rule to a mapping row, then the rule's `rule_version_id` is linked and its summary is shown in the grid and Excel export. [API][UI]
+
+### US-1702 Reusable structured lookup definitions — P0
+Issue [#174](https://github.com/shripathiraman/datamappinggen/issues/174).
+As a **BA**, I want to define a reusable lookup once against a Catalogue dataset (reference table, match key, return field, default value) so that every flow in the project reuses the exact same lookup definition.
+- Given a reference dataset exists in the Catalogue (e.g., `Ref.Countries`), when I create a `lookup` rule selecting `reference_dataset_id`, `match_key_field_id`, `return_field_id`, and `default_value`, then it is saved in the project's Rules Library. [API][UI]
+- Given a mapping uses a reusable lookup rule, when a tech lead runs an Impact Report on `Ref.Countries` or its match/return fields, then all flows using that lookup are listed. [API]
+
+### US-1703 Rule versioning and non-blocking upgrade notifications — P1
+Issue [#176](https://github.com/shripathiraman/datamappinggen/issues/176).
+As a **BA or tech lead**, I want edits to published reusable rules to create a new version (`v2`, `v3`) while keeping existing flows pinned to their current version so that approved mappings are never silently altered.
+- Given `Standardize Phone (v1)` is published and used by 2 flows, when I edit its formula and publish `v2`, then `v1` remains immutable and both existing flows stay pinned to `v1`. [API]
+- Given a flow has a mapping pinned to `v1` when `v2` is published, when I open that flow's mapping grid, then a non-blocking `"v2 available"` badge appears on the row and lets me preview the diff and upgrade in one click. [UI][API]
+
+### US-1704 Promote project rule to Global and dependency delete guards — P1
+Issue [#177](https://github.com/shripathiraman/datamappinggen/issues/177).
+As an **admin**, I want to promote proven project rules to Global scope and prevent deletion of rules currently in use so that enterprise standards stay safe and governable.
+- Given a project-scoped rule, when an admin clicks "Promote to Global" (and no global name collision exists), then `scope` becomes `'global'` and the rule becomes selectable across all projects. [API][UI]
+- Given a non-admin (`editor` or `viewer`) calls the promote endpoint, then the API returns `403`. [API]
+- Given a rule version is referenced by one or more mappings, when a user attempts to delete it, then deletion is blocked (`409`) and the referencing flows and mappings are listed. [API][UI]
