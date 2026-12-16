@@ -5,6 +5,7 @@ from itertools import pairwise
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.catalogue.models import Dataset, Field, System
 from src.mappings.models import Mapping, MappingSource
@@ -570,9 +571,45 @@ async def _add_mappings(
         )
 
 
+async def _has_unreferenced_sample_catalogue(db: AsyncSession) -> bool:
+    unreferenced_field = await db.scalar(
+        select(Field.id)
+        .where(
+            Field.is_sample,
+            ~select(Mapping.id).where(Mapping.target_field_id == Field.id).exists(),
+            ~select(MappingSource.mapping_id).where(MappingSource.field_id == Field.id).exists(),
+            ~select(FlowNode.id).where(FlowNode.dataset_id == Field.dataset_id).exists(),
+        )
+        .limit(1)
+    )
+    if unreferenced_field is not None:
+        return True
+    unreferenced_dataset = await db.scalar(
+        select(Dataset.id)
+        .where(
+            Dataset.is_sample,
+            ~select(FlowNode.id).where(FlowNode.dataset_id == Dataset.id).exists(),
+            ~select(Field.id).where(Field.dataset_id == Dataset.id).exists(),
+        )
+        .limit(1)
+    )
+    if unreferenced_dataset is not None:
+        return True
+    unreferenced_system = await db.scalar(
+        select(System.id)
+        .where(
+            System.is_sample,
+            ~select(Dataset.id).where(Dataset.system_id == System.id).exists(),
+        )
+        .limit(1)
+    )
+    return unreferenced_system is not None
+
+
 async def sample_status(db: AsyncSession) -> dict[str, int | bool]:
     count = await db.scalar(select(func.count()).select_from(Project).where(Project.is_sample)) or 0
-    return {"loaded": count > 0, "project_count": count}
+    loaded = count > 0 or await _has_unreferenced_sample_catalogue(db)
+    return {"loaded": loaded, "project_count": count}
 
 
 async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
@@ -734,25 +771,27 @@ async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
 
 async def remove_samples(db: AsyncSession) -> dict[str, int | bool]:
     await db.execute(delete(Project).where(Project.is_sample))
-    # Retain sample catalogue rows if a non-sample flow/mapping now uses them.
-    sample_fields = await db.scalars(
-        select(Field).where(Field.is_sample).order_by(func.length(Field.path).desc())
-    )
-    for field in sample_fields:
-        used_as_target = await db.scalar(
-            select(Mapping.id).where(Mapping.target_field_id == field.id).limit(1)
+    await db.flush()
+
+    # Delete unreferenced sample fields bottom-up (leaves first) so nested parents are also removed,
+    # while retaining any sample catalogue rows referenced by user-created flows/mappings.
+    child_field = aliased(Field)
+    while True:
+        res = await db.execute(
+            delete(Field).where(
+                Field.is_sample,
+                ~select(Mapping.id).where(Mapping.target_field_id == Field.id).exists(),
+                ~select(MappingSource.mapping_id)
+                .where(MappingSource.field_id == Field.id)
+                .exists(),
+                ~select(FlowNode.id).where(FlowNode.dataset_id == Field.dataset_id).exists(),
+                ~select(child_field.id).where(child_field.parent_field_id == Field.id).exists(),
+            )
         )
-        used_as_source = await db.scalar(
-            select(MappingSource.mapping_id).where(MappingSource.field_id == field.id).limit(1)
-        )
-        dataset_in_use = await db.scalar(
-            select(FlowNode.id).where(FlowNode.dataset_id == field.dataset_id).limit(1)
-        )
-        has_children = await db.scalar(
-            select(Field.id).where(Field.parent_field_id == field.id).limit(1)
-        )
-        if not used_as_target and not used_as_source and not dataset_in_use and not has_children:
-            await db.delete(field)
+        await db.flush()
+        if not res.rowcount:
+            break
+
     await db.execute(
         delete(Dataset).where(
             Dataset.is_sample,
@@ -760,6 +799,7 @@ async def remove_samples(db: AsyncSession) -> dict[str, int | bool]:
             ~select(Field.id).where(Field.dataset_id == Dataset.id).exists(),
         )
     )
+    await db.flush()
     await db.execute(
         delete(System).where(
             System.is_sample, ~select(Dataset.id).where(Dataset.system_id == System.id).exists()

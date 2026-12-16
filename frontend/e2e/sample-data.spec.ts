@@ -13,9 +13,13 @@ test("admin loads and removes the five sample projects", async ({ page }) => {
 
   const projects = await apiCall<Array<{ name: string }>>(page, "GET", "/projects");
   expect(projects.filter((project) => project.name.startsWith("BlueHarbor Retail —"))).toHaveLength(5);
+  const systems = await apiCall<Array<{ name: string }>>(page, "GET", "/systems");
+  expect(systems.some((system) => system.name === "BlueHarbor Web Shop")).toBe(true);
 
   await page.getByRole("button", { name: "Remove sample data" }).click();
   await expect(page.getByRole("status")).toHaveText("Sample projects removed.");
   const remaining = await apiCall<Array<{ name: string }>>(page, "GET", "/projects");
   expect(remaining.some((project) => project.name.startsWith("BlueHarbor Retail —"))).toBe(false);
+  const remainingSystems = await apiCall<Array<{ name: string }>>(page, "GET", "/systems");
+  expect(remainingSystems.some((system) => system.name === "BlueHarbor Web Shop")).toBe(false);
 });
