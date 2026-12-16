@@ -1,6 +1,6 @@
 import { Activity, ArrowRight, ExternalLink, GitFork, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { api, errorText } from "../api/client";
 import {
   DATASET_KIND_LABEL,
@@ -62,6 +62,9 @@ export function CatalogueSideInspector({
       active = false;
     };
   }, [usageKey, selected, usageCache, onCacheUsage]);
+
+  const location = useLocation();
+  const linkState = { fromCatalogue: `${location.pathname}${location.search}` };
 
   const sys = selected.system;
   const ds = selected.kind === "dataset" || selected.kind === "field" ? selected.dataset : null;
@@ -133,15 +136,15 @@ export function CatalogueSideInspector({
       <div className="cat-inspector__actions">
         {field && ds && (
           <>
-            <Link className="btn btn--primary btn--sm" to={`/datasets/${ds.id}?field=${field.id}`}>
+            <Link className="btn btn--primary btn--sm" to={`/datasets/${ds.id}?field=${field.id}`} state={linkState}>
               <ExternalLink aria-hidden size={14} />
               Open field
             </Link>
-            <Link className="btn btn--secondary btn--sm" to={fieldLineageUrl(field.id)}>
+            <Link className="btn btn--secondary btn--sm" to={fieldLineageUrl(field.id)} state={linkState}>
               <GitFork aria-hidden size={14} />
               Lineage
             </Link>
-            <Link className="btn btn--secondary btn--sm" to={`/fields/${field.id}/impact`}>
+            <Link className="btn btn--secondary btn--sm" to={`/fields/${field.id}/impact`} state={linkState}>
               <Activity aria-hidden size={14} />
               Impact
             </Link>
@@ -149,18 +152,18 @@ export function CatalogueSideInspector({
         )}
         {!field && ds && (
           <>
-            <Link className="btn btn--primary btn--sm" to={`/datasets/${ds.id}`}>
+            <Link className="btn btn--primary btn--sm" to={`/datasets/${ds.id}`} state={linkState}>
               <ExternalLink aria-hidden size={14} />
               Open dataset
             </Link>
-            <Link className="btn btn--secondary btn--sm" to={`/datasets/${ds.id}/impact`}>
+            <Link className="btn btn--secondary btn--sm" to={`/datasets/${ds.id}/impact`} state={linkState}>
               <Activity aria-hidden size={14} />
               Impact report
             </Link>
           </>
         )}
         {!field && !ds && (
-          <Link className="btn btn--primary btn--sm" to={`/systems/${sys.id}`}>
+          <Link className="btn btn--primary btn--sm" to={`/systems/${sys.id}`} state={linkState}>
             <ExternalLink aria-hidden size={14} />
             Open system
           </Link>

@@ -1,9 +1,31 @@
-import type { LucideIcon } from "lucide-react";
+import { ArrowLeft, type LucideIcon } from "lucide-react";
 import { useState } from "react";
+import { Link, useLocation } from "react-router";
 import { api, ApiError, errorText } from "../api/client";
 import type { FlowRef, MappingRef, NamedRef } from "../api/types";
 
 /** Shared pieces of the catalogue screens (systems US-201, datasets US-202, fields US-203). */
+
+/** US-208: return the Catalogue URL stored in router state when the user navigated from Catalogue. */
+export function useCatalogueOrigin(): string | null {
+  const { state } = useLocation();
+  const raw = state && typeof state === "object" ? (state as { fromCatalogue?: unknown }).fromCatalogue : undefined;
+  return typeof raw === "string" && raw.startsWith("/catalogue") ? raw : null;
+}
+
+/** US-208: contextual "← Back to Catalogue" link shown only when arriving from the Catalogue. */
+export function BackToCatalogue() {
+  const origin = useCatalogueOrigin();
+  if (!origin) return null;
+  return (
+    <div className="cat-back">
+      <Link to={origin} className="cat-back__link">
+        <ArrowLeft aria-hidden size={15} />
+        Back to Catalogue
+      </Link>
+    </div>
+  );
+}
 
 export function KindBadge({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
   return (

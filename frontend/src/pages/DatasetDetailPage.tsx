@@ -8,7 +8,7 @@ import type { CatalogueField, Dataset, DatasetKind, System } from "../api/types"
 import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
-import { DeleteSection } from "../components/Catalogue";
+import { BackToCatalogue, DeleteSection, useCatalogueOrigin } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
 import { CheckboxField, TextArea, TextField } from "../components/Field";
 import { Tabs } from "../components/Tabs";
@@ -138,12 +138,16 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
     setNotice(`Deleted ${field.path}.`);
   }
 
+  const fromCatalogue = useCatalogueOrigin();
+  const originState = fromCatalogue ? { fromCatalogue } : undefined;
+
   return (
     <div className="page">
+      <BackToCatalogue />
       <nav aria-label="Breadcrumb" className="crumbs">
         <Link to="/systems">Systems</Link>
         <span aria-hidden>›</span>
-        {system ? <Link to={`/systems/${system.id}`}>{system.name}</Link> : <span>…</span>}
+        {system ? <Link to={`/systems/${system.id}`} state={originState}>{system.name}</Link> : <span>…</span>}
         <span aria-hidden>›</span>
         <span aria-current="page">{dataset?.name ?? "…"}</span>
       </nav>
@@ -276,7 +280,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
             <h2 id="used-in-heading" className="section-title">
               Used in
             </h2>
-            <Link to={`/datasets/${datasetId}/impact`} className="btn btn--secondary btn--sm">
+            <Link to={`/datasets/${datasetId}/impact`} state={originState} className="btn btn--secondary btn--sm">
               Impact report
             </Link>
           </div>

@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 import type { ImpactKind } from "../api/impact";
 import type { ImpactReport as ImpactReportData } from "../api/types";
+import { BackToCatalogue, useCatalogueOrigin } from "../components/Catalogue";
 import { ImpactReport } from "../components/ImpactReport";
 
 /**
@@ -12,9 +13,12 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
   const id = (kind === "field" ? params.fieldId : kind === "dataset" ? params.datasetId : params.flowId) ?? "";
   const [data, setData] = useState<ImpactReportData | null>(null);
   const handleLoaded = useCallback((res: ImpactReportData) => setData(res), []);
+  const fromCatalogue = useCatalogueOrigin();
+  const originState = fromCatalogue ? { fromCatalogue } : undefined;
 
   return (
     <div className="page">
+      <BackToCatalogue />
       <header className="page__head">
         {data ? (
           <>
@@ -27,9 +31,9 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
                 </>
               ) : (
                 <>
-                  <Link to={`/systems/${data.system_id}`}>{data.system_name}</Link>
+                  <Link to={`/systems/${data.system_id}`} state={originState}>{data.system_name}</Link>
                   <span aria-hidden> › </span>
-                  <Link to={`/datasets/${data.dataset_id}`}>{data.dataset_name}</Link>
+                  <Link to={`/datasets/${data.dataset_id}`} state={originState}>{data.dataset_name}</Link>
                 </>
               )}
             </nav>

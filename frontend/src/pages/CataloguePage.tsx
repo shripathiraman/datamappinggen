@@ -1,6 +1,6 @@
 import { List, Network, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import {
   DATASET_KIND_LABEL,
@@ -21,6 +21,7 @@ import {
   collectExpandableKeys,
   collectMatchedAncestorKeys,
   datasetKey,
+  fieldKey,
   systemKey,
   type SelectedNode,
 } from "../components/CatalogueTree";
@@ -32,6 +33,51 @@ const ENTITY_LABEL: Record<SearchEntity, string> = { system: "System", dataset: 
 const FILTERS = ["q", "entity", "system_kind", "dataset_kind", "data_type"] as const;
 type Filter = (typeof FILTERS)[number];
 const DEBOUNCE_MS = 250;
+const TREE_STATE_KEY = "dmg.catalogue.treeState";
+
+interface SavedTreeState {
+  query: string;
+  expandedIds: string[];
+  selectedKey: string | null;
+}
+
+function readSavedTreeState(query: string): SavedTreeState | null {
+  try {
+    const raw = sessionStorage.getItem(TREE_STATE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedTreeState>;
+    if (parsed.query !== query || !Array.isArray(parsed.expandedIds)) return null;
+    return {
+      query,
+      expandedIds: parsed.expandedIds.filter((x): x is string => typeof x === "string"),
+      selectedKey: typeof parsed.selectedKey === "string" ? parsed.selectedKey : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedTreeState(state: SavedTreeState) {
+  try {
+    sessionStorage.setItem(TREE_STATE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+function findNodeByKey(systems: TreeSystem[], key: string | null): SelectedNode | null {
+  if (!key) return null;
+  for (const s of systems) {
+    if (systemKey(s.id) === key) return { kind: "system", key, system: s };
+    for (const d of s.datasets) {
+      if (datasetKey(d.id) === key) return { kind: "dataset", key, system: s, dataset: d };
+      for (const f of d.fields) {
+        if (fieldKey(f.id) === key) return { kind: "field", key, system: s, dataset: d, field: f };
+      }
+    }
+  }
+  return null;
+}
 
 /** Where a hit opens: the system page, the dataset page, or the dataset page with the field open. */
 function hitUrl(h: SearchHit): string {
@@ -65,6 +111,8 @@ function findNodeInTree(systems: TreeSystem[], selected: SelectedNode | null): S
  */
 export function CataloguePage() {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const fromCatalogue = `${location.pathname}${location.search}`;
   const value = (k: Filter) => params.get(k) ?? "";
   const viewMode: "tree" | "list" = params.get("view") === "list" ? "list" : "tree";
 
@@ -128,12 +176,18 @@ export function CataloguePage() {
           if (!current) return;
           setTreeResult(r);
           setError(null);
-          if (r.filtered) {
-            setExpandedIds(collectMatchedAncestorKeys(r.systems));
+          const saved = readSavedTreeState(query);
+          if (saved) {
+            setExpandedIds(new Set(saved.expandedIds));
+            setSelected((prev) => findNodeInTree(r.systems, prev) ?? findNodeByKey(r.systems, saved.selectedKey));
           } else {
-            setExpandedIds(new Set());
+            if (r.filtered) {
+              setExpandedIds(collectMatchedAncestorKeys(r.systems));
+            } else {
+              setExpandedIds(new Set());
+            }
+            setSelected((prev) => findNodeInTree(r.systems, prev));
           }
-          setSelected((prev) => findNodeInTree(r.systems, prev));
         },
         (e) => {
           if (!current) return;
@@ -157,6 +211,16 @@ export function CataloguePage() {
       current = false;
     };
   }, [query, viewMode]);
+
+  // Persist expanded branches and selected inspector node for the active filter query (US-208).
+  useEffect(() => {
+    if (viewMode !== "tree" || !treeResult) return;
+    writeSavedTreeState({
+      query,
+      expandedIds: Array.from(expandedIds),
+      selectedKey: selected?.key ?? null,
+    });
+  }, [viewMode, treeResult, query, expandedIds, selected]);
 
   useEffect(() => {
     api<string[]>("/catalogue/data-types").then(setTypes, () => setTypes([]));
@@ -438,7 +502,7 @@ export function CataloguePage() {
               {listResult.hits.map((h) => (
                 <tr key={`${h.entity}-${h.id}`}>
                   <td>
-                    <FullPath hit={h} />
+                    <FullPath hit={h} fromCatalogue={fromCatalogue} />
                   </td>
                   <td>
                     <span className={`level level--${h.entity}`}>{ENTITY_LABEL[h.entity]}</span>
@@ -460,17 +524,18 @@ export function CataloguePage() {
 }
 
 /** `system › dataset › path`; the last part links to the hit, the parts before it to their pages. */
-function FullPath({ hit }: { hit: SearchHit }) {
+function FullPath({ hit, fromCatalogue }: { hit: SearchHit; fromCatalogue: string }) {
   const sep = <span aria-hidden className="hit__sep"> › </span>;
   const label = [hit.system_name, hit.dataset_name, hit.path].filter(Boolean).join(" › ");
+  const linkState = { fromCatalogue };
   return (
     <span className="hit__path" data-testid="hit-path" data-path={label}>
       {hit.entity === "system" ? (
-        <Link to={hitUrl(hit)} className="table__link">
+        <Link to={hitUrl(hit)} state={linkState} className="table__link">
           {hit.system_name}
         </Link>
       ) : (
-        <Link to={`/systems/${hit.system_id}`} className="hit__parent">
+        <Link to={`/systems/${hit.system_id}`} state={linkState} className="hit__parent">
           {hit.system_name}
         </Link>
       )}
@@ -478,11 +543,11 @@ function FullPath({ hit }: { hit: SearchHit }) {
         <>
           {sep}
           {hit.entity === "dataset" ? (
-            <Link to={hitUrl(hit)} className="table__link">
+            <Link to={hitUrl(hit)} state={linkState} className="table__link">
               {hit.dataset_name}
             </Link>
           ) : (
-            <Link to={`/datasets/${hit.dataset_id}`} className="hit__parent">
+            <Link to={`/datasets/${hit.dataset_id}`} state={linkState} className="hit__parent">
               {hit.dataset_name}
             </Link>
           )}
@@ -491,7 +556,7 @@ function FullPath({ hit }: { hit: SearchHit }) {
       {hit.path && (
         <>
           {sep}
-          <Link to={hitUrl(hit)} className="table__link">
+          <Link to={hitUrl(hit)} state={linkState} className="table__link">
             <code>{hit.path}</code>
           </Link>
         </>

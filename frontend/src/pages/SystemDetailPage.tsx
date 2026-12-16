@@ -7,7 +7,7 @@ import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
 import { ConnectionsSection } from "../components/ConnectionsSection";
-import { DeleteSection, KindBadge } from "../components/Catalogue";
+import { BackToCatalogue, DeleteSection, KindBadge } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { SystemKindBadge } from "./SystemsPage";
@@ -83,6 +83,7 @@ function SystemDetail({ systemId }: { systemId: string }) {
 
   return (
     <div className="page">
+      <BackToCatalogue />
       <nav aria-label="Breadcrumb" className="crumbs">
         <Link to="/systems">Systems</Link>
         <span aria-hidden>›</span>

@@ -711,3 +711,12 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 @media (prefers-reduced-motion: reduce) {
   .cat-segmented__btn, .cat-row, .cat-ref-card { transition: none; }
 }
+
+/* Back to Catalogue link (US-208) */
+.cat-back { margin-bottom: calc(-1 * var(--space-2)); }
+.cat-back__link {
+  display: inline-flex; align-items: center; gap: var(--space-1); min-height: 36px;
+  color: var(--accent); font-size: var(--step--1); font-weight: 500; text-decoration: none;
+}
+.cat-back__link:hover { color: var(--accent-strong); text-decoration: underline; }
+.cat-back__link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
