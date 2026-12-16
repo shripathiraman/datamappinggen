@@ -55,6 +55,8 @@ test("US-703: field and dataset impact reports show affected mappings and export
         target_field_id: fDst.id,
         transform_type: "expression",
         rule: "LOWER(email)",
+        open_question: true,
+        note: "Confirm email format",
       },
     ],
   });
@@ -64,18 +66,37 @@ test("US-703: field and dataset impact reports show affected mappings and export
   const dialog = page.getByRole("dialog", { name: `email_${tok}` });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("tab", { name: "Impact" }).click();
-  await expect(dialog.getByText(`ImpProj ${tok}`)).toBeVisible();
+  await expect(dialog.getByText(`ImpProj ${tok}`, { exact: true })).toBeVisible();
   await expect(dialog.getByRole("link", { name: `ImpFlow ${tok}` })).toBeVisible();
   await expect(dialog.getByText("LOWER(email)")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
 
-  // 2. Open Impact from the main navigation rail, pick the dataset, and verify report + axe.
+  // 2. Open Impact from the main navigation rail, verify mixed picker, pick the dataset, and verify report + axe.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Impact" }).click();
   await expect(page).toHaveURL(/\/impact$/);
-  await page.getByLabel("Filter datasets, fields, or flows").fill(`ImpSrc ${tok}`);
-  await page.getByRole("button", { name: new RegExp(`ImpSys ${tok} › ImpSrc ${tok}`) }).click();
-  await expect(page.getByText(`ImpProj ${tok}`)).toBeVisible();
+  const picker = page.getByRole("list", { name: "Datasets, fields, and flows" });
+  await expect(picker.getByText("Dataset").first()).toBeVisible();
+  await expect(picker.getByText("Field").first()).toBeVisible();
+  await expect(picker.getByText("Flow").first()).toBeVisible();
+  await page.getByLabel("Filter datasets, fields, or flows").fill(tok);
+  await expect(picker.getByRole("button", { name: new RegExp(`ImpProj ${tok} › ImpFlow ${tok}`) })).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(`ImpSys ${tok} › ImpSrc ${tok} Dataset$`) }).click();
+  await expect(page.getByRole("button", { name: "Change target" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: new RegExp(`ImpSys ${tok} › ImpSrc ${tok}`) })).toBeVisible();
+  await expect(page.getByText(`ImpProj ${tok}`, { exact: true })).toBeVisible();
   await expect(page.getByText("LOWER(email)")).toBeVisible();
+  await expect(page.getByText("Open question", { exact: true })).toBeVisible();
+  await expect(page.getByText("Confirm email format")).toBeVisible();
+  await page.getByLabel("Open questions only").check();
+  await expect(page.getByText("Showing 1 of 1 rows")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  const hopStyle = await page.locator(".hop-inline").first().evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { borderStyle: cs.borderTopStyle, cursor: cs.cursor, display: cs.display };
+  });
+  expect(hopStyle.borderStyle).toBe("none");
+  expect(hopStyle.cursor).not.toBe("pointer");
+  expect(hopStyle.display).toBe("inline-flex");
 
   const hubScan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(hubScan.violations).toEqual([]);
@@ -83,7 +104,7 @@ test("US-703: field and dataset impact reports show affected mappings and export
   // 3. Open full dataset impact report page + download .xlsx.
   await page.goto(`/datasets/${dsSrc.id}/impact`);
   await expect(page.getByRole("heading", { level: 1, name: new RegExp(`ImpSrc ${tok}`) })).toBeVisible();
-  await expect(page.getByText(`ImpProj ${tok}`)).toBeVisible();
+  await expect(page.getByText(`ImpProj ${tok}`, { exact: true })).toBeVisible();
   await expect(page.getByText("LOWER(email)")).toBeVisible();
 
   const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -126,6 +147,12 @@ test("US-703: field and dataset impact reports show affected mappings and export
   await page.goto(`/flows/${flow.id}`);
   await page.getByRole("link", { name: "Impact report" }).click();
   await expect(page).toHaveURL(new RegExp(`/flows/${flow.id}/impact$`));
-  await expect(page.getByText(`ImpProj2 ${tok}`).first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: `ImpProj ${tok}` })).toBeVisible();
+  await expect(page.getByRole("link", { name: "← Impact hub" })).toBeVisible();
+  await expect(page.getByText(`ImpProj2 ${tok}`, { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: `ImpFlow2 ${tok}` }).first()).toBeVisible();
+
+  // Verify flow impact semantics note on /impact.
+  await page.goto(`/impact?kind=flow&id=${flow.id}`);
+  await expect(page.getByText(/excluding this flow's own mappings/i)).toBeVisible();
 });

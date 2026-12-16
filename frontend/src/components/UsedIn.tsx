@@ -72,7 +72,7 @@ export function UsedIn({ path, noun, showField = false }: { path: string; noun: 
                   </Link>
                 </td>
                 <td>
-                  <span className="hop">
+                  <span className="hop-inline">
                     {u.source_node.name}
                     <ArrowRight aria-hidden size={14} />
                     <span className="sr-only"> to </span>

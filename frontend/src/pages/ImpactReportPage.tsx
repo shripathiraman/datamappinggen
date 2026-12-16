@@ -19,6 +19,13 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
   return (
     <div className="page">
       <BackToCatalogue />
+      {!fromCatalogue && (
+        <div className="cat-back-bar">
+          <Link to={`/impact?kind=${kind}&id=${id}`} className="crumb__back">
+            ← Impact hub
+          </Link>
+        </div>
+      )}
       <header className="page__head">
         {data ? (
           <>
@@ -26,6 +33,12 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
               {kind === "flow" ? (
                 <>
                   <Link to="/projects">Projects</Link>
+                  {data.project_id && data.project_name && (
+                    <>
+                      <span aria-hidden> › </span>
+                      <Link to={`/projects/${data.project_id}`}>{data.project_name}</Link>
+                    </>
+                  )}
                   <span aria-hidden> › </span>
                   <Link to={`/flows/${id}`}>{data.subject_name}</Link>
                 </>
@@ -47,7 +60,10 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
             </p>
           </>
         ) : (
-          <h1>Impact report</h1>
+          <div className="stack stack--tight" aria-hidden="true">
+            <div className="impact-skeleton__head" />
+            <div className="impact-skeleton__lede" />
+          </div>
         )}
       </header>
 

@@ -197,6 +197,8 @@ def _summarize(
     system_name: str | None = None,
     dataset_id: uuid.UUID | None = None,
     dataset_name: str | None = None,
+    project_id: uuid.UUID | None = None,
+    project_name: str | None = None,
     rows: list[ImpactRow],
 ) -> ImpactReportOut:
     return ImpactReportOut(
@@ -207,6 +209,8 @@ def _summarize(
         system_name=system_name,
         dataset_id=dataset_id,
         dataset_name=dataset_name,
+        project_id=project_id,
+        project_name=project_name,
         project_count=len({r.project_id for r in rows}),
         flow_count=len({r.flow_id for r in rows}),
         mapping_count=len({r.mapping_id for r in rows}),
@@ -292,6 +296,7 @@ async def get_flow_impact(db: AsyncSession, flow_id: uuid.UUID) -> ImpactReportO
     flow = await db.get(Flow, flow_id)
     if flow is None:
         raise FlowNotFound()
+    project = await db.get(Project, flow.project_id)
 
     dataset_ids = list(
         await db.scalars(
@@ -311,6 +316,8 @@ async def get_flow_impact(db: AsyncSession, flow_id: uuid.UUID) -> ImpactReportO
         subject_kind="flow",
         subject_id=flow.id,
         subject_name=flow.name,
+        project_id=flow.project_id,
+        project_name=project.name if project else None,
         rows=rows,
     )
 

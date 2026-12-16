@@ -413,6 +413,8 @@ export interface ImpactReport {
   system_name: string | null;
   dataset_id: string | null;
   dataset_name: string | null;
+  project_id: string | null;
+  project_name: string | null;
   project_count: number;
   flow_count: number;
   mapping_count: number;

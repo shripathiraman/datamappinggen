@@ -346,18 +346,18 @@ export function CataloguePage() {
 
   const handleInspectListHit = useCallback(
     async (hit: SearchHit) => {
-      let systems = treeResult?.systems;
-      if (!systems) {
+      let node =
+        treeResult && !treeResult.filtered ? findNodeByHit(treeResult.systems, hit) : undefined;
+      if (!node) {
         try {
           const r = await api<CatalogueTreeResult>("/catalogue/tree");
-          systems = r.systems;
-          setTreeResult((prev) => prev ?? r);
+          setTreeResult((prev) => (!prev || prev.filtered ? r : prev));
+          node = findNodeByHit(r.systems, hit);
         } catch (e) {
           setError(errorText(e));
           return;
         }
       }
-      const node = findNodeByHit(systems, hit);
       if (node) setSelected(node);
     },
     [treeResult],
@@ -713,6 +713,11 @@ export function CataloguePage() {
             </div>
             {listResult.truncated && (
               <div className="cat-load-more">
+                {sortCol && (
+                  <p className="muted" style={{ margin: 0, fontSize: "var(--step--1)" }}>
+                    Sorting applies to the {listResult.hits.length} loaded rows; load more to include remaining matches.
+                  </p>
+                )}
                 <button type="button" className="btn btn--secondary btn--sm" disabled={loadingMore} onClick={loadMoreList}>
                   {loadingMore ? "Loading more…" : "Load more"}
                 </button>

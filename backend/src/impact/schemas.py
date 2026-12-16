@@ -37,6 +37,8 @@ class ImpactReportOut(CustomModel):
     system_name: str | None = None
     dataset_id: uuid.UUID | None = None
     dataset_name: str | None = None
+    project_id: uuid.UUID | None = None
+    project_name: str | None = None
     project_count: int
     flow_count: int
     mapping_count: int
