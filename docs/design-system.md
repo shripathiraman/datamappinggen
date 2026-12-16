@@ -99,3 +99,19 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
 - **Wide centered `<Dialog>` modals on `/import`**: File and schema imports (`Import catalogue fields`, `Import mappings`, `Import API schema`) open inside centered wide (`960px`) `<Dialog>` modals triggered from each template section's `.import-template__head .actions` bar (`Excel template`, `CSV template`, and rightmost `Import` `btn--primary`).
 - **Ephemeral controls & active-import guards**: Apply `data-no-dirty` to non-persisted file pickers, profile/sheet/header selectors, preview filters, and import option checkboxes so closing an idle modal never triggers false `"You have unsaved changes"` discard prompts. While an import commit is in flight (`busy === "import"`), block accidental backdrop/Escape dismissal.
 - **Preview bar, status filters & table polish**: Keep `Import N rows` (`btn--primary`) in a sticky top action bar above the preview table alongside clickable status filter tabs (`All`, `New`, `Update`, `Unchanged`, `Skipped`, `Errors`). Use `.table__num` (`tabular-nums`) on preview row indices and render `—` for empty optional examples instead of `None`.
+
+## Impact Report & Picker Rules (E7)
+
+- **Scoped Hop cells (no `.hop` collision)**: `ImpactReport` table cells must use a dedicated inline class (e.g. `.impact-hop`) rather than `.hop` (which styles Flow editor interactive dashed hop buttons), so source `→` target node pairs render inline without dashed borders or pointer cursors.
+- **Impact picker (`/impact`)**:
+  - When **Show** is `"Datasets, Fields & Flows"` and the query is empty, return a balanced mix of datasets, fields, and flows rather than only datasets.
+  - Search results must not starve flows behind 12 dataset/field hits; display a `"Showing top N"` truncation hint when capped and a loading indicator during debounce/fetch.
+  - Once a target is selected, collapse the picker into a compact summary bar with a `"Change target"` toggle (or use a responsive master-detail layout on wide screens) so the report stays above the fold.
+- **Report header, semantics & navigation**:
+  - Always display the selected subject (entity kind badge + full name/path) in the `ImpactReport` header regardless of picker filter state or direct deep-links (`/impact?kind=...&id=...`).
+  - Explain Flow impact semantics (only *external* mappings touching the flow's datasets are listed) on `/impact` as well as `ImpactReportPage`.
+  - On `ImpactReportPage`, include a contextual link back to `/impact` and render Flow breadcrumbs as `Projects › <Project Name> › <Flow Name>`.
+- **Table density, filters & visual polish**:
+  - Surface `open_question` and `note` from `ImpactRow` directly in the web table so unresolved caveats are visible without exporting `.xlsx`.
+  - Provide quick filters for **Side** (source / target), **Project / Flow**, **Transform type**, and **Open questions only**, and clarify when unique mapping count differs from table row count (same mapping touching both sides).
+  - Use directional side badges (`Reads from` / `Writes to`), `.num` (`tabular-nums`) on summary counts, a stable loading skeleton (avoiding bare `<h1>` layout jumps), and an `inline-flex` gap + `overflow-wrap: anywhere` around `source → target` paths in the Mapping column.
