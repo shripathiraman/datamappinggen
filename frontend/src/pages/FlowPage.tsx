@@ -306,12 +306,14 @@ function FlowDetail({ flowId }: { flowId: string }) {
 
       <Dialog
         open={flow !== null && (nodeDialog === "new" || editingNode !== null)}
+        variant="drawer"
         title={
           nodeDialog === "new"
             ? "Add node"
             : `Node ${editingNode?.position ?? ""}`
         }
         onClose={() => setNodeDialog(null)}
+        recordKey={editingNode ? `${editingNode.id}:${editingNode.position}` : "new"}
       >
         {flow && (nodeDialog === "new" || editingNode) && (
           <div className="stack">
@@ -335,6 +337,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
 
       <Dialog
         open={cloning && flow !== null}
+        variant="drawer"
         title={`Clone ${flow?.name ?? ""}`}
         onClose={() => setCloning(false)}
       >
@@ -353,8 +356,10 @@ function FlowDetail({ flowId }: { flowId: string }) {
 
       <Dialog
         open={editing && flow !== null}
+        variant="drawer"
         title={flow?.name ?? ""}
         onClose={() => setEditing(false)}
+        recordKey={flow ? `${flow.id}:${flow.audit.updated_at}` : null}
       >
         {flow && (
           <div className="stack">

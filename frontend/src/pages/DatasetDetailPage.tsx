@@ -9,7 +9,7 @@ import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
 import { BackToCatalogue, DeleteSection, useCatalogueOrigin } from "../components/Catalogue";
-import { Dialog } from "../components/Dialog";
+import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { CheckboxField, TextArea, TextField } from "../components/Field";
 import { Tabs } from "../components/Tabs";
 import { UsedIn } from "../components/UsedIn";
@@ -141,6 +141,9 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const fromCatalogue = useCatalogueOrigin();
   const originState = fromCatalogue ? { fromCatalogue } : undefined;
 
+  const tbodyRef = useScrollSelectedIntoView(selected?.id);
+  const visibleFields = useMemo(() => rows.map((r) => r.field), [rows]);
+
   return (
     <div className="page">
       <BackToCatalogue />
@@ -222,9 +225,15 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody ref={tbodyRef}>
                   {rows.map(({ field: f, depth, hasChildren }) => (
-                    <tr key={f.id}>
+                    <tr
+                      key={f.id}
+                      className={selected?.id === f.id ? "is-clickable is-selected" : "is-clickable"}
+                      onClick={(e) => {
+                        if (!isInteractiveTarget(e.target)) setSelected(f);
+                      }}
+                    >
                       <td>
                         <span className="tree-name" style={{ paddingInlineStart: `calc(${depth} * var(--space-5))` }}>
                           {hasChildren ? (
@@ -299,7 +308,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
           setNotice(`Imported schema: ${res.created} created, ${res.updated} updated, ${res.unchanged} unchanged.`);
         }}
       />
-      <Dialog open={creating} title="Add field" onClose={() => setCreating(false)}>
+      <Dialog open={creating} variant="drawer" title="Add field" onClose={() => setCreating(false)}>
         {creating && (
           <FieldForm
             existing={fields ?? []}
@@ -317,7 +326,15 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
           />
         )}
       </Dialog>
-      <Dialog open={selected !== null} title={selected ? selected.path : ""} onClose={closeField}>
+      <Dialog
+        open={selected !== null}
+        variant="drawer"
+        wide
+        title={selected ? selected.path : ""}
+        onClose={closeField}
+        pagination={buildDrawerPagination(visibleFields, selected, setSelected)}
+        recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
+      >
         {selected && (
           <Tabs
             key={selected.id}

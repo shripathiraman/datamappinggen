@@ -135,7 +135,7 @@ function ProjectDetail({ projectId }: { projectId: string }) {
         </section>
       )}
 
-      <Dialog open={creating} title="New flow" onClose={() => setCreating(false)}>
+      <Dialog open={creating} variant="drawer" title="New flow" onClose={() => setCreating(false)}>
         {templates && <NewFlowForm projectId={projectId} templates={templates} onDone={(f) => navigate(flowUrl(f.id), { state: { created: true } })} />}
       </Dialog>
     </div>
