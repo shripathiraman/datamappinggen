@@ -87,7 +87,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | Epic | Name | MVP | Stories |
 |------|------|-----|---------|
 | E1 | Foundation & access | MVP1 | US-101 – US-105 |
-| E2 | System & dataset catalogue | MVP1 | US-201 – US-207 |
+| E2 | System & dataset catalogue | MVP1 | US-201 – US-208 |
 | E3 | Projects & flows | MVP1 | US-301 – US-305 |
 | E4 | Field mapping & transformations | MVP1 | US-401 – US-406, US-106 |
 | E5 | Bulk import (Excel/CSV) | MVP1 | US-501 – US-504 |
