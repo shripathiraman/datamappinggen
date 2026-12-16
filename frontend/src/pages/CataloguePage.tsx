@@ -1,8 +1,29 @@
-import { Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { List, Network, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
-import { DATASET_KIND_LABEL, DATASET_KINDS, SYSTEM_KIND_LABEL, SYSTEM_KINDS, type SearchEntity, type SearchHit, type SearchResult } from "../api/types";
+import {
+  DATASET_KIND_LABEL,
+  DATASET_KINDS,
+  SYSTEM_KIND_LABEL,
+  SYSTEM_KINDS,
+  type CatalogueTreeResult,
+  type FieldUsage,
+  type SearchEntity,
+  type SearchHit,
+  type SearchResult,
+  type TreeDataset,
+  type TreeSystem,
+} from "../api/types";
+import { CatalogueSideInspector } from "../components/CatalogueSideInspector";
+import {
+  CatalogueTree,
+  collectExpandableKeys,
+  collectMatchedAncestorKeys,
+  datasetKey,
+  systemKey,
+  type SelectedNode,
+} from "../components/CatalogueTree";
 import { SelectField, TextField } from "../components/Field";
 import { DatasetKindBadge } from "./SystemDetailPage";
 import { SystemKindBadge } from "./SystemsPage";
@@ -19,32 +40,75 @@ function hitUrl(h: SearchHit): string {
   return `/datasets/${h.dataset_id}?field=${h.id}`;
 }
 
+function findNodeInTree(systems: TreeSystem[], selected: SelectedNode | null): SelectedNode | null {
+  if (!selected) return null;
+  for (const s of systems) {
+    if (selected.kind === "system" && s.id === selected.system.id) {
+      return { kind: "system", key: systemKey(s.id), system: s };
+    }
+    for (const d of s.datasets) {
+      if (selected.kind === "dataset" && d.id === selected.dataset.id) {
+        return { kind: "dataset", key: datasetKey(d.id), system: s, dataset: d };
+      }
+      if (selected.kind === "field") {
+        const f = d.fields.find((x) => x.id === selected.field.id);
+        if (f) return { kind: "field", key: selected.key, system: s, dataset: d, field: f };
+      }
+    }
+  }
+  return null;
+}
+
 /**
- * US-206: filter every system, dataset and field by text, kind and type, each hit shown with its
- * full path `system › dataset › path`. Filters live in the URL so a result can be shared.
+ * US-206 & US-207: explore systems, datasets and nested fields in a collapsible Tree view with a
+ * Side Inspector, or switch to the classic flat List view. Filters and view stay synced in the URL.
  */
 export function CataloguePage() {
   const [params, setParams] = useSearchParams();
   const value = (k: Filter) => params.get(k) ?? "";
+  const viewMode: "tree" | "list" = params.get("view") === "list" ? "list" : "tree";
+
   // The text box updates at once; the request waits until typing pauses.
   const [text, setText] = useState(value("q"));
-  const [result, setResult] = useState<SearchResult | null>(null);
+  const [treeResult, setTreeResult] = useState<CatalogueTreeResult | null>(null);
+  const [listResult, setListResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [types, setTypes] = useState<string[]>([]);
-  const query = FILTERS.filter((k) => params.get(k)).map((k) => `${k}=${encodeURIComponent(params.get(k) ?? "")}`).join("&");
 
-  // React Router's functional setParams gets the params of the last render, not of the last
-  // call, so two quick changes (clear one filter, pick another) would undo the first. Build each
-  // change on the latest params we asked for instead.
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useState<SelectedNode | null>(null);
+  const [usageCache, setUsageCache] = useState<Map<string, FieldUsage[]>>(() => new Map());
+
+  const query = FILTERS.filter((k) => params.get(k))
+    .map((k) => `${k}=${encodeURIComponent(params.get(k) ?? "")}`)
+    .join("&");
+
   const latest = useRef(params);
   useEffect(() => {
     latest.current = params;
   }, [params]);
+
   function setFilter(k: Filter, v: string) {
     const next = new URLSearchParams(latest.current);
     if (v.trim()) next.set(k, v);
     else next.delete(k);
     latest.current = next;
+    setParams(next, { replace: true });
+  }
+
+  function setView(nextView: "tree" | "list") {
+    const next = new URLSearchParams(latest.current);
+    if (nextView === "list") next.set("view", "list");
+    else next.delete("view");
+    latest.current = next;
+    setParams(next, { replace: true });
+  }
+
+  function clearAllFilters() {
+    const next = new URLSearchParams(latest.current);
+    for (const k of FILTERS) next.delete(k);
+    latest.current = next;
+    setText("");
     setParams(next, { replace: true });
   }
 
@@ -57,23 +121,108 @@ export function CataloguePage() {
   }, [text]);
 
   useEffect(() => {
-    let current = true; // drop a slow answer to an older filter
-    api<SearchResult>(`/catalogue/search${query ? `?${query}` : ""}`).then(
-      (r) => {
-        if (!current) return;
-        setResult(r);
-        setError(null);
-      },
-      (e) => current && setError(errorText(e)),
-    );
+    let current = true;
+    if (viewMode === "tree") {
+      api<CatalogueTreeResult>(`/catalogue/tree${query ? `?${query}` : ""}`).then(
+        (r) => {
+          if (!current) return;
+          setTreeResult(r);
+          setError(null);
+          if (r.filtered) {
+            setExpandedIds(collectMatchedAncestorKeys(r.systems));
+          } else {
+            setExpandedIds(new Set());
+          }
+          setSelected((prev) => findNodeInTree(r.systems, prev));
+        },
+        (e) => {
+          if (!current) return;
+          setError(errorText(e));
+        },
+      );
+    } else {
+      api<SearchResult>(`/catalogue/search${query ? `?${query}` : ""}`).then(
+        (r) => {
+          if (!current) return;
+          setListResult(r);
+          setError(null);
+        },
+        (e) => {
+          if (!current) return;
+          setError(errorText(e));
+        },
+      );
+    }
     return () => {
       current = false;
     };
-  }, [query]);
+  }, [query, viewMode]);
 
   useEffect(() => {
     api<string[]>("/catalogue/data-types").then(setTypes, () => setTypes([]));
   }, []);
+
+  // Escape dismisses the Side Inspector (when no modal <dialog> is open).
+  useEffect(() => {
+    if (!selected) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
+        setSelected(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selected]);
+
+  const handleToggleExpand = useCallback((key: string, force?: boolean) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      const shouldExpand = force ?? !next.has(key);
+      if (shouldExpand) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const handleCacheUsage = useCallback((key: string, data: FieldUsage[]) => {
+    setUsageCache((prev) => {
+      const next = new Map(prev);
+      next.set(key, data);
+      return next;
+    });
+  }, []);
+
+  const handleSelectSystem = useCallback((sys: TreeSystem) => {
+    setSelected({ kind: "system", key: systemKey(sys.id), system: sys });
+  }, []);
+
+  const handleSelectDataset = useCallback((sys: TreeSystem, ds: TreeDataset) => {
+    setSelected({ kind: "dataset", key: datasetKey(ds.id), system: sys, dataset: ds });
+  }, []);
+
+  const treeCounts = useMemo(() => {
+    if (!treeResult) return null;
+    let datasets = 0;
+    let fields = 0;
+    let matches = 0;
+    for (const s of treeResult.systems) {
+      if (s.matched) matches += 1;
+      datasets += s.datasets.length;
+      for (const d of s.datasets) {
+        if (d.matched) matches += 1;
+        fields += d.fields.length;
+        for (const f of d.fields) {
+          if (f.matched) matches += 1;
+        }
+      }
+    }
+    return { systems: treeResult.systems.length, datasets, fields, matches };
+  }, [treeResult]);
+
+  const allExpandableKeys = useMemo(
+    () => (treeResult ? collectExpandableKeys(treeResult.systems) : new Set<string>()),
+    [treeResult],
+  );
 
   const fieldsOnly = value("entity") === "field" || value("data_type") !== "";
   const filtered = query !== "";
@@ -82,12 +231,23 @@ export function CataloguePage() {
     <div className="page">
       <header className="page__head">
         <h1>Catalogue</h1>
-        <p className="page__lede">Find a system, dataset or field to reuse. Text matches names, paths, physical names and descriptions anywhere in the catalogue.</p>
+        <p className="page__lede">
+          Explore systems, datasets and fields in a collapsible hierarchy, or switch to a flat list. Text matches names, paths, physical names and descriptions anywhere in the catalogue.
+        </p>
       </header>
 
       <form className="filters" role="search" aria-label="Filter the catalogue" onSubmit={(e) => e.preventDefault()}>
         <div className="filters__text">
-          <TextField label="Name, path or description" type="search" name="q" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} autoComplete="off" placeholder="e.g. customer_id or order.items" />
+          <TextField
+            label="Name, path or description"
+            type="search"
+            name="q"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={200}
+            autoComplete="off"
+            placeholder="e.g. customer_id or order.items"
+          />
           <Search aria-hidden size={18} className="filters__icon" />
         </div>
         <SelectField label="Show" value={value("entity")} onChange={(e) => setFilter("entity", e.target.value)}>
@@ -112,7 +272,16 @@ export function CataloguePage() {
             </option>
           ))}
         </SelectField>
-        <TextField label="Data type" name="data_type" value={value("data_type")} onChange={(e) => setFilter("data_type", e.target.value)} list="catalogue-data-types" maxLength={64} autoComplete="off" placeholder="Any" />
+        <TextField
+          label="Data type"
+          name="data_type"
+          value={value("data_type")}
+          onChange={(e) => setFilter("data_type", e.target.value)}
+          list="catalogue-data-types"
+          maxLength={64}
+          autoComplete="off"
+          placeholder="Any"
+        />
         <datalist id="catalogue-data-types">
           {types.map((t) => (
             <option key={t} value={t} />
@@ -120,7 +289,15 @@ export function CataloguePage() {
         </datalist>
       </form>
       {(value("dataset_kind") || fieldsOnly) && (
-        <p className="field__hint">{fieldsOnly ? "A data type applies to fields, so only fields are shown." : "A dataset kind hides systems; their datasets and fields still show."}</p>
+        <p className="field__hint">
+          {viewMode === "tree"
+            ? fieldsOnly
+              ? "A data type applies to fields; matching fields are shown with their ancestor systems and datasets for context."
+              : "A dataset kind filters datasets and fields; ancestor systems are shown for context."
+            : fieldsOnly
+              ? "A data type applies to fields, so only fields are shown."
+              : "A dataset kind hides systems; their datasets and fields still show."}
+        </p>
       )}
 
       {error && (
@@ -129,17 +306,123 @@ export function CataloguePage() {
         </p>
       )}
 
-      <div role="status" aria-live="polite" className="muted">
-        {result && (result.hits.length === 0 ? "" : result.truncated ? `Showing the first ${result.hits.length} matches. Add text or a filter to narrow them down.` : `${result.hits.length} ${result.hits.length === 1 ? "match" : "matches"}`)}
+      <div className="cat-toolbar">
+        <div role="status" aria-live="polite" className="cat-toolbar__status muted num">
+          {viewMode === "tree" && treeCounts && (
+            <>
+              {treeResult?.filtered
+                ? `${treeCounts.matches} ${treeCounts.matches === 1 ? "match" : "matches"} across ${treeCounts.systems} ${treeCounts.systems === 1 ? "system" : "systems"}`
+                : `${treeCounts.systems} ${treeCounts.systems === 1 ? "system" : "systems"} · ${treeCounts.datasets} ${treeCounts.datasets === 1 ? "dataset" : "datasets"} · ${treeCounts.fields} ${treeCounts.fields === 1 ? "field" : "fields"}`}
+            </>
+          )}
+          {viewMode === "list" &&
+            listResult &&
+            (listResult.hits.length === 0
+              ? ""
+              : listResult.truncated
+                ? `Showing the first ${listResult.hits.length} matches. Add text or a filter to narrow them down.`
+                : `${listResult.hits.length} ${listResult.hits.length === 1 ? "match" : "matches"}`)}
+          {!error && ((viewMode === "tree" && !treeCounts) || (viewMode === "list" && !listResult)) ? "Loading catalogue…" : null}
+        </div>
+
+        <div className="cat-toolbar__controls">
+          {filtered && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={clearAllFilters}>
+              Clear filters
+            </button>
+          )}
+          {viewMode === "tree" && (
+            <>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                disabled={allExpandableKeys.size === 0 || expandedIds.size >= allExpandableKeys.size}
+                onClick={() => setExpandedIds(new Set(allExpandableKeys))}
+              >
+                Expand all
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                disabled={expandedIds.size === 0}
+                onClick={() => setExpandedIds(new Set())}
+              >
+                Collapse all
+              </button>
+            </>
+          )}
+          <div className="cat-segmented" role="group" aria-label="Catalogue view">
+            <button
+              type="button"
+              className={`cat-segmented__btn${viewMode === "tree" ? " is-active" : ""}`}
+              aria-pressed={viewMode === "tree"}
+              onClick={() => setView("tree")}
+            >
+              <Network aria-hidden size={15} />
+              Tree
+            </button>
+            <button
+              type="button"
+              className={`cat-segmented__btn${viewMode === "list" ? " is-active" : ""}`}
+              aria-pressed={viewMode === "list"}
+              onClick={() => setView("list")}
+            >
+              <List aria-hidden size={15} />
+              List
+            </button>
+          </div>
+        </div>
       </div>
 
-      {result && result.hits.length === 0 && (
+      {viewMode === "tree" && treeResult && treeResult.systems.length === 0 && (
         <div className="empty">
           <p>{filtered ? "Nothing in the catalogue matches. Try fewer words or clear a filter." : "The catalogue is empty. Add a system to start."}</p>
+          {filtered && (
+            <button type="button" className="btn btn--secondary btn--sm" onClick={clearAllFilters}>
+              Clear filters
+            </button>
+          )}
         </div>
       )}
 
-      {result && result.hits.length > 0 && (
+      {viewMode === "tree" && treeResult && treeResult.systems.length > 0 && (
+        <div className={`cat-workspace${selected ? " cat-workspace--with-inspector" : ""}`}>
+          <div className="cat-tree-pane">
+            <CatalogueTree
+              systems={treeResult.systems}
+              filtered={treeResult.filtered}
+              query={value("q")}
+              expandedIds={expandedIds}
+              selectedKey={selected?.key ?? null}
+              onToggleExpand={handleToggleExpand}
+              onSelect={setSelected}
+            />
+          </div>
+          {selected && (
+            <CatalogueSideInspector
+              selected={selected}
+              onSelectSystem={handleSelectSystem}
+              onSelectDataset={handleSelectDataset}
+              onClose={() => setSelected(null)}
+              usageCache={usageCache}
+              onCacheUsage={handleCacheUsage}
+            />
+          )}
+        </div>
+      )}
+
+      {viewMode === "list" && listResult && listResult.hits.length === 0 && (
+        <div className="empty">
+          <p>{filtered ? "Nothing in the catalogue matches. Try fewer words or clear a filter." : "The catalogue is empty. Add a system to start."}</p>
+          {filtered && (
+            <button type="button" className="btn btn--secondary btn--sm" onClick={clearAllFilters}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
+
+      {viewMode === "list" && listResult && listResult.hits.length > 0 && (
         <div className="table-wrap">
           <table className="table">
             <caption className="sr-only">Catalogue matches</caption>
@@ -152,7 +435,7 @@ export function CataloguePage() {
               </tr>
             </thead>
             <tbody>
-              {result.hits.map((h) => (
+              {listResult.hits.map((h) => (
                 <tr key={`${h.entity}-${h.id}`}>
                   <td>
                     <FullPath hit={h} />

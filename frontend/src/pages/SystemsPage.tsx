@@ -10,7 +10,7 @@ import { DeleteSection, KindBadge } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 
-const KIND_ICON: Record<SystemKind, LucideIcon> = {
+export const SYSTEM_KIND_ICON: Record<SystemKind, LucideIcon> = {
   application: AppWindow,
   database: Database,
   dwh: Warehouse,
@@ -22,7 +22,7 @@ const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const byName = (a: System, b: System) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
 export function SystemKindBadge({ kind }: { kind: SystemKind }) {
-  return <KindBadge icon={KIND_ICON[kind]} label={SYSTEM_KIND_LABEL[kind]} />;
+  return <KindBadge icon={SYSTEM_KIND_ICON[kind]} label={SYSTEM_KIND_LABEL[kind]} />;
 }
 
 /** US-201: the shared list of systems every flow points at. */
