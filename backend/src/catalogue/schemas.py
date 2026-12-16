@@ -214,3 +214,56 @@ class SearchResult(CustomModel):
     hits: list[SearchHit]
     # More hits exist than ``limit``; the screen asks the user to narrow the filter.
     truncated: bool
+
+
+class TreeField(CustomModel):
+    """US-207: field node inside the catalogue tree payload."""
+
+    id: uuid.UUID
+    dataset_id: uuid.UUID
+    parent_field_id: uuid.UUID | None
+    name: str
+    path: str
+    is_array: bool
+    data_type: str
+    length: int | None
+    precision: int | None
+    scale: int | None
+    nullable: bool
+    is_key: bool
+    description: str | None
+    example: str | None
+    missing_in_source: bool = False
+    matched: bool = False
+
+
+class TreeDataset(CustomModel):
+    """US-207: dataset node inside the catalogue tree payload."""
+
+    id: uuid.UUID
+    system_id: uuid.UUID
+    name: str
+    kind: DatasetKind
+    physical_name: str | None
+    description: str | None
+    matched: bool = False
+    fields: list[TreeField]
+
+
+class TreeSystem(CustomModel):
+    """US-207: system root node inside the catalogue tree payload."""
+
+    id: uuid.UUID
+    name: str
+    kind: SystemKind
+    owner: str | None
+    description: str | None
+    matched: bool = False
+    datasets: list[TreeDataset]
+
+
+class CatalogueTreeResult(CustomModel):
+    """US-207: filtered System -> Dataset -> Field hierarchy for the Tree View."""
+
+    systems: list[TreeSystem]
+    filtered: bool

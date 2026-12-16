@@ -1,0 +1,320 @@
+import { Activity, ArrowRight, ExternalLink, GitFork, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { api, errorText } from "../api/client";
+import {
+  DATASET_KIND_LABEL,
+  SYSTEM_KIND_LABEL,
+  type FieldUsage,
+  type TreeDataset,
+  type TreeSystem,
+} from "../api/types";
+import { fieldLineageUrl, mappingUrl } from "../routes";
+import { fieldConstraintsText, formatFieldType, type SelectedNode } from "./CatalogueTree";
+
+export function CatalogueSideInspector({
+  selected,
+  onSelectSystem,
+  onSelectDataset,
+  onClose,
+  usageCache,
+  onCacheUsage,
+}: {
+  selected: SelectedNode;
+  onSelectSystem: (sys: TreeSystem) => void;
+  onSelectDataset: (sys: TreeSystem, ds: TreeDataset) => void;
+  onClose: () => void;
+  usageCache: ReadonlyMap<string, FieldUsage[]>;
+  onCacheUsage: (key: string, data: FieldUsage[]) => void;
+}) {
+  const usageKey =
+    selected.kind === "dataset"
+      ? `dataset:${selected.dataset.id}`
+      : selected.kind === "field"
+        ? `field:${selected.field.id}`
+        : null;
+  const usages = usageKey ? (usageCache.get(usageKey) ?? null) : null;
+  const [errorState, setErrorState] = useState<{ key: string; message: string } | null>(null);
+  const usageError = errorState && errorState.key === usageKey ? errorState.message : null;
+
+  useEffect(() => {
+    if (!usageKey || selected.kind === "system" || usageCache.has(usageKey)) {
+      return;
+    }
+
+    let active = true;
+    const path =
+      selected.kind === "dataset"
+        ? `/datasets/${selected.dataset.id}/usage`
+        : `/fields/${selected.field.id}/usage`;
+
+    api<FieldUsage[]>(path)
+      .then((data) => {
+        if (!active) return;
+        onCacheUsage(usageKey, data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setErrorState({ key: usageKey, message: errorText(err) });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [usageKey, selected, usageCache, onCacheUsage]);
+
+  const sys = selected.system;
+  const ds = selected.kind === "dataset" || selected.kind === "field" ? selected.dataset : null;
+  const field = selected.kind === "field" ? selected.field : null;
+
+  const totalSystemFields = sys.datasets.reduce((acc, d) => acc + d.fields.length, 0);
+
+  return (
+    <aside className="cat-inspector" aria-label="Catalogue item details">
+      <div className="cat-inspector__head">
+        <div className="cat-inspector__crumbs">
+          {selected.kind === "system" ? (
+            <span className="muted">System</span>
+          ) : (
+            <nav aria-label="Hierarchy breadcrumb" className="cat-crumbs">
+              <button type="button" className="cat-crumb" onClick={() => onSelectSystem(sys)}>
+                {sys.name}
+              </button>
+              {field && ds && (
+                <>
+                  <span aria-hidden className="muted">›</span>
+                  <button type="button" className="cat-crumb" onClick={() => onSelectDataset(sys, ds)}>
+                    {ds.name}
+                  </button>
+                </>
+              )}
+            </nav>
+          )}
+        </div>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm cat-inspector__close"
+          onClick={onClose}
+          aria-label="Close details panel"
+        >
+          <X aria-hidden size={16} />
+        </button>
+      </div>
+
+      <div className="cat-inspector__title-block">
+        {field ? (
+          <>
+            <h2 className="cat-inspector__title cat-inspector__title--mono">{field.path}</h2>
+            <p className="cat-inspector__subtitle">
+              <code>{formatFieldType(field)}</code>
+              {fieldConstraintsText(field).map((c) => (
+                <span key={c}> · {c}</span>
+              ))}
+            </p>
+          </>
+        ) : ds ? (
+          <>
+            <h2 className="cat-inspector__title">{ds.name}</h2>
+            <p className="cat-inspector__subtitle num">
+              {DATASET_KIND_LABEL[ds.kind]} · {ds.fields.length} {ds.fields.length === 1 ? "field" : "fields"}
+            </p>
+          </>
+        ) : (
+          <>
+            <h2 className="cat-inspector__title">{sys.name}</h2>
+            <p className="cat-inspector__subtitle num">
+              {SYSTEM_KIND_LABEL[sys.kind]} · {sys.datasets.length} {sys.datasets.length === 1 ? "dataset" : "datasets"} · {totalSystemFields}{" "}
+              {totalSystemFields === 1 ? "field" : "fields"}
+            </p>
+          </>
+        )}
+      </div>
+
+      <div className="cat-inspector__actions">
+        {field && ds && (
+          <>
+            <Link className="btn btn--primary btn--sm" to={`/datasets/${ds.id}?field=${field.id}`}>
+              <ExternalLink aria-hidden size={14} />
+              Open field
+            </Link>
+            <Link className="btn btn--secondary btn--sm" to={fieldLineageUrl(field.id)}>
+              <GitFork aria-hidden size={14} />
+              Lineage
+            </Link>
+            <Link className="btn btn--secondary btn--sm" to={`/fields/${field.id}/impact`}>
+              <Activity aria-hidden size={14} />
+              Impact
+            </Link>
+          </>
+        )}
+        {!field && ds && (
+          <>
+            <Link className="btn btn--primary btn--sm" to={`/datasets/${ds.id}`}>
+              <ExternalLink aria-hidden size={14} />
+              Open dataset
+            </Link>
+            <Link className="btn btn--secondary btn--sm" to={`/datasets/${ds.id}/impact`}>
+              <Activity aria-hidden size={14} />
+              Impact report
+            </Link>
+          </>
+        )}
+        {!field && !ds && (
+          <Link className="btn btn--primary btn--sm" to={`/systems/${sys.id}`}>
+            <ExternalLink aria-hidden size={14} />
+            Open system
+          </Link>
+        )}
+      </div>
+
+      <section className="cat-inspector__section" aria-label="Properties">
+        <h3 className="cat-inspector__section-title">Details</h3>
+        <dl className="cat-dl">
+          {selected.kind === "system" && (
+            <>
+              <dt>Kind</dt>
+              <dd>{SYSTEM_KIND_LABEL[sys.kind]}</dd>
+              <dt>Owner</dt>
+              <dd>{sys.owner ?? <span className="muted">None</span>}</dd>
+              <dt>Description</dt>
+              <dd>{sys.description ?? <span className="muted">None</span>}</dd>
+            </>
+          )}
+          {selected.kind === "dataset" && ds && (
+            <>
+              <dt>Kind</dt>
+              <dd>{DATASET_KIND_LABEL[ds.kind]}</dd>
+              <dt>Physical name</dt>
+              <dd>{ds.physical_name ? <code>{ds.physical_name}</code> : <span className="muted">None</span>}</dd>
+              <dt>Description</dt>
+              <dd>{ds.description ?? <span className="muted">None</span>}</dd>
+            </>
+          )}
+          {selected.kind === "field" && field && (
+            <>
+              <dt>Data type</dt>
+              <dd>
+                <code>{formatFieldType(field)}</code>
+              </dd>
+              <dt>Constraints</dt>
+              <dd>
+                {field.nullable ? "Nullable" : "Required (not null)"}
+                {field.is_key ? " · Primary key" : ""}
+                {field.missing_in_source ? (
+                  <span className="badge badge--warn cat-inspector__badge">Missing in source</span>
+                ) : null}
+              </dd>
+              <dt>Example</dt>
+              <dd>{field.example ? <code>{field.example}</code> : <span className="muted">None</span>}</dd>
+              <dt>Description</dt>
+              <dd>{field.description ?? <span className="muted">None</span>}</dd>
+            </>
+          )}
+        </dl>
+      </section>
+
+      {selected.kind === "system" ? (
+        <section className="cat-inspector__section" aria-label="Datasets in system">
+          <h3 className="cat-inspector__section-title num">Datasets ({sys.datasets.length})</h3>
+          {sys.datasets.length === 0 ? (
+            <p className="muted">No datasets registered under this system yet.</p>
+          ) : (
+            <ul className="cat-ref-list">
+              {sys.datasets.map((d) => (
+                <li key={d.id}>
+                  <button type="button" className="cat-ref-card cat-ref-card--btn" onClick={() => onSelectDataset(sys, d)}>
+                    <span className="cat-ref-card__title">{d.name}</span>
+                    <span className="cat-ref-card__meta num">
+                      {DATASET_KIND_LABEL[d.kind]} · {d.fields.length} {d.fields.length === 1 ? "field" : "fields"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <section className="cat-inspector__section" aria-label="Mapping references">
+          <UsageSummary
+            noun={selected.kind}
+            usages={usages}
+            error={usageError}
+            showField={selected.kind === "dataset"}
+          />
+        </section>
+      )}
+    </aside>
+  );
+}
+
+function UsageSummary({
+  noun,
+  usages,
+  error,
+  showField,
+}: {
+  noun: "dataset" | "field";
+  usages: FieldUsage[] | null;
+  error: string | null;
+  showField: boolean;
+}) {
+  if (error) {
+    return (
+      <>
+        <h3 className="cat-inspector__section-title">Used in</h3>
+        <p className="alert alert--error" role="alert">
+          {error}
+        </p>
+      </>
+    );
+  }
+  if (usages === null) {
+    return (
+      <>
+        <h3 className="cat-inspector__section-title">Used in</h3>
+        <p className="muted">Loading mapping references…</p>
+      </>
+    );
+  }
+  const mappingsCount = new Set(usages.map((u) => u.mapping_id)).size;
+  const flowsCount = new Set(usages.map((u) => u.flow.id)).size;
+
+  return (
+    <>
+      <h3 className="cat-inspector__section-title num">
+        Used in ({mappingsCount} {mappingsCount === 1 ? "mapping" : "mappings"} · {flowsCount}{" "}
+        {flowsCount === 1 ? "flow" : "flows"})
+      </h3>
+      {usages.length === 0 ? (
+        <p className="muted">No flow uses this {noun} yet.</p>
+      ) : (
+        <ul className="cat-ref-list">
+          {usages.map((u) => (
+            <li key={`${u.mapping_id}:${u.field_id}:${u.side}`}>
+              <Link className="cat-ref-card" to={mappingUrl(u.flow.id, u.target_node.id, u.mapping_id)}>
+                <span className="cat-ref-card__title">
+                  <span className="muted">{u.flow.project_name} › </span>
+                  {u.flow.name}
+                </span>
+                <span className="cat-ref-card__hop">
+                  {u.source_node.name}
+                  <ArrowRight aria-hidden size={12} />
+                  {u.target_node.name}
+                </span>
+                <span className="cat-ref-card__meta">
+                  {u.side === "source" ? "Read as source" : "Written as target"}
+                  {showField && (
+                    <>
+                      {" · "}
+                      <code>{u.field_path}</code>
+                    </>
+                  )}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

@@ -56,3 +56,8 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - Dark values are set under `[data-theme="dark"]` on `<html>`, and `color-scheme` is set to match so native inputs and scrollbars follow.
 - Every text pair meets 4.5:1 and non-text UI 3:1 in both themes; the dark hex values are added to the palette table in the build PR after contrast checks. Teal and amber are re-tuned for dark backgrounds rather than reused.
 - The choice is stored in `localStorage` per browser and applied before first paint by a small static script (`frontend/public/theme-init.js`, logic mirrored in `src/theme.ts`; key `dmg.theme`, absent = System) (the CSP allows no inline script), so there is no flash of the wrong theme, including on the login page.
+
+## Catalogue Tree & Side Inspector (US-207)
+- Master-detail explorer: `role="tree"` hierarchy (`System → Dataset → Field → Nested fields`) with `1px solid var(--border)` vertical indentation guides, `Tree | List` segmented toggle, and a `360px` sticky Side Inspector (`--accent-wash` row selection).
+- Uses semantic tokens only (no hex values in CSS) with `150ms` transitions respecting `prefers-reduced-motion`.
+- Filter controls wrap cleanly on narrow viewports, and the Side Inspector stacks below the tree below `1120px` so row metadata stays legible without horizontal overflow.

@@ -12,7 +12,7 @@ import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { SystemKindBadge } from "./SystemsPage";
 
-const KIND_ICON: Record<DatasetKind, LucideIcon> = {
+export const DATASET_KIND_ICON: Record<DatasetKind, LucideIcon> = {
   table: Table2,
   view: Eye,
   api_endpoint: Webhook,
@@ -35,7 +35,7 @@ const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const byName = (a: Dataset, b: Dataset) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
 export function DatasetKindBadge({ kind }: { kind: DatasetKind }) {
-  return <KindBadge icon={KIND_ICON[kind]} label={DATASET_KIND_LABEL[kind]} />;
+  return <KindBadge icon={DATASET_KIND_ICON[kind]} label={DATASET_KIND_LABEL[kind]} />;
 }
 
 /** US-202: one system and the datasets it exposes. Each dataset opens its fields (US-203). */

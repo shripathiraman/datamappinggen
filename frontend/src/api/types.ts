@@ -178,6 +178,54 @@ export interface SearchResult {
   truncated: boolean;
 }
 
+/** US-207: field node in the catalogue tree payload. */
+export interface TreeField {
+  id: string;
+  dataset_id: string;
+  parent_field_id: string | null;
+  name: string;
+  path: string;
+  is_array: boolean;
+  data_type: string;
+  length: number | null;
+  precision: number | null;
+  scale: number | null;
+  nullable: boolean;
+  is_key: boolean;
+  description: string | null;
+  example: string | null;
+  missing_in_source: boolean;
+  matched: boolean;
+}
+
+/** US-207: dataset node in the catalogue tree payload. */
+export interface TreeDataset {
+  id: string;
+  system_id: string;
+  name: string;
+  kind: DatasetKind;
+  physical_name: string | null;
+  description: string | null;
+  matched: boolean;
+  fields: TreeField[];
+}
+
+/** US-207: system root node in the catalogue tree payload. */
+export interface TreeSystem {
+  id: string;
+  name: string;
+  kind: SystemKind;
+  owner: string | null;
+  description: string | null;
+  matched: boolean;
+  datasets: TreeDataset[];
+}
+
+export interface CatalogueTreeResult {
+  systems: TreeSystem[];
+  filtered: boolean;
+}
+
 /** US-302: what a step of a flow is. */
 export type NodeType = "UI" | "API" | "DB" | "File";
 export type FlowStatus = "draft" | "done";

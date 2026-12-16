@@ -47,6 +47,7 @@ from src.catalogue.exceptions import (
 from src.catalogue.models import Dataset, Field, System
 from src.catalogue.paths import PathError, Segment, parse_path
 from src.catalogue.schemas import (
+    CatalogueTreeResult,
     DatasetCreate,
     DatasetOut,
     DatasetUpdate,
@@ -61,6 +62,9 @@ from src.catalogue.schemas import (
     SystemCreate,
     SystemOut,
     SystemUpdate,
+    TreeDataset,
+    TreeField,
+    TreeSystem,
 )
 
 
@@ -870,3 +874,190 @@ async def field_data_types(db: AsyncSession) -> list[str]:
         .limit(SEARCH_LIMIT_MAX)
     )
     return list(rows)
+
+
+def _text_matches(q_lower: str, *values: str | None) -> bool:
+    return any(v is not None and q_lower in v.lower() for v in values)
+
+
+async def get_catalogue_tree(
+    db: AsyncSession,
+    *,
+    q: str | None,
+    entities: set[str],
+    system_kinds: set[SystemKind],
+    dataset_kinds: set[DatasetKind],
+    data_type: str | None,
+) -> CatalogueTreeResult:
+    """US-207: return the System -> Dataset -> Field hierarchy, pruned to matching branches."""
+    q = (q or "").strip() or None
+    data_type = (data_type or "").strip() or None
+    all_entities = {"system", "dataset", "field"}
+    filtered = bool(
+        q or system_kinds or dataset_kinds or data_type or (entities and entities != all_entities)
+    )
+
+    sys_stmt = select(System).order_by(func.lower(System.name), System.id)
+    if system_kinds:
+        sys_stmt = sys_stmt.where(System.kind.in_(system_kinds))
+    systems = list(await db.scalars(sys_stmt))
+    if not systems:
+        return CatalogueTreeResult(systems=[], filtered=filtered)
+
+    sys_ids = [s.id for s in systems]
+    ds_stmt = (
+        select(Dataset)
+        .where(Dataset.system_id.in_(sys_ids))
+        .order_by(func.lower(Dataset.name), Dataset.id)
+    )
+    if dataset_kinds:
+        ds_stmt = ds_stmt.where(Dataset.kind.in_(dataset_kinds))
+    datasets = list(await db.scalars(ds_stmt))
+
+    ds_by_sys: dict[uuid.UUID, list[Dataset]] = {}
+    for d in datasets:
+        ds_by_sys.setdefault(d.system_id, []).append(d)
+
+    fields_by_ds: dict[uuid.UUID, list[Field]] = {}
+    if datasets:
+        ds_ids = [d.id for d in datasets]
+        fields = list(
+            await db.scalars(
+                select(Field)
+                .where(Field.dataset_id.in_(ds_ids))
+                .order_by(Field.created_at, Field.path)
+            )
+        )
+        for f in fields:
+            fields_by_ds.setdefault(f.dataset_id, []).append(f)
+
+    want_systems = "system" in entities and not dataset_kinds and not data_type
+    want_datasets = "dataset" in entities and not data_type
+    want_fields = "field" in entities
+    q_lower = q.lower() if q else None
+    dt_lower = data_type.lower() if data_type else None
+
+    tree_systems: list[TreeSystem] = []
+    for sys_row in systems:
+        sys_matched = (
+            filtered
+            and want_systems
+            and (not q_lower or _text_matches(q_lower, sys_row.name, sys_row.description))
+        )
+        tree_datasets: list[TreeDataset] = []
+        for ds_row in ds_by_sys.get(sys_row.id, []):
+            ds_fields = fields_by_ds.get(ds_row.id, [])
+            if not filtered:
+                tree_fields = [
+                    TreeField(
+                        id=f.id,
+                        dataset_id=f.dataset_id,
+                        parent_field_id=f.parent_field_id,
+                        name=f.name,
+                        path=f.path,
+                        is_array=f.is_array,
+                        data_type=f.data_type,
+                        length=f.length,
+                        precision=f.precision,
+                        scale=f.scale,
+                        nullable=f.nullable,
+                        is_key=f.is_key,
+                        description=f.description,
+                        example=f.example,
+                        missing_in_source=f.missing_in_source,
+                        matched=False,
+                    )
+                    for f in ds_fields
+                ]
+                tree_datasets.append(
+                    TreeDataset(
+                        id=ds_row.id,
+                        system_id=ds_row.system_id,
+                        name=ds_row.name,
+                        kind=ds_row.kind,
+                        physical_name=ds_row.physical_name,
+                        description=ds_row.description,
+                        matched=False,
+                        fields=tree_fields,
+                    )
+                )
+                continue
+
+            ds_matched = want_datasets and (
+                not q_lower
+                or _text_matches(q_lower, ds_row.name, ds_row.physical_name, ds_row.description)
+            )
+            matched_field_ids: set[uuid.UUID] = set()
+            if want_fields:
+                for f in ds_fields:
+                    if dt_lower and not f.data_type.lower().startswith(dt_lower):
+                        continue
+                    if q_lower and not _text_matches(q_lower, f.name, f.path, f.description):
+                        continue
+                    matched_field_ids.add(f.id)
+
+            included_field_ids = set(matched_field_ids)
+            if matched_field_ids:
+                by_id = {f.id: f for f in ds_fields}
+                for fid in matched_field_ids:
+                    cur = by_id.get(fid)
+                    while (
+                        cur
+                        and cur.parent_field_id
+                        and cur.parent_field_id not in included_field_ids
+                    ):
+                        included_field_ids.add(cur.parent_field_id)
+                        cur = by_id.get(cur.parent_field_id)
+
+            if not ds_matched and not included_field_ids:
+                continue
+
+            tree_fields = [
+                TreeField(
+                    id=f.id,
+                    dataset_id=f.dataset_id,
+                    parent_field_id=f.parent_field_id,
+                    name=f.name,
+                    path=f.path,
+                    is_array=f.is_array,
+                    data_type=f.data_type,
+                    length=f.length,
+                    precision=f.precision,
+                    scale=f.scale,
+                    nullable=f.nullable,
+                    is_key=f.is_key,
+                    description=f.description,
+                    example=f.example,
+                    missing_in_source=f.missing_in_source,
+                    matched=(f.id in matched_field_ids),
+                )
+                for f in ds_fields
+                if f.id in included_field_ids
+            ]
+            tree_datasets.append(
+                TreeDataset(
+                    id=ds_row.id,
+                    system_id=ds_row.system_id,
+                    name=ds_row.name,
+                    kind=ds_row.kind,
+                    physical_name=ds_row.physical_name,
+                    description=ds_row.description,
+                    matched=ds_matched,
+                    fields=tree_fields,
+                )
+            )
+
+        if not filtered or sys_matched or tree_datasets:
+            tree_systems.append(
+                TreeSystem(
+                    id=sys_row.id,
+                    name=sys_row.name,
+                    kind=sys_row.kind,
+                    owner=sys_row.owner,
+                    description=sys_row.description,
+                    matched=sys_matched,
+                    datasets=tree_datasets,
+                )
+            )
+
+    return CatalogueTreeResult(systems=tree_systems, filtered=filtered)

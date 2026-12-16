@@ -7,6 +7,7 @@ from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.catalogue import service
 from src.catalogue.constants import DatasetKind, SystemKind
 from src.catalogue.schemas import (
+    CatalogueTreeResult,
     DatasetCreate,
     DatasetOut,
     DatasetUpdate,
@@ -182,3 +183,28 @@ async def search_catalogue(
 async def data_types(_: CurrentUser, db: DbSession) -> list[str]:
     """Data types already used by fields, for the filter's suggestions."""
     return await service.field_data_types(db)
+
+
+@search_router.get("/tree", response_model=CatalogueTreeResult)
+async def catalogue_tree(
+    _: CurrentUser,
+    db: DbSession,
+    q: Annotated[
+        str | None, Query(max_length=200, description="Text in name, path or description")
+    ] = None,
+    entity: Annotated[list[SearchEntity] | None, Query(description="Which levels to match")] = None,
+    system_kind: Annotated[list[SystemKind] | None, Query()] = None,
+    dataset_kind: Annotated[list[DatasetKind] | None, Query()] = None,
+    data_type: Annotated[
+        str | None, Query(max_length=64, description="Starts with, any case")
+    ] = None,
+) -> CatalogueTreeResult:
+    """US-207: full or filtered System -> Dataset -> Field hierarchy with match flags."""
+    return await service.get_catalogue_tree(
+        db,
+        q=q,
+        entities=set(entity or ("system", "dataset", "field")),
+        system_kinds=set(system_kind or ()),
+        dataset_kinds=set(dataset_kind or ()),
+        data_type=data_type,
+    )

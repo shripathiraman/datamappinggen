@@ -79,6 +79,15 @@ As a **BA**, I want to browse systems → datasets → fields and filter by name
 - Given the catalogue, when I filter by text, then systems, datasets and fields matching name, path or description are shown with their full path `system › dataset › path`. [UI]
 - Given 100,000 fields, then filtering returns in under 1 second. [API]
 
+### US-207 Catalogue tree view and side inspector — P1
+As a **BA, data architect, or engineer**, I want to browse the catalogue as a collapsible `System → Dataset → Field` tree with a Side Inspector so that I can explore hierarchy and downstream usage without repeated parent paths or leaving the Catalogue screen.
+- Given the Catalogue page, then **Tree** view is active by default alongside a **Tree | List** segmented toggle (`?view=list` for List), and a toolbar shows summary counts (`N systems · M datasets · K fields`), `Expand all`, and `Collapse all`. [UI]
+- Given no active filters, then all Systems start collapsed; expanding a System reveals its Datasets, expanding a Dataset reveals its top-level Fields, and container/array fields (`order`, `items[]`) expand recursively via `parent_field_id` with vertical guide lines. [UI]
+- Given `GET /api/catalogue/tree` with optional filters (`q`, `entity`, `system_kind`, `dataset_kind`, `data_type`), then the API returns the filtered `System → Dataset → Field` hierarchy with `matched` flags and full field metadata (`parent_field_id`, `path`, `is_array`, `data_type`, `length`, `precision`, `scale`, `nullable`, `is_key`, `description`, `example`, `missing_in_source`), while `/api/catalogue/search` stays unchanged for List view. [API]
+- Given a search query or filter is active, then filters stay synced in the URL, matching branches auto-expand immediately (with dimmed non-matching ancestors and a `Clear filters` action on zero matches), and switching to **List** preserves active filters. [UI]
+- Given any System, Dataset, or Field row is selected (click or `Enter`/`Space`), then a `360px` Side Inspector opens showing a clickable breadcrumb, metadata properties, on-demand `Used in` references (`/datasets/{id}/usage` or `/fields/{id}/usage`), and quick links (`Open page`, `Impact report`, `Field lineage`), dismissible via close button or `Escape`. [UI] [API]
+- Given `role="tree"`, then `ArrowUp`/`ArrowDown`/`ArrowRight`/`ArrowLeft` navigate and expand/collapse nodes; all UI uses semantic tokens (WCAG 2.1 AA in Light & Dark themes), and the filter bar and Side Inspector wrap/stack cleanly on narrower viewports without horizontal overflow. [UI]
+
 ---
 
 ## E3 — Projects & flows (MVP1)
