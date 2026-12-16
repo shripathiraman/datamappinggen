@@ -29,9 +29,10 @@ test("US-206: filter the catalogue by text, level and type, each hit with its fu
     await expect(page.getByRole("status").getByText(`Added ${path}.`)).toBeVisible();
   }
 
-  // AC1: text matches systems, datasets and fields, each shown with its full path.
+  // AC1: text matches systems, datasets and fields, each shown with its full path (List view).
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Catalogue" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Catalogue" })).toBeVisible();
+  await page.getByRole("button", { name: "List" }).click();
   await page.getByLabel("Name, path or description").fill(tok.toUpperCase());
   await expect.poll(() => shownPaths(page)).toEqual([system, `${system} › ${dataset}`, `${system} › ${dataset} › ${fieldPath}`]);
   await expect(page.getByRole("status").getByText("3 matches")).toBeVisible();
