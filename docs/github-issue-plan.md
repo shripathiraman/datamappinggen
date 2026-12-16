@@ -16,7 +16,7 @@
 | Epic | Name | Milestone | Stories |
 |---|---|---|---|
 | E1 | Foundation & access | MVP1 | 5 |
-| E2 | System & dataset catalogue | MVP1 | 6 |
+| E2 | System & dataset catalogue | MVP1 | 7 |
 | E3 | Projects & flows | MVP1 | 5 |
 | E4 | Field mapping & transformations | MVP1 | 6 |
 | E5 | Bulk import from Excel/CSV | MVP1 | 4 |
@@ -47,6 +47,7 @@
 | US-204 Nested JSON fields | E2 System & dataset catalogue | P0 | MVP1 |
 | US-205 See where a field is used | E2 System & dataset catalogue | P0 | MVP1 |
 | US-206 Browse and filter the catalogue | E2 System & dataset catalogue | P1 | MVP1 |
+| US-207 Catalogue tree view and side inspector | E2 System & dataset catalogue | P1 | MVP1 |
 | US-301 Manage projects | E3 Projects & flows | P0 | MVP1 |
 | US-302 Create a flow from a scenario template | E3 Projects & flows | P0 | MVP1 |
 | US-303 Manage nodes in a flow | E3 Projects & flows | P0 | MVP1 |
@@ -98,4 +99,4 @@
 | US-1406 Sample project for DataMappingGen UI -> API -> DB | E14 Sample data | P2 | MVP1 |
 | US-1407 Clean up all sample catalogue and project data on remove | E14 Sample data | P1 | MVP1 |
 
-**Totals:** 15 epics (E1–E15), 62 stories (53 MVP1, 9 MVP2).
+**Totals:** 15 epics (E1–E15), 63 stories (54 MVP1, 9 MVP2).
