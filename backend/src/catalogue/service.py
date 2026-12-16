@@ -638,9 +638,25 @@ def _usage_order(u: FieldUsage) -> tuple[str, ...]:
     )
 
 
+async def field_and_descendant_ids(
+    db: AsyncSession, dataset_id: uuid.UUID, path: str, field_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """US-705: return ``field_id`` plus all nested descendant field IDs in the same dataset."""
+    desc_ids = list(
+        await db.scalars(
+            select(Field.id).where(
+                Field.dataset_id == dataset_id,
+                Field.path.startswith(path + PATH_SEPARATOR, autoescape=True),
+            )
+        )
+    )
+    return [field_id, *desc_ids]
+
+
 async def field_usage(db: AsyncSession, field_id: uuid.UUID) -> list[FieldUsage]:
     field = await get_field(db, field_id)
-    return sorted(await usages_for_fields(db, [field.id]), key=_usage_order)
+    ids = await field_and_descendant_ids(db, field.dataset_id, field.path, field.id)
+    return sorted(await usages_for_fields(db, ids), key=_usage_order)
 
 
 async def dataset_usage(db: AsyncSession, dataset_id: uuid.UUID) -> list[FieldUsage]:
