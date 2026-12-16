@@ -331,8 +331,8 @@ As a **BA or engineer** spending long sessions in the tool, I want to pick a lig
 - Given either theme, then native controls (inputs, scrollbars) follow it through `color-scheme`. [UI]
 - Given the sidebar is collapsed (US-1201) or the screen is narrower than 900px, then the user menu, and with it the theme control, is still reachable by mouse and keyboard. [UI]
 
-## E13 — Tech debt (MVP1 and MVP2)
-Epic issue [#99](https://github.com/shripathiraman/datamappinggen/issues/99). Shortcuts and hardening left from earlier epics, found in the 2026-12-15 status review. Planned after E5. US-1304 and US-1305 are MVP2 and must ship before the shared server.
+## E13 — Tech debt (MVP1)
+Epic issue [#99](https://github.com/shripathiraman/datamappinggen/issues/99). Shortcuts and hardening left from earlier epics, found in the 2026-12-15 status review. MVP2 tech-debt stories (`US-1302`, `US-1304`, `US-1305`) were moved to [E15 — Tech debt (MVP2)](#e15--tech-debt-mvp2).
 
 ### US-1301 Build the app without a .env file — P1
 Issue [#100](https://github.com/shripathiraman/datamappinggen/issues/100). MVP1. Today `docker-compose.yml` uses `${ADMIN_PASSWORD:?...}`, which Compose checks for every command, so even `build` and `config` fail without `.env`. The API already refuses to create the first admin without a valid `ADMIN_PASSWORD` (`backend/src/auth/service.py`).
@@ -342,19 +342,24 @@ As an **admin installing the app**, I want `docker compose build` to work before
 - Given at least one user exists, when the stack starts without `ADMIN_PASSWORD`, then it starts normally. [API]
 - Given the README install steps, then they still say to set `ADMIN_PASSWORD` before the first `up`. [CI]
 
-### US-1302 Move the web image back to nginx stable — P2
-Issue [#101](https://github.com/shripathiraman/datamappinggen/issues/101). MVP2 (moved from MVP1: upstream `1.30.7-alpine` not yet published). The web image uses `nginxinc/nginx-unprivileged:1.31-alpine` (mainline) because stable 1.30.6 had critical CVEs when E1 shipped. Build this only when a stable tag passes the scan.
-As an **admin**, I want the web image on the nginx stable line so that it gets fewer breaking changes while staying free of known critical vulnerabilities.
-- Given a stable `nginx-unprivileged` alpine tag with no critical or high findings in Trivy, then `frontend/Dockerfile` uses it. [CI]
-- Given the change, then the required "Trivy image scan" check and the E2E job stay green. [CI]
-- Given no stable tag passes Trivy, then the image stays on mainline and this issue says which tag was checked and when.
-
 ### US-1303 Cap the dataset list when a system delete is blocked — P2
 Issue [#102](https://github.com/shripathiraman/datamappinggen/issues/102). MVP1. Every other delete guard caps its list at `BLOCKER_LIMIT` (50). `_raise_if_system_has_datasets` in `backend/src/catalogue/service.py` returns every dataset.
 As an **editor** deleting a system that still has many datasets, I want the blocking message to stay short so that the API answer and the dialog stay usable.
 - Given a system with more than 50 datasets, when I delete it, then the API answers 409 with at most 50 datasets plus the total count. [API]
 - Given that answer, then the delete dialog lists those datasets and says how many more there are. [UI]
 - Given a system with 50 or fewer datasets, then the answer and dialog are unchanged. [API]
+
+---
+
+## E15 — Tech debt (MVP2)
+Epic issue [#151](https://github.com/shripathiraman/datamappinggen/issues/151). Tech debt and hardening stories targeted for **MVP2** (moved from E13 [#99](https://github.com/shripathiraman/datamappinggen/issues/99)).
+
+### US-1302 Move the web image back to nginx stable — P2
+Issue [#101](https://github.com/shripathiraman/datamappinggen/issues/101). MVP2 (moved from MVP1: upstream `1.30.7-alpine` not yet published). The web image uses `nginxinc/nginx-unprivileged:1.31-alpine` (mainline) because stable 1.30.6 had critical CVEs when E1 shipped. Build this only when a stable tag passes the scan.
+As an **admin**, I want the web image on the nginx stable line so that it gets fewer breaking changes while staying free of known critical vulnerabilities.
+- Given a stable `nginx-unprivileged` alpine tag with no critical or high findings in Trivy, then `frontend/Dockerfile` uses it. [CI]
+- Given the change, then the required "Trivy image scan" check and the E2E job stay green. [CI]
+- Given no stable tag passes Trivy, then the image stays on mainline and this issue says which tag was checked and when.
 
 ### US-1304 Limit repeated failed sign-ins — P1
 Issue [#103](https://github.com/shripathiraman/datamappinggen/issues/103). MVP2. `POST /api/auth/login` has no limit today. Acceptable on one laptop (MVP1), needed before the MVP2 shared server. Local login stays for the admin account even after SSO.
