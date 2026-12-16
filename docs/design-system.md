@@ -58,6 +58,6 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - The choice is stored in `localStorage` per browser and applied before first paint by a small static script (`frontend/public/theme-init.js`, logic mirrored in `src/theme.ts`; key `dmg.theme`, absent = System) (the CSP allows no inline script), so there is no flash of the wrong theme, including on the login page.
 
 ## Catalogue Tree & Side Inspector (US-207)
-- Master-detail explorer: `role="tree"` hierarchy (`System → Dataset → Field → Nested fields`) with `1px solid var(--border)` vertical indentation guides, `Tree | List` segmented toggle, and a `360px` sticky Side Inspector (`--accent-wash` row selection).
+- Master-detail explorer: `role="tree"` hierarchy (`System → Dataset → Field → Nested fields`) with continuous full-height `1px solid var(--border)` vertical indentation guides aligned under each parent chevron (leaf fields omit dot icons), `Tree | List` segmented toggle, and a `360px` sticky Side Inspector (`--accent-wash` row selection).
 - Uses semantic tokens only (no hex values in CSS) with `150ms` transitions respecting `prefers-reduced-motion`.
 - Filter controls wrap cleanly on narrow viewports, and the Side Inspector stacks below the tree below `1120px` so row metadata stays legible without horizontal overflow.
