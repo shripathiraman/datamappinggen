@@ -25,13 +25,14 @@ class SystemInUse(Conflict):
 
 
 class SystemHasDatasets(Conflict):
-    """Deletion is blocked while the system still has datasets (decided 2026-12-14, US-202)."""
+    """Deletion is blocked while the system still has datasets (US-202, US-1303)."""
 
-    def __init__(self, datasets: list[Any]) -> None:
+    def __init__(self, count: int, datasets: list[Any]) -> None:
         super().__init__()
-        n = len(datasets)
         self.detail = {
-            "message": f"This system has {n} dataset{'s' if n != 1 else ''}. Delete them first.",
+            "message": f"This system has {count} dataset{'s' if count != 1 else ''}. "
+            "Delete them first.",
+            "count": count,
             "datasets": [{"id": str(d.id), "name": d.name} for d in datasets],
         }
 

@@ -159,5 +159,42 @@ async def test_dataset_added_during_delete_is_a_409_not_a_500(
     assert calls == 2
     detail = r.json()["detail"]
     assert detail["message"] == "This system has 1 dataset. Delete them first."
+    assert detail["count"] == 1
     assert [d["name"] for d in detail["datasets"]] == ["Accounts"]
     assert (await admin.get(f"/api/systems/{system['id']}")).status_code == 200
+
+
+async def test_delete_system_with_50_datasets_returns_all_50(admin: AsyncClient) -> None:
+    """US-1303 AC3: 50 or fewer datasets are all returned."""
+    system = await create(admin)
+    for i in range(50):
+        r = await admin.post(
+            f"/api/systems/{system['id']}/datasets",
+            json={"name": f"Dataset {i:02d}", "kind": "table"},
+        )
+        assert r.status_code == 201, r.text
+    r = await admin.delete(f"/api/systems/{system['id']}")
+    assert r.status_code == 409
+    detail = r.json()["detail"]
+    assert detail["message"] == "This system has 50 datasets. Delete them first."
+    assert detail["count"] == 50
+    assert len(detail["datasets"]) == 50
+    assert [d["name"] for d in detail["datasets"]] == [f"Dataset {i:02d}" for i in range(50)]
+
+
+async def test_delete_system_with_over_50_datasets_caps_list_at_50(admin: AsyncClient) -> None:
+    """US-1303 AC1: >50 datasets caps the list at 50 and reports the total count."""
+    system = await create(admin)
+    for i in range(53):
+        r = await admin.post(
+            f"/api/systems/{system['id']}/datasets",
+            json={"name": f"Dataset {i:02d}", "kind": "table"},
+        )
+        assert r.status_code == 201, r.text
+    r = await admin.delete(f"/api/systems/{system['id']}")
+    assert r.status_code == 409
+    detail = r.json()["detail"]
+    assert detail["message"] == "This system has 53 datasets. Delete them first."
+    assert detail["count"] == 53
+    assert len(detail["datasets"]) == 50
+    assert [d["name"] for d in detail["datasets"]] == [f"Dataset {i:02d}" for i in range(50)]

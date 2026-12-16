@@ -41,7 +41,7 @@ export function DeleteSection({
   const [error, setError] = useState<string | null>(null);
   const [blockers, setBlockers] = useState<FlowRef[]>([]);
   const [mappings, setMappings] = useState<MappingRef[]>([]);
-  const [children, setChildren] = useState<{ label: string; items: NamedRef[] } | null>(null);
+  const [children, setChildren] = useState<{ label: string; items: NamedRef[]; total?: number } | null>(null);
 
   async function remove() {
     setBusy(true);
@@ -54,13 +54,13 @@ export function DeleteSection({
       onDeleted();
     } catch (err) {
       setError(errorText(err));
-      type Detail = { flows?: FlowRef[]; mappings?: MappingRef[]; datasets?: NamedRef[]; fields?: NamedRef[] };
+      type Detail = { flows?: FlowRef[]; mappings?: MappingRef[]; datasets?: NamedRef[]; fields?: NamedRef[]; count?: number };
       const raw = err instanceof ApiError ? (err.body as { detail?: unknown } | null)?.detail : undefined;
       const detail: Detail = raw && typeof raw === "object" ? (raw as Detail) : {};
       setBlockers(detail.flows ?? []);
       setMappings(detail.mappings ?? []);
-      if (detail.datasets?.length) setChildren({ label: `Datasets of this ${noun}`, items: detail.datasets });
-      else if (detail.fields?.length) setChildren({ label: noun === "field" ? "Nested fields" : `Fields of this ${noun}`, items: detail.fields });
+      if (detail.datasets?.length) setChildren({ label: `Datasets of this ${noun}`, items: detail.datasets, total: detail.count });
+      else if (detail.fields?.length) setChildren({ label: noun === "field" ? "Nested fields" : `Fields of this ${noun}`, items: detail.fields, total: detail.count });
       setConfirming(false);
       if (err instanceof ApiError && (err.status === 409 || err.status === 404)) onRefused?.();
     } finally {
@@ -92,11 +92,16 @@ export function DeleteSection({
             </ul>
           )}
           {children && (
-            <ul className="blockers" aria-label={children.label}>
-              {children.items.map((d) => (
-                <li key={d.id}>{d.name}</li>
-              ))}
-            </ul>
+            <>
+              <ul className="blockers" aria-label={children.label}>
+                {children.items.map((d) => (
+                  <li key={d.id}>{d.name}</li>
+                ))}
+              </ul>
+              {children.total !== undefined && children.total > children.items.length && (
+                <p>…and {children.total - children.items.length} more</p>
+              )}
+            </>
           )}
         </div>
       )}
