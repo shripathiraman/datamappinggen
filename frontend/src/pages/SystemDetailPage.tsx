@@ -119,7 +119,13 @@ function SystemDetail({ systemId }: { systemId: string }) {
       </div>
 
       {system && (system.kind === "database" || system.kind === "dwh") && (
-        <ConnectionsSection systemId={system.id} systemName={system.name} />
+        <ConnectionsSection
+          systemId={system.id}
+          systemName={system.name}
+          onDiscovered={() => {
+            void api<Dataset[]>(`/systems/${systemId}/datasets`).then((d) => setDatasets(d.sort(byName)));
+          }}
+        />
       )}
 
       {system && datasets && (

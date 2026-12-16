@@ -1,23 +1,34 @@
-import { Database, KeyRound, Lock, Plus } from "lucide-react";
+import { Database, KeyRound, Lock, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../api/client";
 import { createConnection, listConnections, updateConnection, type ConnectionCreateBody } from "../api/connections";
+import type { DiscoverImportOut } from "../api/discovery";
 import { CONNECTION_ENGINE_LABEL, type ConnectionEngine, type DbConnection } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "./AuditStamp";
 import { DeleteSection, KindBadge } from "./Catalogue";
 import { Dialog } from "./Dialog";
+import { DiscoverDialog } from "./DiscoverDialog";
 import { CheckboxField, SelectField, TextField } from "./Field";
 
 const byName = (a: DbConnection, b: DbConnection) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
-export function ConnectionsSection({ systemId, systemName }: { systemId: string; systemName: string }) {
+export function ConnectionsSection({
+  systemId,
+  systemName,
+  onDiscovered,
+}: {
+  systemId: string;
+  systemName: string;
+  onDiscovered?: () => void;
+}) {
   const { canWrite } = useAuth();
   const [connections, setConnections] = useState<DbConnection[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<DbConnection | null>(null);
+  const [discovering, setDiscovering] = useState<DbConnection | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -117,14 +128,27 @@ export function ConnectionsSection({ systemId, systemName }: { systemId: string;
                       )}
                     </td>
                     <td className="table__action">
-                      <button
-                        type="button"
-                        className="btn btn--secondary btn--sm"
-                        onClick={() => setSelected(c)}
-                        aria-label={`${canWrite ? "Edit" : "View"} connection ${c.name}`}
-                      >
-                        {canWrite ? "Edit" : "View"}
-                      </button>
+                      <div className="actions">
+                        <CanWrite>
+                          <button
+                            type="button"
+                            className="btn btn--secondary btn--sm"
+                            onClick={() => setDiscovering(c)}
+                            aria-label={`Discover tables from ${c.name}`}
+                          >
+                            <RefreshCw aria-hidden size={14} />
+                            Discover
+                          </button>
+                        </CanWrite>
+                        <button
+                          type="button"
+                          className="btn btn--secondary btn--sm"
+                          onClick={() => setSelected(c)}
+                          aria-label={`${canWrite ? "Edit" : "View"} connection ${c.name}`}
+                        >
+                          {canWrite ? "Edit" : "View"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -144,6 +168,26 @@ export function ConnectionsSection({ systemId, systemName }: { systemId: string;
             saved(c, `Saved connection ${c.name}.`);
           }}
         />
+      </Dialog>
+
+      <Dialog
+        open={discovering !== null}
+        title={discovering ? `Discover tables: ${discovering.name}` : "Discover tables"}
+        onClose={() => setDiscovering(null)}
+      >
+        {discovering && (
+          <DiscoverDialog
+            connection={discovering}
+            onClose={() => setDiscovering(null)}
+            onImported={(res: DiscoverImportOut) => {
+              setDiscovering(null);
+              setNotice(
+                `Imported ${res.datasets_created + res.datasets_updated} datasets and ${res.fields_created + res.fields_updated} fields.`,
+              );
+              onDiscovered?.();
+            }}
+          />
+        )}
       </Dialog>
 
       <Dialog open={selected !== null} title={selected ? selected.name : ""} onClose={() => setSelected(null)}>
