@@ -101,6 +101,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E13 | Tech debt | MVP1 (US-1304, US-1305 MVP2) | US-1301 – US-1305 |
 | E16 | Complex data mapping & branching flows | MVP2 | US-1601 – US-1604 |
 | E17 | Reusable transformation & lookup library | MVP2 | US-1701 – US-1704 |
+| E18 | Flexible Excel/CSV import & reusable import profiles | MVP2 | US-1801 – US-1804 |
 
 ## Scope
 
@@ -135,6 +136,12 @@ In addition to shared deployment, OIDC SSO (`E9`), and versioning/approvals (`E1
 - **[Certain] Field-Level `Calculate` & `Rule & Lineage Inspector` (`E16`):** A right slide-over inspector drawer for multi-source formulas (`calculate`), reusable rule binding, and hop-by-hop lineage without widening or cluttering the BA Mapping Grid.
 - **[Certain] Project-Scoped Reusable Transformation & Lookup Library (`E17`):** Centralized `MappingRule` and `LookupDefinition` registry (`backend/src/rules/`), project-scoped by default with admin **Promote to Global**, immutable versioning (`v1`, `v2`), non-blocking `"v2 available"` upgrade badges, and full dependency/impact tracking.
 
+### In Scope — MVP2 Extensions: Flexible Excel/CSV Import & `/import` UX Overhaul (`E18`, 2026-12-16)
+
+- **[Certain] Template-Free Column Mapping (`E18`):** Upload `.xlsx`, `.xls`, or `.csv` files with arbitrary headers, select the target worksheet and header row, auto-match known columns, and map remaining columns with sample-row previews before validation.
+- **[Certain] Reusable Import Profiles (`E18`):** Save column mappings, sheet/header offsets, and default values as named `ImportProfile` configurations—project-scoped by default (`scope = 'project'`) with admin **Promote to Global** (`scope = 'global'`) for cross-project reuse and graceful header-drift handling.
+- **[Certain] Wide-Modal Import Workflow & Preview UX (`E18`):** Replace inline upload stacks on `/import` with centered `960px` `<Dialog>` modals triggered from each template section, featuring sticky top commit bars, clickable status filter tabs (`All`, `New`, `Update`, `Unchanged`, `Skipped`, `Errors`), drag-and-drop file pickers, safe mid-import close guards, and clear `viewer` read-only guidance.
+
 ### Future Considerations
 
 - **MVP2:** shared server, SSO (OIDC), project-level roles, versioning and approvals (confirmed 2026-12-12).
@@ -159,6 +166,7 @@ In addition to shared deployment, OIDC SSO (`E9`), and versioning/approvals (`E1
 | **HopTransformStep** | flow_id, target_node_id, position, step_type (`join`, `filter`, `aggregate`, `split`), step_spec (`JSONB`), summary | Dataset-level operations executed per hop (MVP2; ADR-0005) |
 | **MappingRule** | project_id (nullable if global), scope (`project`, `global`), name, rule_type (`calculate`, `lookup`, `concat`, `constant`, `expression`, `split`), description | Project-scoped by default; promotable to `global` by admin (MVP2; ADR-0006) |
 | **MappingRuleVersion** | rule_id, version (int), status (`draft`, `published`, `deprecated`), rule_spec (`JSONB`), summary, input_signature, output_signature | Immutable version pinned by `Mapping.rule_version_id` (MVP2; ADR-0006) |
+| **ImportProfile** | project_id (nullable if global), scope (`project`, `global`), import_kind (`fields`, `mappings`), name, sheet_selector, header_row, column_map (`JSONB`), defaults (`JSONB`), options (`JSONB`) | Project-scoped by default; promotable to `global` by admin (ADR-0007) |
 
 ### Functional Requirements
 
@@ -217,6 +225,12 @@ In addition to shared deployment, OIDC SSO (`E9`), and versioning/approvals (`E1
 - FR-33: Publishing changes to an existing rule creates an immutable new version (`v2`, `v3`...); existing mappings remain pinned to their selected version and display a non-blocking `"v2 available"` badge with diff preview.
 - FR-34: Admins can promote a project-scoped rule to `global` (`Promote to Global`), making it selectable across all projects after uniqueness validation.
 - FR-35: Deleting a rule version or reference dataset used by active mappings is blocked (`409`) with a list of referencing projects, flows, and mappings.
+
+#### Flexible Excel/CSV Import & Import Profiles (E18)
+- FR-36: Users can inspect any `.xlsx`, `.xls`, or `.csv` file for Catalogue Fields or Flow Mappings, choose the target sheet and 1-based header row, auto-match known columns, and map/ignore remaining headers with sample-row previews before running validation preview.
+- FR-37: Users can save a configured column mapping, sheet/header selection, and default field/transform values as a named `ImportProfile` scoped to the active project (`scope = 'project'`), and admins can promote profiles to `global` (`Promote to Global`).
+- FR-38: Applying a saved `ImportProfile` auto-matches all aligned headers and pauses on a quick mapping step only when required columns are missing or unfamiliar columns appear in the file.
+- FR-39: On `/import`, file upload workflows run inside centered wide (`960px`) `<Dialog>` modals opened from each template section's action bar, featuring top/sticky commit actions, clickable status filter tabs (`All`, `New`, `Update`, `Unchanged`, `Skipped`, `Errors`), safe close guards during active imports, and explicit read-only notices for `viewer` users.
 
 ### User Experience
 
@@ -349,6 +363,7 @@ Dates are not committed. Order of delivery:
 - [ADR-0004 Authentication: simple login, then SSO](adr/0004-authentication.md)
 - [ADR-0005 Complex flow graph and transform steps](adr/0005-complex-flow-graph-and-transform-steps.md)
 - [ADR-0006 Reusable rules, lookups, and versioning](adr/0006-reusable-rules-lookups-and-versioning.md)
+- [ADR-0007 Flexible import profiles and modal UX](adr/0007-flexible-import-profiles-and-modal-ux.md)
 - [GitHub issue plan](github-issue-plan.md)
 - [Sample projects, one per scenario](sample-projects.md)
 
@@ -360,3 +375,4 @@ Dates are not committed. Order of delivery:
 | 0.3 | 2026-12-14 | E12 Tech improvement epic (#62) added with US-1201 collapsible sidebar (#64) and US-1202 light/dark/system theme (#66), both P2 |
 | 0.4 | 2026-12-15 | E13 Tech debt epic (#99) added with US-1301 – US-1305 (#100–#104); login rate limiting and delete audit log are MVP2 |
 | 0.5 | 2026-12-16 | MVP2 extensions added: E16 (Complex data mapping & branching flows, US-1601 – US-1604, FR-27–FR-30, `FlowEdge`, `HopTransformStep`) and E17 (Reusable transformation & lookup library, US-1701 – US-1704, FR-31–FR-35, `MappingRule`, `MappingRuleVersion`) |
+| 0.6 | 2026-12-16 | MVP2 extension added: E18 (Flexible Excel/CSV import & reusable import profiles, US-1801 – US-1804, FR-36–FR-39, `ImportProfile`, ADR-0007) |
