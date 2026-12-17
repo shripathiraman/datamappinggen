@@ -81,7 +81,7 @@ test("US-703: field and dataset impact reports show affected mappings and export
   await page.getByLabel("Filter datasets, fields, or flows").fill(tok);
   await expect(picker.getByRole("button", { name: new RegExp(`ImpProj ${tok} › ImpFlow ${tok}`) })).toBeVisible();
   await page.getByRole("button", { name: new RegExp(`ImpSys ${tok} › ImpSrc ${tok} Dataset$`) }).click();
-  await expect(page.getByRole("button", { name: "Change selection" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change target" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: new RegExp(`ImpSys ${tok} › ImpSrc ${tok}`) })).toBeVisible();
   await expect(page.getByText(`ImpProj ${tok}`, { exact: true })).toBeVisible();
   await expect(page.getByText("LOWER(email)")).toBeVisible();

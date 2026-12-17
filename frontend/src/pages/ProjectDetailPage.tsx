@@ -5,6 +5,7 @@ import { api, errorText } from "../api/client";
 import { FLOW_STATUS_LABEL, type Flow, type FlowSummary, type FlowTemplate, type Project } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
+import { BackToImpact, useImpactOrigin } from "../components/BackToImpact";
 import { Dialog } from "../components/Dialog";
 import { TextArea, TextField } from "../components/Field";
 import { ChainPreview } from "../components/NodeChain";
@@ -28,6 +29,7 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
+  const impactOrigin = useImpactOrigin();
 
   useEffect(() => {
     let current = true;
@@ -51,6 +53,7 @@ function ProjectDetail({ projectId }: { projectId: string }) {
 
   return (
     <div className="page">
+      <BackToImpact />
       <nav aria-label="Breadcrumb" className="crumbs">
         <Link to="/projects">Projects</Link>
         <span aria-hidden>›</span>
@@ -110,7 +113,7 @@ function ProjectDetail({ projectId }: { projectId: string }) {
                   {flows.map((f) => (
                     <tr key={f.id}>
                       <td>
-                        <Link to={flowUrl(f.id)} className="table__link">
+                        <Link to={flowUrl(f.id, impactOrigin)} className="table__link">
                           {f.name}
                         </Link>
                       </td>

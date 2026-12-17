@@ -1,11 +1,11 @@
 import { ArrowRight, Download, ExternalLink } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { fetchImpactReport, impactXlsxUrl, type ImpactKind } from "../api/impact";
 import type { ImpactReport as ImpactReportData } from "../api/types";
 import { SelectField } from "./Field";
-import { flowUrl, mappingUrl } from "../routes";
+import { datasetFieldUrl, datasetUrl, flowUrl, hopUrl, mappingUrl, projectUrl } from "../routes";
 
 const KIND_LABEL: Record<ImpactKind, string> = {
   field: "Field",
@@ -46,10 +46,31 @@ export function ImpactReport({
     data: null,
     error: null,
   });
-  const [sideFilter, setSideFilter] = useState<"" | "source" | "target">("");
-  const [flowFilter, setFlowFilter] = useState("");
-  const [transformFilter, setTransformFilter] = useState("");
-  const [openOnly, setOpenOnly] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+
+  const rawSide = searchParams.get("side");
+  const sideFilter: "" | "source" | "target" =
+    rawSide === "source" || rawSide === "target" ? rawSide : "";
+  const flowFilter = searchParams.get("flow") ?? "";
+  const transformFilter = searchParams.get("transform") ?? "";
+  const openOnly = searchParams.get("open") === "1";
+
+  const updateFilter = useCallback(
+    (key: "side" | "flow" | "transform" | "open", value: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set(key, value);
+          else next.delete(key);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
   const reqKey = `${kind}:${id}`;
 
   useEffect(() => {
@@ -98,10 +119,17 @@ export function ImpactReport({
   const hasFilters = Boolean(sideFilter || flowFilter || transformFilter || openOnly);
 
   function clearFilters() {
-    setSideFilter("");
-    setFlowFilter("");
-    setTransformFilter("");
-    setOpenOnly(false);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("side");
+        next.delete("flow");
+        next.delete("transform");
+        next.delete("open");
+        return next;
+      },
+      { replace: true },
+    );
   }
 
   if (error) {
@@ -121,8 +149,27 @@ export function ImpactReport({
     );
   }
 
-  const fullPagePath =
+  const fullPageBase =
     kind === "field" ? `/fields/${id}/impact` : kind === "dataset" ? `/datasets/${id}/impact` : `/flows/${id}/impact`;
+  const filterQs = new URLSearchParams();
+  if (sideFilter) filterQs.set("side", sideFilter);
+  if (flowFilter) filterQs.set("flow", flowFilter);
+  if (transformFilter) filterQs.set("transform", transformFilter);
+  if (openOnly) filterQs.set("open", "1");
+  const filterSuffix = filterQs.toString();
+  const fullPagePath = filterSuffix ? `${fullPageBase}?${filterSuffix}` : fullPageBase;
+  const currentReportUrl = `${location.pathname}${location.search}`;
+
+  const subjectHref =
+    data.subject_kind === "dataset"
+      ? datasetUrl(id, currentReportUrl)
+      : data.subject_kind === "flow"
+        ? flowUrl(id, currentReportUrl)
+        : data.dataset_id
+          ? datasetFieldUrl(data.dataset_id, id, currentReportUrl)
+          : null;
+  const subjectActionLabel =
+    data.subject_kind === "dataset" ? "Open dataset" : data.subject_kind === "flow" ? "Open flow" : "Open field";
 
   return (
     <div className="stack">
@@ -131,6 +178,11 @@ export function ImpactReport({
           <div className="impact__subject">
             <span className="badge">{KIND_LABEL[data.subject_kind]}</span>
             <h2 className="impact__subject-name">{formatSubjectTitle(data)}</h2>
+            {subjectHref && (
+              <Link to={subjectHref} className="btn btn--secondary btn--sm">
+                {subjectActionLabel}
+              </Link>
+            )}
           </div>
           {kind === "flow" && (
             <p className="muted" style={{ margin: 0, fontSize: "var(--step--1)" }}>
@@ -154,7 +206,7 @@ export function ImpactReport({
         <div className="impact__actions">
           {onChangeSelection && (
             <button type="button" className="btn btn--secondary btn--sm" onClick={onChangeSelection}>
-              Change selection
+              Change target
             </button>
           )}
           {showFullPageLink && (
@@ -180,16 +232,16 @@ export function ImpactReport({
             <SelectField
               label="Side"
               value={sideFilter}
-              onChange={(e) => setSideFilter(e.target.value as "" | "source" | "target")}
+              onChange={(e) => updateFilter("side", e.target.value)}
             >
               <option value="">All sides</option>
-              <option value="source">Source</option>
-              <option value="target">Target</option>
+              <option value="source">Reads from</option>
+              <option value="target">Writes to</option>
             </SelectField>
             <SelectField
               label="Project / Flow"
               value={flowFilter}
-              onChange={(e) => setFlowFilter(e.target.value)}
+              onChange={(e) => updateFilter("flow", e.target.value)}
             >
               <option value="">All flows</option>
               {flowOptions.map((o) => (
@@ -201,7 +253,7 @@ export function ImpactReport({
             <SelectField
               label="Transform"
               value={transformFilter}
-              onChange={(e) => setTransformFilter(e.target.value)}
+              onChange={(e) => updateFilter("transform", e.target.value)}
             >
               <option value="">All transforms</option>
               {transformOptions.map((t) => (
@@ -214,7 +266,7 @@ export function ImpactReport({
               <input
                 type="checkbox"
                 checked={openOnly}
-                onChange={(e) => setOpenOnly(e.target.checked)}
+                onChange={(e) => updateFilter("open", e.target.checked ? "1" : "")}
               />
               Open questions only
             </label>
@@ -252,21 +304,27 @@ export function ImpactReport({
                   {filteredRows.map((r) => (
                 <tr key={`${r.mapping_id}:${r.field_id}:${r.side}`}>
                   <td>
-                    <div className="muted">{r.project_name}</div>
-                    <Link className="table__link" to={flowUrl(r.flow_id)}>
+                    <div className="muted">
+                      <Link className="impact__subtle-link" to={projectUrl(r.project_id, currentReportUrl)}>
+                        {r.project_name}
+                      </Link>
+                    </div>
+                    <Link className="table__link" to={flowUrl(r.flow_id, currentReportUrl)}>
                       {r.flow_name}
                     </Link>
                   </td>
                   <td>
-                    <span className="hop-inline">
+                    <Link className="impact__subtle-link hop-inline" to={hopUrl(r.flow_id, r.target_node.id, currentReportUrl)}>
                       {r.source_node.name}
                       <ArrowRight aria-hidden size={14} />
                       {r.target_node.name}
-                    </span>
+                    </Link>
                   </td>
                   {(kind === "dataset" || kind === "flow") && (
                     <td>
-                      <code>{r.field_path}</code>{" "}
+                      <Link className="impact__subtle-link" to={datasetFieldUrl(r.dataset_id, r.field_id, currentReportUrl)}>
+                        <code>{r.field_path}</code>
+                      </Link>{" "}
                       <span className={`badge ${r.side === "source" ? "badge--source" : "badge--target"}`}>
                         {r.side === "source" ? "Reads from" : "Writes to"}
                       </span>
@@ -296,7 +354,7 @@ export function ImpactReport({
                   <td className="table__action">
                     <Link
                       className="btn btn--secondary btn--sm"
-                      to={mappingUrl(r.flow_id, r.target_node.id, r.mapping_id)}
+                      to={mappingUrl(r.flow_id, r.target_node.id, r.mapping_id, currentReportUrl)}
                     >
                       Open mapping
                     </Link>

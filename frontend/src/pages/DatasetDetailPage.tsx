@@ -9,6 +9,7 @@ import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
 import { BackToCatalogue, DeleteSection, useCatalogueOrigin } from "../components/Catalogue";
+import { BackToImpact } from "../components/BackToImpact";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { CheckboxField, TextArea, TextField } from "../components/Field";
 import { Tabs } from "../components/Tabs";
@@ -109,7 +110,16 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
 
   function closeField() {
     setSelected(null);
-    if (linkedField) setParams({}, { replace: true });
+    if (linkedField) {
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("field");
+          return next;
+        },
+        { replace: true },
+      );
+    }
   }
 
   /** Refresh after a change that touched other fields too (new parents, renamed paths). */
@@ -147,6 +157,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   return (
     <div className="page">
       <BackToCatalogue />
+      <BackToImpact />
       <nav aria-label="Breadcrumb" className="crumbs">
         <Link to="/systems">Systems</Link>
         <span aria-hidden>›</span>

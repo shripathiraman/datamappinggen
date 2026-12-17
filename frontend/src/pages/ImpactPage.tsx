@@ -176,7 +176,7 @@ export function ImpactPage() {
   const showPicker = !hasTarget || pickerExpanded;
 
   return (
-    <div className="page">
+    <div className="page page--wide">
       <header className="page__head">
         <h1>Impact report</h1>
         <p className="page__lede">
@@ -189,7 +189,7 @@ export function ImpactPage() {
           <div className="impact-picker__controls">
             <div className="filters__text">
               <TextField
-                label="Filter datasets, fields, or flows"
+                label="Find an impact target"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -276,7 +276,6 @@ export function ImpactPage() {
           key={`${kindParam}:${idParam}`}
           kind={kindParam}
           id={idParam}
-          showFullPageLink
           showSubjectHeader
           onChangeSelection={!showPicker ? () => setPickerExpanded(true) : undefined}
         />

@@ -27,7 +27,9 @@ import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
+import { BackToImpact, useImpactOrigin } from "../components/BackToImpact";
 import { MappingSection } from "../components/MappingGrid";
+import { projectUrl } from "../routes";
 import { NodeChain } from "../components/NodeChain";
 import { OpenQuestions } from "../components/OpenQuestions";
 import { nodeApi } from "../api/nodes";
@@ -95,9 +97,18 @@ function FlowDetail({ flowId }: { flowId: string }) {
   }
   // US-304: a hop in the diagram opens its grid below (the hop is kept in the URL).
   const [params, setParams] = useSearchParams();
+  const impactOrigin = useImpactOrigin();
   const mappingsHeading = useRef<HTMLHeadingElement>(null);
   const openHop = (targetNodeId: string) => {
-    setParams({ hop: targetNodeId }, { replace: true });
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("hop", targetNodeId);
+        next.delete("mapping");
+        return next;
+      },
+      { replace: true },
+    );
     mappingsHeading.current?.scrollIntoView({ block: "start" });
     mappingsHeading.current?.focus({ preventScroll: true });
   };
@@ -164,11 +175,12 @@ function FlowDetail({ flowId }: { flowId: string }) {
 
   return (
     <div className="page">
+      <BackToImpact />
       <nav aria-label="Breadcrumb" className="crumbs">
         <Link to="/projects">Projects</Link>
         <span aria-hidden>›</span>
         {flow ? (
-          <Link to={`/projects/${flow.project_id}`}>{flow.project_name}</Link>
+          <Link to={projectUrl(flow.project_id, impactOrigin)}>{flow.project_name}</Link>
         ) : (
           <span>…</span>
         )}
