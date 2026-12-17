@@ -126,7 +126,7 @@ export function HomePage() {
   const greetingName = user?.display_name?.trim() || user?.username || "there";
   const counts = summary?.counts;
   const sampleStatus = summary?.sample_data ?? null;
-  const showSamplePanel = isAdmin && sampleStatus?.enabled !== false;
+  const showSamplePanel = isAdmin && summary !== null && sampleStatus?.enabled !== false;
   const hasRealProjects = (counts?.non_sample_projects ?? 0) >= 1;
 
   const firstOpenQuestionFlow = summary?.attention_open_questions[0];

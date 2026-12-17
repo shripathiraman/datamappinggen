@@ -7,7 +7,7 @@ const PASSWORD = "correct-horse-battery";
 test("US-301 AC1: a created project appears in the list with its flow count", async ({ page }) => {
   const name = unique("Retail");
   await signIn(page, ADMIN.username, ADMIN.password);
-  await page.getByRole("link", { name: "Projects" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Projects", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
   await addProject(page, { name, description: "Orders and stock to the warehouse" });
   await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
