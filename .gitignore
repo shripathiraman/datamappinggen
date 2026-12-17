@@ -8,3 +8,6 @@ __pycache__/
 coverage.xml
 htmlcov/
 junit*.xml
+allure-results/
+allure-report/
+reports/

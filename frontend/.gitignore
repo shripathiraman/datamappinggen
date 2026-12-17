@@ -3,4 +3,6 @@ dist
 playwright-report
 test-results
 blob-report
+allure-results
+allure-report
 *.tsbuildinfo

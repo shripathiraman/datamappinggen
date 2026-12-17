@@ -27,6 +27,8 @@ dev = [
     "pytest-cov>=6.0",
     "httpx>=0.28",
     "ruff>=0.8",
+    "allure-pytest>=2.16.2",
+    "pytest-html>=4.2.0",
 ]
 
 [tool.uv]
@@ -49,7 +51,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra --cov --cov-report=term --cov-report=xml --junitxml=junit-backend.xml --html=reports/pytest-report.html --self-contained-html --alluredir=allure-results"
 
 [tool.coverage.run]
 source = ["src"]
