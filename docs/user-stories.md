@@ -289,16 +289,17 @@ As a **tech lead**, I want to see where a field comes from and where it goes acr
 - Given 10 hops, then the lineage API responds in under 2 seconds. [API]
 
 ### US-703 Impact report — P0
-Issue [#44](https://github.com/shripathiraman/datamappinggen/issues/44).
+Issue [#44](https://github.com/shripathiraman/datamappinggen/issues/44) (UX navigation & filter polish in [#196](https://github.com/shripathiraman/datamappinggen/issues/196)).
 As a **tech lead**, I want an impact report for a field or dataset so that I can assess a change before making it.
-- Given a field or dataset, then the report lists affected projects, flows, hops, mappings and transform rules, along with any mapping `note` and `open_question` caveats, directional side badges, and quick report filters (Side, Project/Flow, Transform type, Open questions only). [UI]
+- Given a field or dataset, then the report lists affected projects, flows, hops, mappings and transform rules, along with any mapping `note` and `open_question` caveats, directional side badges (`Reads from` / `Writes to`), and URL-synced quick report filters (`Side` with `Reads from` / `Writes to`, `Project / Flow`, `Transform`, `Open questions only`). [UI]
+- Given an impact report row, then Project, Flow, Hop, and Field (opening its dataset with the field selected) are navigable alongside `Open mapping`, and destination pages display `← Back to impact results` to return to the same filtered report. [UI]
 - Given the report, when I export it, then I get an .xlsx file with the same rows. [API]
 
 ### US-704 Impact report menu and hub page — P1
-Issue [#115](https://github.com/shripathiraman/datamappinggen/issues/115).
+Issue [#115](https://github.com/shripathiraman/datamappinggen/issues/115) (updated in [#196](https://github.com/shripathiraman/datamappinggen/issues/196)).
 As a **tech lead**, I want a dedicated Impact menu item in the main navigation and a hub page where I can search for any dataset or field so that I can run an impact report in one click without drilling through Systems.
 - Given any signed-in user, then an **Impact** link is visible in the main navigation rail and opens `/impact`. [UI]
-- Given `/impact`, when I filter and select a dataset, field, or flow, then the picker collapses into a compact summary bar, the selected subject is shown in the report header, and its impact report is displayed on the page with an **Export .xlsx** action. [UI]
+- Given `/impact`, when I filter and select a dataset, field, or flow using **Find an impact target**, then the picker collapses into a compact summary bar with an actionable detail link and **Change target** button, the wide-page report is displayed inline (without a redundant `Open full report` button), and an **Export .xlsx** action is available. [UI]
 
 ### US-705 Aggregate impact and lineage for parent object fields — P1
 Issue [#135](https://github.com/shripathiraman/datamappinggen/issues/135).
