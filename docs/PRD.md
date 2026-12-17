@@ -102,6 +102,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E16 | Complex data mapping & branching flows | MVP2 | US-1601 – US-1604 |
 | E17 | Reusable transformation & lookup library | MVP2 | US-1701 – US-1704 |
 | E18 | Flexible Excel/CSV import & reusable import profiles | MVP2 | US-1801 – US-1804 |
+| E19 | Workspace command center & onboarding | MVP2 | US-1901 |
 
 ## Scope
 
@@ -141,6 +142,11 @@ In addition to shared deployment, OIDC SSO (`E9`), and versioning/approvals (`E1
 - **[Certain] Template-Free Column Mapping (`E18`):** Upload `.xlsx`, `.xls`, or `.csv` files with arbitrary headers, select the target worksheet and header row, auto-match known columns, and map remaining columns with sample-row previews before validation.
 - **[Certain] Reusable Import Profiles (`E18`):** Save column mappings, sheet/header offsets, and default values as named `ImportProfile` configurations—project-scoped by default (`scope = 'project'`) with admin **Promote to Global** (`scope = 'global'`) for cross-project reuse and graceful header-drift handling.
 - **[Certain] Wide-Modal Import Workflow & Preview UX (`E18`):** Replace inline upload stacks on `/import` with centered `960px` `<Dialog>` modals triggered from each template section, featuring sticky top commit bars, clickable status filter tabs (`All`, `New`, `Update`, `Unchanged`, `Skipped`, `Errors`), drag-and-drop file pickers, safe mid-import close guards, and clear `viewer` read-only guidance.
+
+### Scope — MVP2 Extensions: Role- & State-Aware Workspace (`/`) (`E19`, 2026-12-17)
+
+- **[Certain] Live Workspace Command Center (`US-1901`):** Replace static placeholder copy on `/` (`HomePage.tsx`) with live workspace KPIs (projects/flows by status, overall mapping completeness %, open questions count, and `missing_in_source` drift count), a **Continue Working** recent flows table, an **Attention Needed** queue (open questions, schema drift, `"v2 available"` rule updates), and role-tailored quick actions (`editor`/`admin` creation/import shortcuts vs. `viewer` search/impact/export shortcuts).
+- **[Certain] Interactive 5-Scenario Cards & `.env`-Controlled Sample Utility (`US-1901`):** Fix `.scenarios` grid/border layout and make scenario cards 1-click flow template starters (or direct links to loaded sample flows). Gate the Admin Sample Data utility behind `DMG_ENABLE_SAMPLE_DATA`, split `blueharbor_loaded` vs. `self_sample_loaded` status flags, require confirmation before removal, and automatically tuck the panel into a collapsible bottom admin utility footer once `>= 1` non-sample project exists.
 
 ### Future Considerations
 
@@ -231,6 +237,10 @@ In addition to shared deployment, OIDC SSO (`E9`), and versioning/approvals (`E1
 - FR-37: Users can save a configured column mapping, sheet/header selection, and default field/transform values as a named `ImportProfile` scoped to the active project (`scope = 'project'`), and admins can promote profiles to `global` (`Promote to Global`).
 - FR-38: Applying a saved `ImportProfile` auto-matches all aligned headers and pauses on a quick mapping step only when required columns are missing or unfamiliar columns appear in the file.
 - FR-39: On `/import`, file upload workflows run inside centered wide (`960px`) `<Dialog>` modals opened from each template section's action bar, featuring top/sticky commit actions, clickable status filter tabs (`All`, `New`, `Update`, `Unchanged`, `Skipped`, `Errors`), safe close guards during active imports, and explicit read-only notices for `viewer` users.
+
+#### Workspace Command Center (`E19` — MVP2)
+- FR-40: The Workspace landing page (`/`) displays live workspace summary metrics, the 5 most recently updated flows with completeness progress, an attention queue for unresolved blockers, and role-appropriate quick actions (`editor`/`admin` vs. `viewer`), plus a brand home link on the left rail logo (`/`).
+- FR-41: The Admin Sample Data card on `/` is controlled by `DMG_ENABLE_SAMPLE_DATA` (default `true`), tracks `blueharbor_loaded` and `self_sample_loaded` independently, requires a confirmation `<Dialog>` before destructive removal, and automatically collapses into a bottom utility strip once at least one non-sample project exists.
 
 ### User Experience
 
@@ -376,3 +386,4 @@ Dates are not committed. Order of delivery:
 | 0.4 | 2026-12-15 | E13 Tech debt epic (#99) added with US-1301 – US-1305 (#100–#104); login rate limiting and delete audit log are MVP2 |
 | 0.5 | 2026-12-16 | MVP2 extensions added: E16 (Complex data mapping & branching flows, US-1601 – US-1604, FR-27–FR-30, `FlowEdge`, `HopTransformStep`) and E17 (Reusable transformation & lookup library, US-1701 – US-1704, FR-31–FR-35, `MappingRule`, `MappingRuleVersion`) |
 | 0.6 | 2026-12-16 | MVP2 extension added: E18 (Flexible Excel/CSV import & reusable import profiles, US-1801 – US-1804, FR-36–FR-39, `ImportProfile`, ADR-0007) |
+| 0.7 | 2026-12-17 | Added MVP2 extension: E19 / US-1901 (role- & state-aware Workspace command center & onboarding, FR-40–FR-41) |
