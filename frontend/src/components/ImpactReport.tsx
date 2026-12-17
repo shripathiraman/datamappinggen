@@ -31,12 +31,14 @@ export function ImpactReport({
   id,
   showFullPageLink = false,
   showSubjectHeader = false,
+  onChangeSelection,
   onLoaded,
 }: {
   kind: ImpactKind;
   id: string;
   showFullPageLink?: boolean;
   showSubjectHeader?: boolean;
+  onChangeSelection?: () => void;
   onLoaded?: (data: ImpactReportData) => void;
 }) {
   const [state, setState] = useState<{ key: string; data: ImpactReportData | null; error: string | null }>({
@@ -150,6 +152,11 @@ export function ImpactReport({
           )}
         </p>
         <div className="impact__actions">
+          {onChangeSelection && (
+            <button type="button" className="btn btn--secondary btn--sm" onClick={onChangeSelection}>
+              Change selection
+            </button>
+          )}
           {showFullPageLink && (
             <Link to={fullPagePath} className="btn btn--secondary btn--sm">
               Open full report <ExternalLink aria-hidden size={14} />

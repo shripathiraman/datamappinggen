@@ -645,9 +645,11 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .impact__filters {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto; gap: var(--space-3); align-items: end;
 }
+.impact__filters > * { min-width: 0; }
+.impact__filters select { width: 100%; min-width: 0; }
 @media (max-width: 900px) { .impact__filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .impact__filters { grid-template-columns: 1fr; } }
-.impact__check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; font-size: var(--step--1); cursor: pointer; }
+.impact__check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--step--1); white-space: nowrap; cursor: pointer; }
 .impact-picker__collapsed {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
 }
