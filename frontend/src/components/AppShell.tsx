@@ -1,6 +1,6 @@
 import { Activity, Boxes, FileSpreadsheet, FolderKanban, Network, PanelLeftClose, PanelLeftOpen, Search, Users } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Link, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { GlobalSearch } from "./GlobalSearch";
 import { UserMenu } from "./UserMenu";
@@ -54,10 +54,10 @@ export function AppShell() {
       </a>
       <header className="rail" id={RAIL_ID}>
         <div className="rail__top">
-          <div className="rail__brand">
+          <Link to="/" className="rail__brand" aria-label="DataMappingGen workspace">
             <Mark />
             <span className="rail__brand-name">DataMappingGen</span>
-          </div>
+          </Link>
           <button
             type="button"
             className="btn btn--ghost btn--icon rail__toggle"

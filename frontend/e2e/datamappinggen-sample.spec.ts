@@ -9,7 +9,11 @@ test("US-1406: load and inspect DataMappingGen UI -> API -> DB sample project, t
   await apiCall(page, "DELETE", "/projects/sample-data");
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Load DataMappingGen sample" }).click();
+  const footer = page.getByText("Admin utility: Sample data");
+  const loadDmg = page.getByRole("button", { name: "Load DataMappingGen sample" });
+  await expect(loadDmg.or(footer)).toBeVisible();
+  if (await footer.isVisible()) await footer.click();
+  await loadDmg.click();
   await expect(page.getByRole("status").getByText("DataMappingGen sample project loaded.")).toBeVisible();
 
   const scan = await new AxeBuilder({ page })
@@ -26,6 +30,11 @@ test("US-1406: load and inspect DataMappingGen UI -> API -> DB sample project, t
   await expect(page.getByText("public.project", { exact: true })).toBeVisible();
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Remove sample data" }).click();
+  const footerAfter = page.getByText("Admin utility: Sample data");
+  const removeBtn = page.getByRole("button", { name: "Remove sample data" });
+  await expect(removeBtn.or(footerAfter)).toBeVisible();
+  if (await footerAfter.isVisible()) await footerAfter.click();
+  await removeBtn.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove sample data" }).click();
   await expect(page.getByRole("status").getByText("Sample projects removed.")).toBeVisible();
 });

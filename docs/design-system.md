@@ -115,3 +115,9 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
   - Surface `open_question` and `note` from `ImpactRow` directly in the web table so unresolved caveats are visible without exporting `.xlsx`.
   - Provide quick filters for **Side** (source / target), **Project / Flow**, **Transform type**, and **Open questions only**, and clarify when unique mapping count differs from table row count (same mapping touching both sides).
   - Use directional side badges (`Reads from` / `Writes to`), `.num` (`tabular-nums`) on summary counts, a stable loading skeleton (avoiding bare `<h1>` layout jumps), and an `inline-flex` gap + `overflow-wrap: anywhere` around `source → target` paths in the Mapping column.
+
+## Workspace Command Center (`/`, E19 / US-1901)
+
+- **Role- & state-aware landing layout**: Replace static placeholder text on `/` (`HomePage.tsx`) with a live command center: greeting (`Welcome, {display_name || username}`), role-tailored quick actions (`editor`/`admin` vs. `viewer`), clickable 4-card KPI strip (`.kpi-grid` with `.num` tabular figures), **Continue working** recent flows table (`.table__num`), **Attention needed** queue (open questions, `missing_in_source` schema drift), and interactive 5-scenario template cards.
+- **Scenario grid borders**: `.scenarios ul` uses a clean responsive CSS grid with uniform `1px solid var(--border)` card borders (no overlapping double bottom borders or missing column dividers).
+- **Admin Sample Data utility**: Controlled by `DMG_ENABLE_SAMPLE_DATA` (default `true`), tracks `blueharbor_loaded` and `self_sample_loaded` independently, uses `.alert--ok` / `.alert--error` feedback, requires a confirmation `<Dialog>` before `Remove sample data`, and collapses into a bottom utility `<details>` footer once `>= 1` non-sample project exists.

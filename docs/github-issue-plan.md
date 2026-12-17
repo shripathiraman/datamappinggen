@@ -5,9 +5,9 @@
 ## Structure
 
 - **Milestones:** `MVP1`, `MVP2`, `Later`.
-- **Epic issues:** one per epic (E1–E18), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
+- **Epic issues:** one per epic (E1–E19), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
 - **Story issues:** one per user story, label `type:story`, plus `epic:E<n>` and `priority:P0|P1|P2`. Title = `US-xxx <story name>`. Body = story statement, acceptance criteria as a checklist, test type, links to PRD and relevant ADR.
-- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E18`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
+- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E19`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
 - **Definition of done** (in every story): AC automated as pytest/httpx or Playwright tests, CI green, PR links the issue with `Closes #n`.
 - **Not included:** a GitHub Projects board. It can only be created through GitHub's GraphQL API, which this environment cannot use. You can add one in the GitHub UI in a minute and filter by milestone.
 
@@ -33,6 +33,7 @@
 | E16 | Complex data mapping & branching flows | MVP2 | 4 | [#166](https://github.com/shripathiraman/datamappinggen/issues/166) | Open |
 | E17 | Reusable transformation & lookup library | MVP2 | 4 | [#167](https://github.com/shripathiraman/datamappinggen/issues/167) | Open |
 | E18 | Flexible Excel/CSV import & reusable import profiles | MVP2 | 4 | [#179](https://github.com/shripathiraman/datamappinggen/issues/179) | Open |
+| E19 | Workspace command center & onboarding | MVP2 | 1 | [#192](https://github.com/shripathiraman/datamappinggen/issues/192) | Open |
 
 ## Story issues
 
@@ -115,8 +116,9 @@
 | US-1802 Save and reuse project-scoped Import Profiles (with Promote to Global) | E18 Flexible Excel/CSV import & reusable import profiles | P0 | MVP2 | [#181](https://github.com/shripathiraman/datamappinggen/issues/181) | Open |
 | US-1803 Wide-modal import workflow on `/import` with safe lifecycle guards | E18 Flexible Excel/CSV import & reusable import profiles | P0 | MVP2 | [#182](https://github.com/shripathiraman/datamappinggen/issues/182) | Open |
 | US-1804 Preview commit bar, clickable status filters, and import table polish | E18 Flexible Excel/CSV import & reusable import profiles | P1 | MVP2 | [#183](https://github.com/shripathiraman/datamappinggen/issues/183) | Open |
+| US-1901 Role- and state-aware Workspace command center | E19 Workspace command center & onboarding | P1 | MVP2 | [#193](https://github.com/shripathiraman/datamappinggen/issues/193) | Open |
 
-**Totals:** 18 epics (E1–E18), 77 stories (56 MVP1, 21 MVP2; 70 with GitHub issues, 7 not yet created), 15 bug issues.
+**Totals:** 19 epics (E1–E19), 78 stories (56 MVP1, 22 MVP2; 71 with GitHub issues, 7 not yet created), 15 bug issues.
 
 ## Bug issues
 

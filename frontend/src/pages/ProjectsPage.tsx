@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import type { Project } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -17,11 +17,20 @@ const flows = (n: number) => `${n} flow${n === 1 ? "" : "s"}`;
 /** US-301: projects group the flows of one initiative. */
 export function ProjectsPage() {
   const { canWrite } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(() => canWrite && searchParams.get("create") === "1");
   const [selected, setSelected] = useState<Project | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("create") === "1") {
+      const next = new URLSearchParams(searchParams);
+      next.delete("create");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const load = useCallback(() => {
     api<Project[]>("/projects").then(

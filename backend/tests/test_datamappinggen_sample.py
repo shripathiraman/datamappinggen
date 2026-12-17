@@ -11,12 +11,24 @@ async def test_datamappinggen_sample_end_to_end_and_cleanup(admin: AsyncClient) 
 
     r1 = await admin.post("/api/projects/sample-data/datamappinggen")
     assert r1.status_code == 200, r1.text
-    assert r1.json() == {"loaded": True, "project_count": 1}
+    assert r1.json() == {
+        "loaded": True,
+        "project_count": 1,
+        "blueharbor_loaded": False,
+        "self_sample_loaded": True,
+        "enabled": True,
+    }
 
     # Idempotent when called again
     r2 = await admin.post("/api/projects/sample-data/datamappinggen")
     assert r2.status_code == 200, r2.text
-    assert r2.json() == {"loaded": True, "project_count": 1}
+    assert r2.json() == {
+        "loaded": True,
+        "project_count": 1,
+        "blueharbor_loaded": False,
+        "self_sample_loaded": True,
+        "enabled": True,
+    }
 
     projects = (await admin.get("/api/projects")).json()
     dmg_proj = next(p for p in projects if p["name"] == "DataMappingGen — UI → API → DB")
@@ -45,7 +57,13 @@ async def test_datamappinggen_sample_end_to_end_and_cleanup(admin: AsyncClient) 
     # AC2: Remove sample data cleans up DataMappingGen sample without touching user projects
     removed = await admin.delete("/api/projects/sample-data")
     assert removed.status_code == 200, removed.text
-    assert removed.json() == {"loaded": False, "project_count": 0}
+    assert removed.json() == {
+        "loaded": False,
+        "project_count": 0,
+        "blueharbor_loaded": False,
+        "self_sample_loaded": False,
+        "enabled": True,
+    }
 
     remaining_projects = (await admin.get("/api/projects")).json()
     assert [p["id"] for p in remaining_projects] == [user_proj["id"]]

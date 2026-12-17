@@ -13,13 +13,25 @@ async def test_admin_loads_and_removes_only_sample_projects(
 
     loaded = await admin.post("/api/projects/sample-data")
     assert loaded.status_code == 200
-    assert loaded.json() == {"loaded": True, "project_count": 5}
+    assert loaded.json() == {
+        "loaded": True,
+        "project_count": 5,
+        "blueharbor_loaded": True,
+        "self_sample_loaded": False,
+        "enabled": True,
+    }
     projects = (await admin.get("/api/projects")).json()
     assert len(projects) == 6
 
     removed = await admin.delete("/api/projects/sample-data")
     assert removed.status_code == 200
-    assert removed.json() == {"loaded": False, "project_count": 0}
+    assert removed.json() == {
+        "loaded": False,
+        "project_count": 0,
+        "blueharbor_loaded": False,
+        "self_sample_loaded": False,
+        "enabled": True,
+    }
     projects = (await admin.get("/api/projects")).json()
     assert [project["name"] for project in projects] == ["Real project"]
 
@@ -32,6 +44,9 @@ async def test_sample_data_load_is_idempotent_and_samples_are_complete(
     assert (await admin.post("/api/projects/sample-data")).json() == {
         "loaded": True,
         "project_count": 5,
+        "blueharbor_loaded": True,
+        "self_sample_loaded": False,
+        "enabled": True,
     }
     projects = (await admin.get("/api/projects")).json()
     assert len(projects) == 5
@@ -123,6 +138,9 @@ async def test_only_admin_can_manage_sample_data(admin: AsyncClient, login_as: L
     assert (await admin.get("/api/projects/sample-data")).json() == {
         "loaded": False,
         "project_count": 0,
+        "blueharbor_loaded": False,
+        "self_sample_loaded": False,
+        "enabled": True,
     }
 
 
@@ -142,10 +160,22 @@ async def test_retained_sample_catalogue_can_be_reused_after_removal(
     assert clone.status_code == 201
 
     removed = await admin.delete("/api/projects/sample-data")
-    assert removed.json() == {"loaded": False, "project_count": 0}
+    assert removed.json() == {
+        "loaded": False,
+        "project_count": 0,
+        "blueharbor_loaded": False,
+        "self_sample_loaded": False,
+        "enabled": True,
+    }
     loaded = await admin.post("/api/projects/sample-data")
     assert loaded.status_code == 200, loaded.text
-    assert loaded.json() == {"loaded": True, "project_count": 5}
+    assert loaded.json() == {
+        "loaded": True,
+        "project_count": 5,
+        "blueharbor_loaded": True,
+        "self_sample_loaded": False,
+        "enabled": True,
+    }
 
 
 @pytest.mark.asyncio
@@ -174,7 +204,13 @@ async def test_remove_sample_data_cleans_all_systems_datasets_and_nested_fields(
 
     removed = await admin.delete("/api/projects/sample-data")
     assert removed.status_code == 200
-    assert removed.json() == {"loaded": False, "project_count": 0}
+    assert removed.json() == {
+        "loaded": False,
+        "project_count": 0,
+        "blueharbor_loaded": False,
+        "self_sample_loaded": False,
+        "enabled": True,
+    }
 
     systems_after = (await admin.get("/api/systems")).json()
     assert [s["name"] for s in systems_after] == ["Real Sys"]
@@ -194,9 +230,21 @@ async def test_sample_status_reports_loaded_for_orphaned_sample_catalogue(
         assert (await admin.delete(f"/api/projects/{p['id']}")).status_code == 204
 
     status = (await admin.get("/api/projects/sample-data")).json()
-    assert status == {"loaded": True, "project_count": 0}
+    assert status == {
+        "loaded": True,
+        "project_count": 0,
+        "blueharbor_loaded": False,
+        "self_sample_loaded": False,
+        "enabled": True,
+    }
 
     removed = await admin.delete("/api/projects/sample-data")
     assert removed.status_code == 200
-    assert removed.json() == {"loaded": False, "project_count": 0}
+    assert removed.json() == {
+        "loaded": False,
+        "project_count": 0,
+        "blueharbor_loaded": False,
+        "self_sample_loaded": False,
+        "enabled": True,
+    }
     assert (await admin.get("/api/systems")).json() == []

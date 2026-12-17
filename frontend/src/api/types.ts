@@ -70,6 +70,71 @@ export interface Project {
   audit: AuditInfo;
 }
 
+/** US-1901: Workspace command center types. */
+export interface SampleDataStatus {
+  loaded: boolean;
+  project_count: number;
+  blueharbor_loaded: boolean;
+  self_sample_loaded: boolean;
+  enabled: boolean;
+}
+
+export interface WorkspaceCounts {
+  projects: number;
+  non_sample_projects: number;
+  flows: number;
+  flows_draft: number;
+  flows_done: number;
+  completeness_percent: number | null;
+  open_questions: number;
+  drift_fields: number;
+}
+
+export interface WorkspaceRecentFlow {
+  id: string;
+  name: string;
+  project_id: string;
+  project_name: string;
+  scenario: number | null;
+  status: FlowStatus;
+  updated_at: string;
+  mapped: number;
+  not_needed: number;
+  total: number;
+  completeness_percent: number | null;
+  open_questions: number;
+}
+
+export interface WorkspaceAttentionFlow {
+  flow_id: string;
+  flow_name: string;
+  project_id: string;
+  project_name: string;
+  count: number;
+}
+
+export interface WorkspaceAttentionDataset {
+  dataset_id: string;
+  dataset_name: string;
+  system_name: string;
+  count: number;
+}
+
+export interface WorkspaceScenarioFlow {
+  flow_id: string;
+  flow_name: string;
+  project_name: string;
+}
+
+export interface WorkspaceSummary {
+  counts: WorkspaceCounts;
+  recent_flows: WorkspaceRecentFlow[];
+  attention_open_questions: WorkspaceAttentionFlow[];
+  attention_drift_datasets: WorkspaceAttentionDataset[];
+  scenario_sample_flows: Record<string, WorkspaceScenarioFlow>;
+  sample_data: SampleDataStatus | null;
+}
+
 /** A flow that uses a catalogue entry; returned when a delete is blocked. */
 export interface FlowRef {
   id: string;

@@ -607,3 +607,17 @@ As a **BA**, I want the commit CTA and clickable status filters placed above the
 - Given I toggle `Create missing...` after a preview has already run, then an inline prompt (`"Setting changed — click Preview to re-check"`) explains why the preview needs refreshing. [UI]
 - Given a mapping import completes inside the modal, then `"Open this hop's mappings"` appears inside the green `.alert--ok` completion banner rather than below the preview table. [UI]
 - Given the template documentation tables and preview rows render, then optional columns without examples display `—` instead of `None`, preview row numbers use `.table__num` (`tabular-nums`), and `/import` shows a skeleton placeholder while loading templates. [UI]
+
+## E19 — Workspace command center & onboarding (MVP2)
+Epic issue [#192](https://github.com/shripathiraman/datamappinggen/issues/192).
+
+### US-1901 Role- and state-aware Workspace command center — P1
+Issue [#193](https://github.com/shripathiraman/datamappinggen/issues/193).
+Milestone: MVP2. Replaces the static placeholder copy on `/` (`HomePage.tsx`) with live workspace metrics, role-based quick actions, interactive scenario cards, and a `.env`-gated, state-aware Admin Sample Data utility.
+As a **BA, engineer, tech lead, viewer, or admin**, I want the Workspace home page (`/`) to show live project progress, blockers, and role-relevant shortcuts so that I can resume work or inspect impact immediately upon sign-in.
+- Given I am signed in (with or without `display_name` set), when `/` loads, then the header greets `Welcome, {display_name || username}` with no trailing comma, uses active present-tense copy, and clicking the `DataMappingGen` brand mark in the top-left rail navigates to `/`. [UI]
+- Given I am an `editor` or `admin`, when I view `/`, then I see primary quick actions (`New project`, `Import spreadsheet`, `Browse catalogue`, `Rules library`, `Impact report`), clickable KPI cards (Projects & Flows, Mapping completeness %, Open questions, Schema drift), and a **Continue working** table of the 5 most recently updated flows with `.table__num` metrics. [API][UI]
+- Given I am a `viewer`, when I view `/`, then I see live KPIs, recent flows, and viewer quick actions (`Global search`, `Impact report`, `Export project`) without dead placeholder text or hidden empty sections. [UI]
+- Given the 5-scenario section renders on desktop and narrow viewports, then cards use an even responsive grid with clean borders (no double bottom borders or missing column dividers) and link either to matching sample flows (when loaded) or start a new flow from that scenario template. [UI]
+- Given `DMG_ENABLE_SAMPLE_DATA=false` in `.env`, when an `admin` views `/`, then the Sample Data utility is hidden; when `DMG_ENABLE_SAMPLE_DATA=true` and `0` non-sample projects exist, it renders as a styled surface card with independent `blueharbor_loaded` and `self_sample_loaded` states, `.alert--ok`/`.alert--error` feedback, and a confirmation `<Dialog>` on `Remove sample data`. [API][UI]
+- Given `DMG_ENABLE_SAMPLE_DATA=true` and `>= 1` non-sample project exists, when an `admin` views `/`, then the Sample Data panel automatically tucks into a collapsible utility footer at the bottom of the page. [UI]

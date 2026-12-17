@@ -30,6 +30,7 @@ class Config(BaseSettings):
     DB_PASSWORD: str | None = None
     ENVIRONMENT: Environment = Environment.PRODUCTION
     APP_VERSION: str = "0.1.0"
+    DMG_ENABLE_SAMPLE_DATA: bool = True
 
     @model_validator(mode="after")
     def _need_db(self) -> "Config":

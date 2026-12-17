@@ -1,10 +1,11 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from src.auth.dependencies import Admin, CurrentUser, DbSession, Writer
-from src.projects import flows, nodes, sample_data, service
+from src.config import settings
+from src.projects import flows, nodes, sample_data, service, workspace
 from src.projects.schemas import (
     FlowClone,
     FlowCreate,
@@ -18,9 +19,18 @@ from src.projects.schemas import (
     ProjectCreate,
     ProjectOut,
     ProjectUpdate,
+    WorkspaceSummary,
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+def _require_sample_data_enabled() -> None:
+    if not settings.DMG_ENABLE_SAMPLE_DATA:
+        raise HTTPException(
+            status_code=403,
+            detail="Sample data is disabled by configuration (DMG_ENABLE_SAMPLE_DATA=false).",
+        )
 
 
 @router.get("/sample-data")
@@ -30,12 +40,14 @@ async def get_sample_data_status(_: Admin, db: DbSession) -> dict[str, int | boo
 
 @router.post("/sample-data")
 async def load_sample_data(_: Admin, db: DbSession) -> dict[str, int | bool]:
+    _require_sample_data_enabled()
     return await sample_data.load_samples(db)
 
 
 @router.post("/sample-data/datamappinggen")
 async def load_datamappinggen_sample_data(_: Admin, db: DbSession) -> dict[str, int | bool]:
     """US-1406: seed the DataMappingGen UI -> API -> DB reference sample project."""
+    _require_sample_data_enabled()
     return await sample_data.load_datamappinggen_sample(db)
 
 
@@ -94,6 +106,12 @@ async def delete_project(
 # --- Flows (US-302) -------------------------------------------------------------------------
 
 flows_router = APIRouter(tags=["flows"])
+
+
+@flows_router.get("/workspace", response_model=WorkspaceSummary)
+async def get_workspace(user: CurrentUser, db: DbSession) -> WorkspaceSummary:
+    """US-1901: role- and state-aware Workspace command center summary."""
+    return await workspace.get_workspace_summary(db, is_admin=user.role == "admin")
 
 
 @flows_router.get("/flows/templates", response_model=list[FlowTemplateOut])
