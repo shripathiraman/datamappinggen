@@ -174,9 +174,6 @@ export function ImpactPage() {
 
   const hasTarget = Boolean(kindParam && idParam);
   const showPicker = !hasTarget || pickerExpanded;
-  const selectedItem = hasTarget
-    ? items?.find((i) => i.entity === kindParam && i.id === idParam)
-    : undefined;
 
   return (
     <div className="page">
@@ -187,115 +184,102 @@ export function ImpactPage() {
         </p>
       </header>
 
-      <section className="panel stack stack--tight" aria-label="Choose a dataset, field, or flow">
-        {!showPicker && hasTarget ? (
-          <div className="impact-picker__collapsed">
-            <div className="impact__subject">
-              <span className="badge">
-                {kindParam === "field" ? "Field" : kindParam === "dataset" ? "Dataset" : "Flow"}
-              </span>
-              <span className="impact-picker__label">
-                {selectedItem ? selectedItem.label : "Target selected"}
-              </span>
+      {showPicker && (
+        <section className="panel stack stack--tight" aria-label="Choose a dataset, field, or flow">
+          <div className="impact-picker__controls">
+            <div className="filters__text">
+              <TextField
+                label="Filter datasets, fields, or flows"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="e.g. customer_id, Customers, or Order sync"
+                autoComplete="off"
+                maxLength={200}
+              />
+              <Search aria-hidden size={18} className="filters__icon" />
             </div>
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={() => setPickerExpanded(true)}
+            <SelectField
+              label="Show"
+              value={entityFilter}
+              onChange={(e) => setEntityFilter(e.target.value as "" | ImpactKind)}
             >
-              Change target
-            </button>
+              <option value="">Datasets, Fields &amp; Flows</option>
+              <option value="dataset">Datasets</option>
+              <option value="field">Fields</option>
+              <option value="flow">Flows</option>
+            </SelectField>
           </div>
-        ) : (
-          <>
-            <div className="impact-picker__controls">
-              <div className="filters__text">
-                <TextField
-                  label="Filter datasets, fields, or flows"
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="e.g. customer_id, Customers, or Order sync"
-                  autoComplete="off"
-                  maxLength={200}
-                />
-                <Search aria-hidden size={18} className="filters__icon" />
-              </div>
-              <SelectField
-                label="Show"
-                value={entityFilter}
-                onChange={(e) => setEntityFilter(e.target.value as "" | ImpactKind)}
+
+          {(fetching || query.trim() !== debounced) && (
+            <p className="muted" role="status" style={{ margin: 0, fontSize: "var(--step--1)" }}>
+              Searching…
+            </p>
+          )}
+
+          {searchError && (
+            <p className="alert alert--error" role="alert">
+              {searchError}
+            </p>
+          )}
+
+          {!fetching && items && items.length === 0 && (
+            <p className="muted">No datasets, fields, or flows matched “{debounced}”.</p>
+          )}
+
+          {items && items.length > 0 && (
+            <>
+              <ul className="impact-picker__list" aria-label="Datasets, fields, and flows">
+                {items.map((item) => {
+                  const selected = idParam === item.id && kindParam === item.entity;
+                  const badgeLabel =
+                    item.entity === "field" ? "Field" : item.entity === "dataset" ? "Dataset" : "Flow";
+                  return (
+                    <li key={`${item.entity}:${item.id}`}>
+                      <button
+                        type="button"
+                        className={selected ? "impact-picker__item impact-picker__item--active" : "impact-picker__item"}
+                        aria-pressed={selected}
+                        onClick={() => selectItem(item)}
+                      >
+                        <span className="impact-picker__label">{item.label}</span>
+                        <span className="badge">{badgeLabel}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {truncated && (
+                <p className="muted" style={{ margin: 0, fontSize: "var(--step--1)" }}>
+                  Showing top {PICKER_LIMIT} matches — refine your search or filter by kind.
+                </p>
+              )}
+            </>
+          )}
+
+          {hasTarget && (
+            <div>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() => setPickerExpanded(false)}
               >
-                <option value="">Datasets, Fields &amp; Flows</option>
-                <option value="dataset">Datasets</option>
-                <option value="field">Fields</option>
-                <option value="flow">Flows</option>
-              </SelectField>
+                Done
+              </button>
             </div>
-
-            {(fetching || query.trim() !== debounced) && (
-              <p className="muted" role="status" style={{ margin: 0, fontSize: "var(--step--1)" }}>
-                Searching…
-              </p>
-            )}
-
-            {searchError && (
-              <p className="alert alert--error" role="alert">
-                {searchError}
-              </p>
-            )}
-
-            {!fetching && items && items.length === 0 && (
-              <p className="muted">No datasets, fields, or flows matched “{debounced}”.</p>
-            )}
-
-            {items && items.length > 0 && (
-              <>
-                <ul className="impact-picker__list" aria-label="Datasets, fields, and flows">
-                  {items.map((item) => {
-                    const selected = idParam === item.id && kindParam === item.entity;
-                    const badgeLabel =
-                      item.entity === "field" ? "Field" : item.entity === "dataset" ? "Dataset" : "Flow";
-                    return (
-                      <li key={`${item.entity}:${item.id}`}>
-                        <button
-                          type="button"
-                          className={selected ? "impact-picker__item impact-picker__item--active" : "impact-picker__item"}
-                          aria-pressed={selected}
-                          onClick={() => selectItem(item)}
-                        >
-                          <span className="impact-picker__label">{item.label}</span>
-                          <span className="badge">{badgeLabel}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {truncated && (
-                  <p className="muted" style={{ margin: 0, fontSize: "var(--step--1)" }}>
-                    Showing top {PICKER_LIMIT} matches — refine your search or filter by kind.
-                  </p>
-                )}
-              </>
-            )}
-
-            {hasTarget && (
-              <div>
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
-                  onClick={() => setPickerExpanded(false)}
-                >
-                  Done
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
       {kindParam && idParam ? (
-        <ImpactReport key={`${kindParam}:${idParam}`} kind={kindParam} id={idParam} showFullPageLink showSubjectHeader />
+        <ImpactReport
+          key={`${kindParam}:${idParam}`}
+          kind={kindParam}
+          id={idParam}
+          showFullPageLink
+          showSubjectHeader
+          onChangeSelection={!showPicker ? () => setPickerExpanded(true) : undefined}
+        />
       ) : (
         <div className="empty">
           <Activity aria-hidden size={22} />
