@@ -57,13 +57,16 @@ export function ImpactReport({
   const [transformFilter, setTransformFilter] = useState(() => searchParams.get("transform") ?? "");
   const [openOnly, setOpenOnly] = useState(() => searchParams.get("open") === "1");
 
-  useEffect(() => {
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
     const raw = searchParams.get("side");
     setSideFilter(raw === "source" || raw === "target" ? raw : "");
     setFlowFilter(searchParams.get("flow") ?? "");
     setTransformFilter(searchParams.get("transform") ?? "");
     setOpenOnly(searchParams.get("open") === "1");
-  }, [searchParams]);
+  }
 
   const updateFilter = useCallback(
     (key: "side" | "flow" | "transform" | "open", value: string) => {
