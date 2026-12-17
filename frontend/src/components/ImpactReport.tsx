@@ -49,15 +49,29 @@ export function ImpactReport({
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
 
-  const rawSide = searchParams.get("side");
-  const sideFilter: "" | "source" | "target" =
-    rawSide === "source" || rawSide === "target" ? rawSide : "";
-  const flowFilter = searchParams.get("flow") ?? "";
-  const transformFilter = searchParams.get("transform") ?? "";
-  const openOnly = searchParams.get("open") === "1";
+  const [sideFilter, setSideFilter] = useState<"" | "source" | "target">(() => {
+    const raw = searchParams.get("side");
+    return raw === "source" || raw === "target" ? raw : "";
+  });
+  const [flowFilter, setFlowFilter] = useState(() => searchParams.get("flow") ?? "");
+  const [transformFilter, setTransformFilter] = useState(() => searchParams.get("transform") ?? "");
+  const [openOnly, setOpenOnly] = useState(() => searchParams.get("open") === "1");
+
+  useEffect(() => {
+    const raw = searchParams.get("side");
+    setSideFilter(raw === "source" || raw === "target" ? raw : "");
+    setFlowFilter(searchParams.get("flow") ?? "");
+    setTransformFilter(searchParams.get("transform") ?? "");
+    setOpenOnly(searchParams.get("open") === "1");
+  }, [searchParams]);
 
   const updateFilter = useCallback(
     (key: "side" | "flow" | "transform" | "open", value: string) => {
+      if (key === "side") setSideFilter(value === "source" || value === "target" ? value : "");
+      else if (key === "flow") setFlowFilter(value);
+      else if (key === "transform") setTransformFilter(value);
+      else setOpenOnly(value === "1");
+
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -119,6 +133,10 @@ export function ImpactReport({
   const hasFilters = Boolean(sideFilter || flowFilter || transformFilter || openOnly);
 
   function clearFilters() {
+    setSideFilter("");
+    setFlowFilter("");
+    setTransformFilter("");
+    setOpenOnly(false);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
