@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
@@ -146,3 +147,70 @@ class FlowOut(FlowSummary):
     project_name: str
     nodes: list[NodeOut]
     hops: list[HopSummary] = Field(description="One per adjacent node pair, in chain order")
+
+
+# --- Workspace Command Center (E19 / US-1901) -----------------------------------------------
+
+
+class SampleDataStatus(CustomModel):
+    loaded: bool
+    project_count: int
+    blueharbor_loaded: bool
+    self_sample_loaded: bool
+    enabled: bool
+
+
+class WorkspaceCounts(CustomModel):
+    projects: int
+    non_sample_projects: int
+    flows: int
+    flows_draft: int
+    flows_done: int
+    completeness_percent: int | None
+    open_questions: int
+    drift_fields: int
+
+
+class WorkspaceRecentFlow(CustomModel):
+    id: uuid.UUID
+    name: str
+    project_id: uuid.UUID
+    project_name: str
+    scenario: int | None
+    status: FlowStatus
+    updated_at: datetime
+    mapped: int
+    not_needed: int
+    total: int
+    completeness_percent: int | None
+    open_questions: int
+
+
+class WorkspaceAttentionFlow(CustomModel):
+    flow_id: uuid.UUID
+    flow_name: str
+    project_id: uuid.UUID
+    project_name: str
+    count: int
+
+
+class WorkspaceAttentionDataset(CustomModel):
+    dataset_id: uuid.UUID
+    dataset_name: str
+    system_name: str
+    count: int
+
+
+class WorkspaceScenarioFlow(CustomModel):
+    flow_id: uuid.UUID
+    flow_name: str
+    project_name: str
+
+
+class WorkspaceSummary(CustomModel):
+    counts: WorkspaceCounts
+    recent_flows: list[WorkspaceRecentFlow]
+    attention_open_questions: list[WorkspaceAttentionFlow]
+    attention_drift_datasets: list[WorkspaceAttentionDataset]
+    scenario_sample_flows: dict[int, WorkspaceScenarioFlow]
+    sample_data: SampleDataStatus | None = None

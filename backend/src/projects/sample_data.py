@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from src.catalogue.models import Dataset, Field, System
+from src.config import settings
 from src.mappings.models import Mapping, MappingSource
 from src.projects.constants import SCENARIO_TEMPLATES, NodeType
 from src.projects.models import Flow, FlowNode, Project
@@ -608,8 +609,30 @@ async def _has_unreferenced_sample_catalogue(db: AsyncSession) -> bool:
 
 async def sample_status(db: AsyncSession) -> dict[str, int | bool]:
     count = await db.scalar(select(func.count()).select_from(Project).where(Project.is_sample)) or 0
+    blueharbor_count = (
+        await db.scalar(
+            select(func.count())
+            .select_from(Project)
+            .where(Project.is_sample, Project.name.like("BlueHarbor Retail%"))
+        )
+        or 0
+    )
+    self_sample_count = (
+        await db.scalar(
+            select(func.count())
+            .select_from(Project)
+            .where(Project.is_sample, Project.name == DMG_SAMPLE_PROJECT_NAME)
+        )
+        or 0
+    )
     loaded = count > 0 or await _has_unreferenced_sample_catalogue(db)
-    return {"loaded": loaded, "project_count": count}
+    return {
+        "loaded": loaded,
+        "project_count": count,
+        "blueharbor_loaded": blueharbor_count > 0,
+        "self_sample_loaded": self_sample_count > 0,
+        "enabled": settings.DMG_ENABLE_SAMPLE_DATA,
+    }
 
 
 async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
