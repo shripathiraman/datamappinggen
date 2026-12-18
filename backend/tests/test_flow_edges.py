@@ -43,16 +43,31 @@ async def test_n_to_1_multi_source_edges_and_mappings(admin: AsyncClient) -> Non
     flow, nodes, fields = await _setup_nodes(admin, 3)
     src1, src2, tgt = nodes[0], nodes[1], nodes[2]
 
+    # The first explicit edge keeps the linear chain (src1 -> src2 -> tgt) as edges.
     r1 = await admin.post(
         f"/api/flows/{flow['id']}/edges",
         json={"source_node_id": src1["id"], "target_node_id": tgt["id"]},
     )
     assert r1.status_code == 201, r1.text
-    r2 = await admin.post(
+    assert {(e["source_node_id"], e["target_node_id"]) for e in r1.json()["edges"]} == {
+        (src1["id"], src2["id"]),
+        (src2["id"], tgt["id"]),
+        (src1["id"], tgt["id"]),
+    }
+    # src2 -> tgt already exists, so it can't be added twice.
+    dup = await admin.post(
         f"/api/flows/{flow['id']}/edges",
         json={"source_node_id": src2["id"], "target_node_id": tgt["id"]},
     )
-    assert r2.status_code == 201, r2.text
+    assert dup.status_code == 409
+    # Drop the unwanted src1 -> src2 link: both sources now converge on tgt (N:1).
+    chain_edge = next(
+        e
+        for e in r1.json()["edges"]
+        if (e["source_node_id"], e["target_node_id"]) == (src1["id"], src2["id"])
+    )
+    r2 = await admin.delete(f"/api/flows/{flow['id']}/edges/{chain_edge['id']}")
+    assert r2.status_code == 200, r2.text
     body = r2.json()
     assert len(body["edges"]) == 2
     assert {(h["source_node_id"], h["target_node_id"]) for h in body["hops"]} == {
@@ -109,7 +124,12 @@ async def test_1_to_n_fan_out_and_cycle_rejection(admin: AsyncClient) -> None:
         json={"source_node_id": src["id"], "target_node_id": tgt2["id"]},
     )
     assert r2.status_code == 201
-    assert len(r2.json()["hops"]) == 2
+    # The seeded chain (src -> tgt1 -> tgt2) plus the fan-out src -> tgt2.
+    assert {(h["source_node_id"], h["target_node_id"]) for h in r2.json()["hops"]} == {
+        (src["id"], tgt1["id"]),
+        (tgt1["id"], tgt2["id"]),
+        (src["id"], tgt2["id"]),
+    }
 
     # Self-loop -> 422
     self_loop = await admin.post(
@@ -151,3 +171,50 @@ async def test_mvp1_linear_flow_backward_compatibility(admin: AsyncClient) -> No
         },
     )
     assert m.status_code == 200
+
+
+async def test_first_edge_on_mapped_linear_flow_keeps_hops_and_mappings(admin: AsyncClient) -> None:
+    """Converting a linear flow to branching must not drop its hops or orphan its mappings."""
+    flow, nodes, fields = await _setup_nodes(admin, 3)
+    a, b, c = nodes
+    m = await admin.put(
+        f"/api/flows/{flow['id']}/hops/{a['id']}/{b['id']}/mappings",
+        json={
+            "rows": [
+                {
+                    "source_field_ids": [fields[0]["id"]],
+                    "target_field_id": fields[1]["id"],
+                    "transform_type": "direct",
+                }
+            ]
+        },
+    )
+    assert m.status_code == 200, m.text
+
+    r = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": a["id"], "target_node_id": c["id"], "edge_label": "direct"},
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    hops = {(h["source_node_id"], h["target_node_id"]): h for h in body["hops"]}
+    assert set(hops) == {(a["id"], b["id"]), (b["id"], c["id"]), (a["id"], c["id"])}
+    assert hops[(a["id"], b["id"])]["mapped"] == 1
+    labels = {(e["source_node_id"], e["target_node_id"]): e["edge_label"] for e in body["edges"]}
+    assert labels[(a["id"], c["id"])] == "direct"
+
+    hop = await admin.get(f"/api/flows/{flow['id']}/hops/{a['id']}/{b['id']}")
+    assert hop.status_code == 200
+    assert hop.json()["mappings"][0]["source_field_ids"] == [fields[0]["id"]]
+
+
+async def test_first_edge_reversing_linear_chain_is_a_cycle(admin: AsyncClient) -> None:
+    """The kept chain counts for cycle checks: c -> a on a -> b -> c is rejected."""
+    flow, nodes, _ = await _setup_nodes(admin, 3)
+    r = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": nodes[2]["id"], "target_node_id": nodes[0]["id"]},
+    )
+    assert r.status_code == 422
+    assert "cycle" in r.json()["detail"].lower()
+    assert (await admin.get(f"/api/flows/{flow['id']}")).json()["edges"] == []

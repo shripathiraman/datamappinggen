@@ -1,7 +1,8 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { ADMIN, apiCall, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, settleAnimations, signIn, unique } from "./helpers";
 
-test("US-1601: N:1 multi-source and 1:N multi-target branching flows render and open branch mappings", async ({ page }) => {
+test("US-1601: N:1 and 1:N branching flows are drawn as a canvas, keep the linear chain and open branch mappings", async ({ page }) => {
   const tok = unique("branch");
   await signIn(page, ADMIN.username, ADMIN.password);
 
@@ -19,46 +20,60 @@ test("US-1601: N:1 multi-source and 1:N multi-target branching flows render and 
   const proj = await apiCall<{ id: string }>(page, "POST", "/projects", { name: `BranchProj ${tok}` });
   const flow = await apiCall<{ id: string }>(page, "POST", `/projects/${proj.id}/flows`, { name: `BranchFlow ${tok}` });
 
+  // Linear chain: Customers -> Accounts -> DimCustomer -> AuditLog
   await apiCall(page, "POST", `/flows/${flow.id}/nodes`, { node_type: "DB", dataset_id: dsCrm.id });
   await apiCall(page, "POST", `/flows/${flow.id}/nodes`, { node_type: "DB", dataset_id: dsBill.id });
   await apiCall(page, "POST", `/flows/${flow.id}/nodes`, { node_type: "DB", dataset_id: dsDim.id });
-  const nodesRes = await apiCall<{ nodes: Array<{ id: string }> }>(page, "POST", `/flows/${flow.id}/nodes`, {
-    node_type: "DB",
-    dataset_id: dsAudit.id,
-  });
-  const [nCrm, nBill, nDim, nAudit] = nodesRes.nodes;
+  await apiCall(page, "POST", `/flows/${flow.id}/nodes`, { node_type: "DB", dataset_id: dsAudit.id });
 
   await page.goto(`/flows/${flow.id}`);
+  // MVP1 linear flow: the chain renders as before.
+  await expect(page.getByRole("list", { name: "Nodes in order" })).toBeVisible();
 
-  // Connect CRM.Customers -> DimCustomer and Billing.Accounts -> DimCustomer (N:1) via UI
+  // Fan out Customers -> AuditLog (1:N) from the Connections dialog's checklist.
   await page.getByRole("button", { name: "Connect nodes" }).click();
-  let dialog = page.getByRole("dialog", { name: "Connect nodes" });
-  await dialog.getByLabel("Source node").selectOption(nCrm!.id);
-  await dialog.getByLabel("Target node").selectOption(nDim!.id);
-  await dialog.getByRole("button", { name: "Connect" }).click();
-  await expect(page.getByRole("list", { name: "Flow connections" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Connections" });
+  await dialog.getByLabel("Node").selectOption({ label: `1. DB · BranchSys ${tok} › Customers ${tok}` });
+  await expect(dialog.getByRole("checkbox", { name: new RegExp(`Accounts ${tok}`) })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: new RegExp(`AuditLog ${tok}`) }).click();
+  await expect(dialog.getByRole("checkbox", { name: new RegExp(`AuditLog ${tok}`) })).toBeChecked();
 
-  await page.getByRole("button", { name: "Connect nodes" }).click();
-  dialog = page.getByRole("dialog", { name: "Connect nodes" });
-  await dialog.getByLabel("Source node").selectOption(nBill!.id);
-  await dialog.getByLabel("Target node").selectOption(nDim!.id);
-  await dialog.getByRole("button", { name: "Connect" }).click();
+  // The rest of the chain was kept, so a loop back to Customers is greyed out.
+  await dialog.getByLabel("Node").selectOption({ label: `4. DB · BranchSys ${tok} › AuditLog ${tok}` });
+  await expect(dialog.getByRole("checkbox", { name: new RegExp(`Customers ${tok}`) })).toBeDisabled();
+  await expect(dialog.getByText("Would loop back to this node").first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
 
-  // Also fan out CRM.Customers -> AuditLog (1:N)
-  await page.getByRole("button", { name: "Connect nodes" }).click();
-  dialog = page.getByRole("dialog", { name: "Connect nodes" });
-  await dialog.getByLabel("Source node").selectOption(nCrm!.id);
-  await dialog.getByLabel("Target node").selectOption(nAudit!.id);
-  await dialog.getByRole("button", { name: "Connect" }).click();
+  // Now drawn as a canvas with four wires: the kept chain plus the fan-out.
+  const canvas = page.getByLabel("Branching flow diagram");
+  await expect(canvas).toBeVisible();
+  await expect(canvas.getByRole("button", { name: /^Hop / })).toHaveCount(4);
+  await expect(page.getByText(/nodes? (isn't|aren't) connected/)).toHaveCount(0);
 
-  const conns = page.getByRole("list", { name: "Flow connections" });
-  await expect(conns.getByRole("listitem")).toHaveCount(3);
+  // N:1: drag Customers' handle onto DimCustomer, so Customers and Accounts both feed it.
+  const handle = canvas.getByRole("button", { name: new RegExp(`Drag to connect from BranchSys ${tok} › Customers ${tok}`) });
+  const target = canvas.locator("[data-node-id]", { hasText: `DimCustomer ${tok}` });
+  await handle.hover();
+  await page.mouse.down();
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 8 });
+  await expect(target).toHaveAttribute("data-over", "true");
+  await page.mouse.up();
+  await expect(canvas.getByRole("button", { name: /^Hop / })).toHaveCount(5);
+  // Connecting opens the new branch's grid.
+  await expect(page.getByRole("heading", { name: /Mappings/ })).toContainText(`DimCustomer ${tok}`);
+  await expect(page).toHaveURL(/src=/);
 
-  // Clicking the 1:N target branch opens its mapping grid
-  await conns.getByRole("button", { name: new RegExp(`Hop ${nCrm ? "1" : ""} to 4`, "i") }).click();
+  // Clicking the 1:N branch's chip opens that branch's grid.
+  await canvas.getByRole("button", { name: new RegExp(`Hop BranchSys ${tok} › Customers ${tok} to BranchSys ${tok} › AuditLog ${tok}`) }).click();
   await expect(page.getByRole("heading", { name: /Mappings/ })).toContainText(`AuditLog ${tok}`);
 
-  // Clicking the second N:1 source branch opens that specific source -> target grid
-  await conns.getByRole("button", { name: /Hop 2 to 3/i }).click();
-  await expect(page.getByRole("heading", { name: /Mappings/ })).toContainText(`Accounts ${tok}`);
+  // A new node in a branching flow starts unconnected and is called out.
+  await apiCall(page, "POST", `/flows/${flow.id}/nodes`, { node_type: "DB", dataset_id: dsAudit.id, label: "Archive" });
+  await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: "1 node isn't connected." })).toBeVisible();
+
+  await settleAnimations(page);
+  const results = await new AxeBuilder({ page }).include(".flow-canvas").analyze();
+  expect(results.violations).toEqual([]);
 });

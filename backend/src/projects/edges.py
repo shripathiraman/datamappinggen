@@ -107,12 +107,18 @@ async def add_edge(db: AsyncSession, flow_id: uuid.UUID, data: EdgeCreate) -> Fl
 
     existing = await flow_edges(db, flow_id)
     existing_pairs = [(e.source_node_id, e.target_node_id) for e in existing]
+    # A linear (MVP1) flow's hops are implicit. Its first explicit edge must not silently drop
+    # them (nor orphan their mappings), so the chain is materialised as edges first.
+    seeded = [] if existing else list(pairwise(await _flow_node_ids(db, flow_id)))
     pair = (data.source_node_id, data.target_node_id)
     if pair in existing_pairs:
         raise EdgeExists()
-    if has_cycle([*existing_pairs, pair]):
+    if has_cycle([*existing_pairs, *seeded, pair]):
         raise InvalidEdge("Adding this edge would create a cycle in the flow.")
 
+    for s, t in seeded:
+        if (s, t) != pair:
+            db.add(FlowEdge(flow_id=flow_id, source_node_id=s, target_node_id=t))
     edge = FlowEdge(
         flow_id=flow_id,
         source_node_id=data.source_node_id,

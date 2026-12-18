@@ -19,6 +19,7 @@ In MVP1, a `Flow` consists of an ordered linear chain of `FlowNode` records (`po
 2. **Introduce `FlowEdge` (Directed Hop Graph):**
    - Replace the strict linear-only adjacency assumption with directed `FlowEdge` records (`flow_id`, `source_node_id`, `target_node_id`, `edge_label`, `condition_expr`), allowing DAG topologies (`N:1` convergence, `1:N` fan-out, and conditional branches) while rejecting cycles on save (`422`).
    - A logical **Hop** is defined by a target `FlowNode` and its incoming `FlowEdge`(s) (or a source-to-target edge pair).
+   - A flow is either implicit (no `FlowEdge` rows: hops are adjacent `position`s) or explicit (hops are exactly its `FlowEdge` rows). *(2026-12-18)* The switch is lossless: the first `POST /flows/{id}/edges` on an implicit flow first materialises the position chain as edges, so existing hops and their mappings survive and the new edge is cycle-checked against them. Nodes that no edge touches have no hops; the UI flags them rather than hiding them.
 3. **Introduce `HopTransformStep` (Dataset-Level Shaping):**
    - Attach an ordered list (`position 1..k`) of `HopTransformStep` records to a hop (`flow_id`, `target_node_id`).
    - Supported `step_type` values: `join`, `filter`, `aggregate`, `split`.

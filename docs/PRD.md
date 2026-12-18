@@ -220,7 +220,7 @@ In addition to shared deployment, OIDC SSO (`E9`), and versioning/approvals (`E1
 - FR-26: Users export a flow, a dataset, or a whole project to .xlsx; the flow export can be re-imported (round trip).
 
 #### Complex Data Mapping & Branching Flows (E16, MVP2)
-- FR-27: Users can connect multiple source nodes into one target node (`N:1`) and one source node into multiple target nodes (`1:N`) with optional branch labels/conditions; cyclic edges are rejected (`422`).
+- FR-27: Users can connect multiple source nodes into one target node (`N:1`) and one source node into multiple target nodes (`1:N`) with optional branch labels/conditions; cyclic edges are rejected (`422`). Adding the first connection to a linear flow keeps its chain hops as explicit edges; branching flows are drawn as a canvas (drag-to-connect, a "Sends data to" checklist per node, and a warning for unconnected nodes).
 - FR-28: Users can attach ordered `HopTransformStep` records (`join`, `filter`, `aggregate`, `split`) to any hop via a dedicated Transform Step drawer; each step stores structured `step_spec` parameters and a required plain-English `summary`.
 - FR-29: In the Mapping Grid, BAs can pick source fields from any incoming source node of the hop (or named outputs from an `aggregate` step) and author `calculate` formulas in the right-hand **Rule & Lineage Inspector** drawer.
 - FR-30: Lineage (`US-702`) and Impact Reports (`US-703`) include fields referenced inside `join` keys, `filter` predicates, `aggregate` group-bys/measures, and `split` routing conditions.
@@ -387,3 +387,4 @@ Dates are not committed. Order of delivery:
 | 0.5 | 2026-12-16 | MVP2 extensions added: E16 (Complex data mapping & branching flows, US-1601 – US-1604, FR-27–FR-30, `FlowEdge`, `HopTransformStep`) and E17 (Reusable transformation & lookup library, US-1701 – US-1704, FR-31–FR-35, `MappingRule`, `MappingRuleVersion`) |
 | 0.6 | 2026-12-16 | MVP2 extension added: E18 (Flexible Excel/CSV import & reusable import profiles, US-1801 – US-1804, FR-36–FR-39, `ImportProfile`, ADR-0007) |
 | 0.7 | 2026-12-17 | Added MVP2 extension: E19 / US-1901 (role- & state-aware Workspace command center & onboarding, FR-40–FR-41) |
+| 0.8 | 2026-12-18 | US-1601 review: FR-27 now keeps a linear flow's chain when the first connection is added, and specifies the branching flow canvas, Connections checklist and unconnected-node warning |

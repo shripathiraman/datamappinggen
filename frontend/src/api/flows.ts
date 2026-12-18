@@ -54,3 +54,29 @@ export function incompleteHops(nodes: FlowNode[], hops: FlowHop[], edges?: FlowE
     .map(([source, target]) => ({ source, target, hop: hops.find((h) => h.source_node_id === source.id && h.target_node_id === target.id) }))
     .filter(({ hop }) => !hop || !hopComplete(hop));
 }
+
+/** US-1601: the flow's hops as [source id, target id] pairs (explicit edges or the linear chain). */
+export const hopPairs = (nodes: FlowNode[], edges?: FlowEdge[]): [string, string][] =>
+  flowHops(nodes, edges).map(([s, t]) => [s.id, t.id]);
+
+/** US-1601: true when `from -> to` would close a loop over `pairs`. */
+export function wouldLoop(pairs: [string, string][], from: string, to: string): boolean {
+  if (from === to) return true;
+  const seen = new Set<string>();
+  const stack = [to];
+  while (stack.length > 0) {
+    const x = stack.pop()!;
+    if (x === from) return true;
+    if (seen.has(x)) continue;
+    seen.add(x);
+    for (const [s, t] of pairs) if (s === x) stack.push(t);
+  }
+  return false;
+}
+
+/** US-1601: nodes of a branching flow that no connection touches (they have no hops to map). */
+export function unconnectedNodes(nodes: FlowNode[], edges?: FlowEdge[]): FlowNode[] {
+  if (!edges || edges.length === 0) return [];
+  const linked = new Set(edges.flatMap((e) => [e.source_node_id, e.target_node_id]));
+  return nodes.filter((n) => !linked.has(n.id));
+}

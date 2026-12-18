@@ -522,6 +522,10 @@ As a **BA or architect**, I want to connect multiple source nodes into one targe
 - Given one source node connected to two target nodes (`1:N`), when I click either branch in the flow diagram, then the mapping grid opens for that specific target branch. [UI]
 - Given an edge that would create a cycle (`A -> B -> A`), when submitted to the API, then it is rejected with `422` and a clear cycle message. [API]
 - Given an existing MVP1 linear flow with no explicit edges, when opened in MVP2, then it renders and functions identically to MVP1. [API][UI]
+- Given a linear flow (with or without mappings), when the first connection is added, then its existing chain hops are kept as explicit edges, so no hop or mapping is silently dropped; a connection that would reverse the chain is rejected as a cycle (`422`). [API] *(added 2026-12-18 after review)*
+- Given a branching flow, then the flow diagram draws each connection as a wire between node cards, each wire carries its hop's completeness chip that opens that hop's grid, and a writer can connect two nodes by dragging from a node's handle onto another node (invalid drops such as loops are greyed out while dragging). [UI] *(added 2026-12-18)*
+- Given any flow, when a writer opens **Connections** (from "Connect nodes" or a node's connections button), then a "Sends data to" checklist adds or removes that node's connections; choices that would loop are disabled with the reason, and removing a hop with mappings asks for confirmation first. [UI] *(added 2026-12-18)*
+- Given a branching flow with nodes that no connection touches, then those nodes are shown in a "Not connected" tray and a warning names them, since they cannot be mapped and do not count toward completeness. [UI] *(added 2026-12-18)*
 
 ### US-1602 Dedicated hop transform steps (Join, Filter, Aggregate, Split) — P0
 Issue [#169](https://github.com/shripathiraman/datamappinggen/issues/169).
