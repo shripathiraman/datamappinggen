@@ -1,0 +1,153 @@
+"""US-1601: Multi-source (N:1) and multi-target (1:N) flow topologies."""
+
+from httpx import AsyncClient
+
+
+async def _setup_nodes(client: AsyncClient, count: int = 3) -> tuple[dict, list[dict], list[dict]]:
+    sys = (await client.post("/api/systems", json={"name": "EdgeSys", "kind": "database"})).json()
+    datasets = []
+    fields = []
+    for i in range(count):
+        ds = (
+            await client.post(
+                f"/api/systems/{sys['id']}/datasets",
+                json={"name": f"DS_{i}", "kind": "table"},
+            )
+        ).json()
+        f = (
+            await client.post(
+                f"/api/datasets/{ds['id']}/fields",
+                json={"path": f"col_{i}", "data_type": "VARCHAR(40)"},
+            )
+        ).json()
+        datasets.append(ds)
+        fields.append(f)
+
+    proj = (await client.post("/api/projects", json={"name": "EdgeProj"})).json()
+    flow = (
+        await client.post(f"/api/projects/{proj['id']}/flows", json={"name": "BranchFlow"})
+    ).json()
+    nodes = []
+    for i, ds in enumerate(datasets):
+        r = await client.post(
+            f"/api/flows/{flow['id']}/nodes",
+            json={"node_type": "DB", "dataset_id": ds["id"], "label": f"Node {i}"},
+        )
+        assert r.status_code == 201, r.text
+        nodes = r.json()["nodes"]
+    return flow, nodes, fields
+
+
+async def test_n_to_1_multi_source_edges_and_mappings(admin: AsyncClient) -> None:
+    """AC1: two source nodes connected into one target node save both edges and mappings."""
+    flow, nodes, fields = await _setup_nodes(admin, 3)
+    src1, src2, tgt = nodes[0], nodes[1], nodes[2]
+
+    r1 = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": src1["id"], "target_node_id": tgt["id"]},
+    )
+    assert r1.status_code == 201, r1.text
+    r2 = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": src2["id"], "target_node_id": tgt["id"]},
+    )
+    assert r2.status_code == 201, r2.text
+    body = r2.json()
+    assert len(body["edges"]) == 2
+    assert {(h["source_node_id"], h["target_node_id"]) for h in body["hops"]} == {
+        (src1["id"], tgt["id"]),
+        (src2["id"], tgt["id"]),
+    }
+
+    # Save mappings on both incoming edges without data loss.
+    m1 = await admin.put(
+        f"/api/flows/{flow['id']}/hops/{src1['id']}/{tgt['id']}/mappings",
+        json={
+            "rows": [
+                {
+                    "source_field_ids": [fields[0]["id"]],
+                    "target_field_id": fields[2]["id"],
+                    "transform_type": "direct",
+                }
+            ]
+        },
+    )
+    assert m1.status_code == 200, m1.text
+    m2 = await admin.put(
+        f"/api/flows/{flow['id']}/hops/{src2['id']}/{tgt['id']}/mappings",
+        json={
+            "rows": [
+                {
+                    "source_field_ids": [fields[1]["id"]],
+                    "target_field_id": fields[2]["id"],
+                    "transform_type": "direct",
+                }
+            ]
+        },
+    )
+    assert m2.status_code == 200, m2.text
+
+    hop1 = await admin.get(f"/api/flows/{flow['id']}/hops/{src1['id']}/{tgt['id']}")
+    hop2 = await admin.get(f"/api/flows/{flow['id']}/hops/{src2['id']}/{tgt['id']}")
+    assert hop1.json()["mappings"][0]["source_field_ids"] == [fields[0]["id"]]
+    assert hop2.json()["mappings"][0]["source_field_ids"] == [fields[1]["id"]]
+
+
+async def test_1_to_n_fan_out_and_cycle_rejection(admin: AsyncClient) -> None:
+    """AC2 & AC3: 1:N fan-out creates separate hops; cycles are rejected with 422."""
+    flow, nodes, _ = await _setup_nodes(admin, 3)
+    src, tgt1, tgt2 = nodes[0], nodes[1], nodes[2]
+
+    r1 = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": src["id"], "target_node_id": tgt1["id"]},
+    )
+    assert r1.status_code == 201
+    r2 = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": src["id"], "target_node_id": tgt2["id"]},
+    )
+    assert r2.status_code == 201
+    assert len(r2.json()["hops"]) == 2
+
+    # Self-loop -> 422
+    self_loop = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": src["id"], "target_node_id": src["id"]},
+    )
+    assert self_loop.status_code == 422
+
+    # Cycle tgt1 -> src (when src -> tgt1 exists) -> 422 with clear cycle message
+    cyc = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": tgt1["id"], "target_node_id": src["id"]},
+    )
+    assert cyc.status_code == 422
+    assert "cycle" in cyc.json()["detail"].lower()
+
+
+async def test_mvp1_linear_flow_backward_compatibility(admin: AsyncClient) -> None:
+    """AC4: linear flow with no explicit edges behaves identically to MVP1."""
+    flow, nodes, fields = await _setup_nodes(admin, 2)
+    fetched = await admin.get(f"/api/flows/{flow['id']}")
+    assert fetched.status_code == 200
+    body = fetched.json()
+    assert body["edges"] == []
+    assert len(body["hops"]) == 1
+    assert body["hops"][0]["source_node_id"] == nodes[0]["id"]
+    assert body["hops"][0]["target_node_id"] == nodes[1]["id"]
+
+    m = await admin.put(
+        f"/api/flows/{flow['id']}/hops/{nodes[0]['id']}/{nodes[1]['id']}/mappings",
+        json={
+            "rows": [
+                {
+                    "source_field_ids": [fields[0]["id"]],
+                    "target_field_id": fields[1]["id"],
+                    "transform_type": "direct",
+                }
+            ]
+        },
+    )
+    assert m.status_code == 200

@@ -1,0 +1,183 @@
+"""US-1601: directed edges of a flow (N:1, 1:N, DAG validation, cycle rejection)."""
+
+import uuid
+from collections import defaultdict
+from collections.abc import Iterable
+from itertools import pairwise
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.mappings import queries
+from src.projects.exceptions import (
+    EdgeExists,
+    EdgeNotFound,
+    FlowNotFound,
+    InvalidEdge,
+    NodeChangeDropsMappings,
+)
+from src.projects.models import Flow, FlowEdge, FlowNode
+from src.projects.schemas import EdgeCreate, EdgeOut
+
+Pair = tuple[uuid.UUID, uuid.UUID]
+
+
+def has_cycle(pairs: Iterable[Pair]) -> bool:
+    """Return True if the directed graph formed by ``pairs`` contains a cycle."""
+    adj: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+    nodes: set[uuid.UUID] = set()
+    for s, t in pairs:
+        adj[s].append(t)
+        nodes.add(s)
+        nodes.add(t)
+
+    # 0 = unvisited, 1 = visiting (on current stack), 2 = done
+    state: dict[uuid.UUID, int] = {}
+
+    def dfs(u: uuid.UUID) -> bool:
+        state[u] = 1
+        for v in adj.get(u, ()):
+            st = state.get(v, 0)
+            if st == 1:
+                return True
+            if st == 0 and dfs(v):
+                return True
+        state[u] = 2
+        return False
+
+    return any(state.get(n, 0) == 0 and dfs(n) for n in nodes)
+
+
+async def flow_edges(db: AsyncSession, flow_id: uuid.UUID) -> list[FlowEdge]:
+    return list(
+        await db.scalars(
+            select(FlowEdge)
+            .where(FlowEdge.flow_id == flow_id)
+            .order_by(FlowEdge.created_at, FlowEdge.id)
+        )
+    )
+
+
+async def edge_outs(db: AsyncSession, flow_id: uuid.UUID) -> list[EdgeOut]:
+    rows = await flow_edges(db, flow_id)
+    return [
+        EdgeOut(
+            id=e.id,
+            source_node_id=e.source_node_id,
+            target_node_id=e.target_node_id,
+            edge_label=e.edge_label,
+            condition_expr=e.condition_expr,
+        )
+        for e in rows
+    ]
+
+
+async def _lock_flow(db: AsyncSession, flow_id: uuid.UUID) -> Flow:
+    flow = await db.scalar(select(Flow).where(Flow.id == flow_id).with_for_update())
+    if flow is None:
+        raise FlowNotFound()
+    return flow
+
+
+async def _flow_node_ids(db: AsyncSession, flow_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        await db.scalars(
+            select(FlowNode.id).where(FlowNode.flow_id == flow_id).order_by(FlowNode.position)
+        )
+    )
+
+
+async def _guard_pairs(db: AsyncSession, pairs: set[Pair], confirm: int | None) -> None:
+    if not pairs:
+        return
+    mappings = await queries.mappings_between(db, pairs)
+    if mappings and confirm != len(mappings):
+        await db.rollback()
+        raise NodeChangeDropsMappings(mappings)
+    await queries.delete_mappings_between(db, pairs)
+
+
+async def add_edge(db: AsyncSession, flow_id: uuid.UUID, data: EdgeCreate) -> FlowEdge:
+    await _lock_flow(db, flow_id)
+    if data.source_node_id == data.target_node_id:
+        raise InvalidEdge("A node cannot connect to itself.")
+    node_ids = set(await _flow_node_ids(db, flow_id))
+    if data.source_node_id not in node_ids or data.target_node_id not in node_ids:
+        raise InvalidEdge("Both source and target nodes must belong to this flow.")
+
+    existing = await flow_edges(db, flow_id)
+    existing_pairs = [(e.source_node_id, e.target_node_id) for e in existing]
+    pair = (data.source_node_id, data.target_node_id)
+    if pair in existing_pairs:
+        raise EdgeExists()
+    if has_cycle([*existing_pairs, pair]):
+        raise InvalidEdge("Adding this edge would create a cycle in the flow.")
+
+    edge = FlowEdge(
+        flow_id=flow_id,
+        source_node_id=data.source_node_id,
+        target_node_id=data.target_node_id,
+        edge_label=data.edge_label,
+        condition_expr=data.condition_expr,
+    )
+    db.add(edge)
+    await db.commit()
+    return edge
+
+
+async def set_edges(
+    db: AsyncSession, flow_id: uuid.UUID, edges_in: list[EdgeCreate], *, confirm: int | None
+) -> None:
+    await _lock_flow(db, flow_id)
+    ordered_nodes = await _flow_node_ids(db, flow_id)
+    node_ids = set(ordered_nodes)
+
+    new_pairs_list: list[Pair] = []
+    seen: set[Pair] = set()
+    for item in edges_in:
+        if item.source_node_id == item.target_node_id:
+            raise InvalidEdge("A node cannot connect to itself.")
+        if item.source_node_id not in node_ids or item.target_node_id not in node_ids:
+            raise InvalidEdge("Both source and target nodes must belong to this flow.")
+        pair = (item.source_node_id, item.target_node_id)
+        if pair in seen:
+            raise InvalidEdge("Duplicate edge in request.")
+        seen.add(pair)
+        new_pairs_list.append(pair)
+
+    if has_cycle(new_pairs_list):
+        raise InvalidEdge("These edges would create a cycle in the flow.")
+
+    existing = await flow_edges(db, flow_id)
+    old_pairs = (
+        {(e.source_node_id, e.target_node_id) for e in existing}
+        if existing
+        else set(pairwise(ordered_nodes))
+    )
+    gone = old_pairs - seen
+    await _guard_pairs(db, gone, confirm)
+
+    await db.execute(delete(FlowEdge).where(FlowEdge.flow_id == flow_id))
+    for item in edges_in:
+        db.add(
+            FlowEdge(
+                flow_id=flow_id,
+                source_node_id=item.source_node_id,
+                target_node_id=item.target_node_id,
+                edge_label=item.edge_label,
+                condition_expr=item.condition_expr,
+            )
+        )
+    await db.commit()
+
+
+async def delete_edge(
+    db: AsyncSession, flow_id: uuid.UUID, edge_id: uuid.UUID, *, confirm: int | None
+) -> None:
+    await _lock_flow(db, flow_id)
+    edge = await db.get(FlowEdge, edge_id)
+    if edge is None or edge.flow_id != flow_id:
+        raise EdgeNotFound()
+    await _guard_pairs(db, {(edge.source_node_id, edge.target_node_id)}, confirm)
+    await db.delete(edge)
+    await db.commit()

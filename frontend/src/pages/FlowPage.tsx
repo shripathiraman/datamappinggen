@@ -17,6 +17,7 @@ import { api, errorText } from "../api/client";
 import {
   FLOW_STATUS_LABEL,
   type Flow,
+  type FlowEdge,
   type FlowNode,
   type FlowStatus,
   type FlowTemplate,
@@ -62,6 +63,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
       null,
   );
   const [cloning, setCloning] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const navigate = useNavigate();
   const [flow, setFlow] = useState<Flow | null>(null);
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
@@ -99,11 +101,13 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const [params, setParams] = useSearchParams();
   const impactOrigin = useImpactOrigin();
   const mappingsHeading = useRef<HTMLHeadingElement>(null);
-  const openHop = (targetNodeId: string) => {
+  const openHop = (targetNodeId: string, sourceNodeId?: string) => {
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
         next.set("hop", targetNodeId);
+        if (sourceNodeId) next.set("src", sourceNodeId);
+        else next.delete("src");
         next.delete("mapping");
         return next;
       },
@@ -112,14 +116,25 @@ function FlowDetail({ flowId }: { flowId: string }) {
     mappingsHeading.current?.scrollIntoView({ block: "start" });
     mappingsHeading.current?.focus({ preventScroll: true });
   };
+  const deleteEdge = (edge: FlowEdge) => {
+    if (!flow) return;
+    void moves.run((confirm) => {
+      const qs = confirm === undefined ? "" : `?confirm=${confirm}`;
+      return api<Flow>(`/flows/${flow.id}/edges/${edge.id}${qs}`, { method: "DELETE" });
+    }, "Removed connection.");
+  };
   // US-405: bumped after each grid save so the Open questions list reloads.
   const [mappingSaves, setMappingSaves] = useState(0);
   const onMappingSaved = useCallback(() => setMappingSaves((n) => n + 1), []);
   const onCounts = useCallback(
-    (targetNodeId: string, mapped: number, notNeeded: number, total: number) => {
+    (targetNodeId: string, mapped: number, notNeeded: number, total: number, sourceNodeId?: string) => {
       setFlow((f) => {
         if (!f) return f;
-        const hop = f.hops.find((h) => h.target_node_id === targetNodeId);
+        const hop = f.hops.find(
+          (h) =>
+            h.target_node_id === targetNodeId &&
+            (!sourceNodeId || h.source_node_id === sourceNodeId),
+        );
         if (
           !hop ||
           (hop.mapped === mapped &&
@@ -249,13 +264,24 @@ function FlowDetail({ flowId }: { flowId: string }) {
               Nodes
             </h2>
             {canWrite && (
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => openNode("new")}
-              >
-                Add node
-              </button>
+              <div className="actions">
+                {flow.nodes.length >= 2 && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    onClick={() => setConnecting(true)}
+                  >
+                    Connect nodes
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => openNode("new")}
+                >
+                  Add node
+                </button>
+              </div>
             )}
           </div>
           {moves.error && (
@@ -278,18 +304,21 @@ function FlowDetail({ flowId }: { flowId: string }) {
           ) : (
             <NodeChain
               nodes={flow.nodes}
+              edges={flow.edges}
               edit={
                 canWrite
                   ? {
                       onEdit: openNode,
                       onMove: move,
+                      onDeleteEdge: deleteEdge,
                       busy: moves.busy || moves.pending !== null,
                     }
                   : undefined
               }
               hops={{
                 counts: flow.hops,
-                selected: selectedHop(flow.nodes, params.get("hop"))?.[1].id,
+                selected: selectedHop(flow.nodes, params.get("hop"), flow.edges, params.get("src"))?.[1].id,
+                selectedSource: params.get("src") ?? undefined,
                 onOpen: openHop,
               }}
             />
@@ -314,6 +343,23 @@ function FlowDetail({ flowId }: { flowId: string }) {
           onCounts={onCounts}
           onSaved={onMappingSaved}
         />
+      )}
+
+      {flow && (
+        <Dialog
+          open={connecting}
+          title="Connect nodes"
+          onClose={() => setConnecting(false)}
+        >
+          <ConnectNodesForm
+            flow={flow}
+            onConnected={(updated) => {
+              setFlow(updated);
+              setConnecting(false);
+            }}
+            onCancel={() => setConnecting(false)}
+          />
+        </Dialog>
       )}
 
       <Dialog
@@ -626,6 +672,122 @@ function CloneForm({
           disabled={busy || projects === null}
         >
           {busy ? "Cloning…" : "Clone flow"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** US-1601: Connect a source node to a target node, creating N:1 or 1:N edges. */
+function ConnectNodesForm({
+  flow,
+  onConnected,
+  onCancel,
+}: {
+  flow: Flow;
+  onConnected: (updated: Flow) => void;
+  onCancel: () => void;
+}) {
+  const [sourceId, setSourceId] = useState(flow.nodes[0]?.id ?? "");
+  const [targetId, setTargetId] = useState(flow.nodes[1]?.id ?? flow.nodes[0]?.id ?? "");
+  const [edgeLabel, setEdgeLabel] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const label = (n: FlowNode) =>
+    n.dataset ? `${n.position}. ${n.dataset.system_name} › ${n.dataset.name}` : `${n.position}. ${n.label || n.node_type}`;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const hasMappedLinear =
+        flow.edges.length === 0 &&
+        flow.hops.some((h) => h.mapped > 0 || h.not_needed > 0);
+      let updated: Flow;
+      if (hasMappedLinear) {
+        const linearEdges = flow.hops.map((h) => ({
+          source_node_id: h.source_node_id,
+          target_node_id: h.target_node_id,
+        }));
+        const already = linearEdges.some(
+          (x) => x.source_node_id === sourceId && x.target_node_id === targetId,
+        );
+        const edges = already
+          ? linearEdges
+          : [
+              ...linearEdges,
+              {
+                source_node_id: sourceId,
+                target_node_id: targetId,
+                edge_label: edgeLabel.trim() || null,
+              },
+            ];
+        updated = await api<Flow>(`/flows/${flow.id}/edges`, {
+          method: "PUT",
+          body: { edges },
+        });
+      } else {
+        updated = await api<Flow>(`/flows/${flow.id}/edges`, {
+          method: "POST",
+          body: {
+            source_node_id: sourceId,
+            target_node_id: targetId,
+            edge_label: edgeLabel.trim() || null,
+          },
+        });
+      }
+      onConnected(updated);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={(e) => void submit(e)}>
+      {error && (
+        <p className="alert alert--error" role="alert">
+          {error}
+        </p>
+      )}
+      <SelectField
+        label="Source node"
+        value={sourceId}
+        onChange={(e) => setSourceId(e.target.value)}
+      >
+        {flow.nodes.map((n) => (
+          <option key={n.id} value={n.id}>
+            {label(n)}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        label="Target node"
+        value={targetId}
+        onChange={(e) => setTargetId(e.target.value)}
+      >
+        {flow.nodes.map((n) => (
+          <option key={n.id} value={n.id}>
+            {label(n)}
+          </option>
+        ))}
+      </SelectField>
+      <TextField
+        label="Branch label (optional)"
+        value={edgeLabel}
+        onChange={(e) => setEdgeLabel(e.target.value)}
+        placeholder="e.g. primary, fallback"
+        maxLength={128}
+      />
+      <div className="actions">
+        <button type="button" className="btn btn--secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn--primary" disabled={busy}>
+          {busy ? "Connecting…" : "Connect"}
         </button>
       </div>
     </form>

@@ -31,7 +31,7 @@ from src.mappings.schemas import (
     OpenQuestion,
 )
 from src.projects.exceptions import FlowNotFound, NodeNotFound
-from src.projects.models import Flow, FlowNode
+from src.projects.models import Flow, FlowEdge, FlowNode
 from src.projects.nodes import node_outs
 
 
@@ -57,7 +57,20 @@ async def _hop_nodes(
     source, target = found.get(source_id), found.get(target_id)
     if source is None or target is None:
         raise NodeNotFound()
-    if target.position != source.position + 1:  # AC3
+    has_explicit = (
+        await db.scalar(select(FlowEdge.id).where(FlowEdge.flow_id == flow_id).limit(1))
+    ) is not None
+    if has_explicit:
+        edge_id = await db.scalar(
+            select(FlowEdge.id).where(
+                FlowEdge.flow_id == flow_id,
+                FlowEdge.source_node_id == source_id,
+                FlowEdge.target_node_id == target_id,
+            )
+        )
+        if edge_id is None:
+            raise NotAdjacent()
+    elif target.position != source.position + 1:  # AC3
         raise NotAdjacent()
     return source, target
 

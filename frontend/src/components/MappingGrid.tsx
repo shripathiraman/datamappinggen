@@ -108,7 +108,7 @@ interface SectionProps {
   flow: Flow;
   canWrite: boolean;
   /** The grid's live counts for a hop, so the diagram follows edits made here. */
-  onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number) => void;
+  onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number, sourceNodeId?: string) => void;
   /** Called after each save the server confirmed, so the flow's Open questions list can follow. */
   onSaved?: () => void;
 }
@@ -119,7 +119,7 @@ interface SectionProps {
  */
 export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(function MappingSection({ flow, canWrite, onCounts, onSaved }, headingRef) {
   const [params] = useSearchParams();
-  const selected = selectedHop(flow.nodes, params.get("hop"));
+  const selected = selectedHop(flow.nodes, params.get("hop"), flow.edges, params.get("src"));
   const highlight = params.get("mapping");
   // US-503: import a mappings file into the selected hop; each import reloads the grid.
   const [importing, setImporting] = useState(false);
@@ -188,7 +188,7 @@ interface GridProps {
   target: FlowNode;
   canWrite: boolean;
   highlight: string | null;
-  onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number) => void;
+  onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number, sourceNodeId?: string) => void;
   onSaved?: () => void;
   /** US-503: bumped after a file import; reloads the hop in place so unsaved drafts survive. */
   reload?: number;
@@ -253,8 +253,8 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   const notNeededCount = leafMappings.filter((m) => m.transform_type === "not_needed").length;
   const mappedCount = leafMappings.length - notNeededCount;
   useEffect(() => {
-    if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, notNeededCount, leaves.length);
-  }, [hop, mappedCount, notNeededCount, leaves.length, target.id, source.dataset, target.dataset, onCounts]);
+    if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, notNeededCount, leaves.length, source.id);
+  }, [hop, mappedCount, notNeededCount, leaves.length, target.id, source.id, source.dataset, target.dataset, onCounts]);
 
   const valueFor = (id: string): RowValue => drafts.get(id) ?? valueOf(mappings.get(id));
 

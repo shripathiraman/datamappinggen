@@ -1,6 +1,6 @@
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Database, FileText, Monitor, Pencil, Webhook, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Database, FileText, Monitor, Pencil, Trash2, Webhook, type LucideIcon } from "lucide-react";
 import { hopComplete } from "../api/flows";
-import type { FlowHop, FlowNode, NodeType } from "../api/types";
+import type { FlowEdge, FlowHop, FlowNode, NodeType } from "../api/types";
 
 const NODE_ICON: Record<NodeType, LucideIcon> = {
   UI: Monitor,
@@ -19,6 +19,7 @@ interface Edit {
   onEdit: (node: FlowNode) => void;
   /** Move a node one step earlier (-1) or later (+1). */
   onMove: (node: FlowNode, by: -1 | 1) => void;
+  onDeleteEdge?: (edge: FlowEdge) => void;
   busy: boolean;
 }
 
@@ -26,15 +27,143 @@ interface Hops {
   counts: FlowHop[];
   /** Target node id of the hop whose grid is open. */
   selected: string | undefined;
-  onOpen: (targetNodeId: string) => void;
+  /** Optional source node id when multiple incoming edges target the same node (N:1). */
+  selectedSource?: string | undefined;
+  onOpen: (targetNodeId: string, sourceNodeId?: string) => void;
+}
+
+function nodeShortLabel(n: FlowNode): string {
+  return n.dataset ? `${n.dataset.system_name} › ${n.dataset.name}` : n.label || `${n.position}. ${n.node_type}`;
+}
+
+/** Group nodes into topological layers for branching DAG flows (US-1601). */
+function dagLayers(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[][] {
+  const depth = new Map<string, number>(nodes.map((n) => [n.id, 0]));
+  for (let pass = 0; pass < nodes.length; pass++) {
+    let changed = false;
+    for (const e of edges) {
+      const sd = depth.get(e.source_node_id) ?? 0;
+      const td = depth.get(e.target_node_id) ?? 0;
+      if (sd + 1 > td) {
+        depth.set(e.target_node_id, sd + 1);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  const maxDepth = Math.max(0, ...depth.values());
+  const layers: FlowNode[][] = Array.from({ length: maxDepth + 1 }, () => []);
+  for (const n of nodes) {
+    layers[depth.get(n.id) ?? 0]!.push(n);
+  }
+  return layers.filter((l) => l.length > 0);
 }
 
 /**
- * US-302/303/304: the flow's nodes, left to right in position order, with each hop's
- * "done / total target fields" (US-403: mapped or not needed) between them; a hop opens its mapping grid.
- * Writers get edit and move buttons.
+ * US-302/303/304/1601: the flow's nodes, left to right in position order (MVP1 linear), or
+ * layered DAG + directed edge hops when explicit edges exist (N:1 / 1:N).
  */
-export function NodeChain({ nodes, edit, hops }: { nodes: FlowNode[]; edit?: Edit; hops?: Hops }) {
+export function NodeChain({
+  nodes,
+  edges,
+  edit,
+  hops,
+}: {
+  nodes: FlowNode[];
+  edges?: FlowEdge[];
+  edit?: Edit;
+  hops?: Hops;
+}) {
+  if (edges && edges.length > 0) {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const layers = dagLayers(nodes, edges);
+    return (
+      <div className="dag" aria-label="Branching flow topology">
+        <div className="dag__layers">
+          {layers.map((layer, li) => (
+            <div key={li} className="dag__layer">
+              {layer.map((n) => {
+                const Icon = NODE_ICON[n.node_type];
+                return (
+                  <div key={n.id} className="chain__node">
+                    <span className="chain__pos">{n.position}</span>
+                    <span className="chain__type">
+                      <Icon aria-hidden size={18} />
+                      {n.node_type}
+                    </span>
+                    {n.dataset ? (
+                      <span className="chain__label">
+                        {n.dataset.system_name} › <strong>{n.dataset.name}</strong>
+                      </span>
+                    ) : (
+                      <span className="chain__dataset">No dataset yet</span>
+                    )}
+                    {n.label && <span className="chain__dataset">{n.label}</span>}
+                    {edit && (
+                      <span className="chain__tools">
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--icon"
+                          aria-label={`Edit node ${n.position}`}
+                          onClick={() => edit.onEdit(n)}
+                        >
+                          <Pencil aria-hidden size={16} />
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <div className="dag__edges" role="list" aria-label="Flow connections">
+          {edges.map((edge) => {
+            const source = byId.get(edge.source_node_id);
+            const target = byId.get(edge.target_node_id);
+            if (!source || !target) return null;
+            const count = hops?.counts.find(
+              (h) => h.source_node_id === source.id && h.target_node_id === target.id,
+            );
+            const isSelected =
+              hops?.selected === target.id &&
+              (!hops.selectedSource || hops.selectedSource === source.id);
+            return (
+              <div key={edge.id} className="dag__edge" role="listitem">
+                <span className="dag__edge-endpoints">
+                  <span>{nodeShortLabel(source)}</span>
+                  <ArrowRight aria-hidden size={14} />
+                  <span>{nodeShortLabel(target)}</span>
+                  {edge.edge_label && <span className="badge">{edge.edge_label}</span>}
+                </span>
+                {hops && (
+                  <HopButton
+                    source={source}
+                    target={target}
+                    count={count}
+                    selected={isSelected}
+                    onOpen={(tid) => hops.onOpen(tid, source.id)}
+                  />
+                )}
+                {edit?.onDeleteEdge && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--icon"
+                    aria-label={`Remove connection ${nodeShortLabel(source)} to ${nodeShortLabel(target)}`}
+                    disabled={edit.busy}
+                    onClick={() => edit.onDeleteEdge!(edge)}
+                  >
+                    <Trash2 aria-hidden size={16} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <ol className="chain" aria-label="Nodes in order">
       {nodes.map((n, i) => {

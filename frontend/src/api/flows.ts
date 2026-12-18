@@ -1,4 +1,4 @@
-import type { FlowHop, FlowNode, FlowTemplate } from "./types";
+import type { FlowEdge, FlowHop, FlowNode, FlowTemplate } from "./types";
 
 /** "1. UI → API → DB inside one app", or "Blank" for a flow without a template. */
 export const scenarioLabel = (scenario: number | null, templates: FlowTemplate[] | null) => {
@@ -7,8 +7,18 @@ export const scenarioLabel = (scenario: number | null, templates: FlowTemplate[]
   return t ? `${scenario}. ${t.name}` : `Scenario ${scenario}`;
 };
 
-/** The flow's hops (node N → node N+1), in chain order. */
-export function flowHops(nodes: FlowNode[]): [FlowNode, FlowNode][] {
+/** The flow's hops: explicit directed edges when present, else adjacent nodes in chain order. */
+export function flowHops(nodes: FlowNode[], edges?: FlowEdge[]): [FlowNode, FlowNode][] {
+  if (edges && edges.length > 0) {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const pairs: [FlowNode, FlowNode][] = [];
+    for (const e of edges) {
+      const s = byId.get(e.source_node_id);
+      const t = byId.get(e.target_node_id);
+      if (s && t) pairs.push([s, t]);
+    }
+    return pairs;
+  }
   const pairs: [FlowNode, FlowNode][] = [];
   nodes.forEach((t, i) => {
     const s = nodes[i - 1];
@@ -17,9 +27,18 @@ export function flowHops(nodes: FlowNode[]): [FlowNode, FlowNode][] {
   return pairs;
 }
 
-/** The hop named by `?hop=<target node id>`, else the first one. */
-export function selectedHop(nodes: FlowNode[], hopParam: string | null): [FlowNode, FlowNode] | undefined {
-  const hops = flowHops(nodes);
+/** The hop named by `?hop=<target node id>` (and optional `&src=<source node id>`), else the first one. */
+export function selectedHop(
+  nodes: FlowNode[],
+  hopParam: string | null,
+  edges?: FlowEdge[],
+  srcParam?: string | null,
+): [FlowNode, FlowNode] | undefined {
+  const hops = flowHops(nodes, edges);
+  if (hopParam && srcParam) {
+    const exact = hops.find(([s, t]) => s.id === srcParam && t.id === hopParam);
+    if (exact) return exact;
+  }
   return hops.find(([, t]) => t.id === hopParam) ?? hops[0];
 }
 
@@ -29,9 +48,9 @@ export const completeness = (done: number, total: number | null): number | null 
 /** US-403: a hop is complete when every leaf target field is mapped or marked "not needed". */
 export const hopComplete = (h: FlowHop) => h.total !== null && h.total > 0 && h.mapped + h.not_needed >= h.total;
 
-/** US-403 AC3: the hops still short of 100%, with their nodes, in chain order. */
-export function incompleteHops(nodes: FlowNode[], hops: FlowHop[]): { source: FlowNode; target: FlowNode; hop: FlowHop | undefined }[] {
-  return flowHops(nodes)
+/** US-403 AC3: the hops still short of 100%, with their nodes, in chain/edge order. */
+export function incompleteHops(nodes: FlowNode[], hops: FlowHop[], edges?: FlowEdge[]): { source: FlowNode; target: FlowNode; hop: FlowHop | undefined }[] {
+  return flowHops(nodes, edges)
     .map(([source, target]) => ({ source, target, hop: hops.find((h) => h.source_node_id === source.id && h.target_node_id === target.id) }))
     .filter(({ hop }) => !hop || !hopComplete(hop));
 }

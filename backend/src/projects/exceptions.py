@@ -1,6 +1,6 @@
 from typing import Any
 
-from src.exceptions import Conflict, NotFound
+from src.exceptions import Conflict, DetailedHTTPException, NotFound
 
 
 class ProjectNotFound(NotFound):
@@ -38,6 +38,21 @@ class ProjectHasFlows(Conflict):
 
 class NodeNotFound(NotFound):
     DETAIL = "Node not found"
+
+
+class EdgeNotFound(NotFound):
+    DETAIL = "Edge not found"
+
+
+class EdgeExists(Conflict):
+    DETAIL = "This edge already exists in the flow"
+
+
+class InvalidEdge(DetailedHTTPException):
+    """US-1601: edge references unknown nodes, self-loop, or creates a cycle."""
+
+    STATUS_CODE = 422
+    DETAIL = "Invalid edge"
 
 
 class InvalidNodeChange(Conflict):

@@ -13,15 +13,17 @@ from src.catalogue.exceptions import DatasetNotFound
 from src.mappings import queries
 from src.mappings.models import Mapping, MappingSource
 from src.projects.constants import SCENARIO_TEMPLATES
+from src.projects.edges import edge_outs
 from src.projects.exceptions import (
     FlowCloneFieldChanged,
     FlowNameTaken,
     FlowNotFound,
     ProjectNotFound,
 )
-from src.projects.models import Flow, FlowNode, Project
+from src.projects.models import Flow, FlowEdge, FlowNode, Project
 from src.projects.nodes import node_outs
 from src.projects.schemas import (
+    EdgeOut,
     FlowClone,
     FlowCreate,
     FlowOut,
@@ -75,15 +77,24 @@ async def list_flows(db: AsyncSession, project_id: uuid.UUID) -> list[FlowSummar
 
 
 async def hop_summaries(
-    db: AsyncSession, flow_id: uuid.UUID, nodes: list[NodeOut]
+    db: AsyncSession, flow_id: uuid.UUID, nodes: list[NodeOut], edges: list[EdgeOut] = ()
 ) -> list[HopSummary]:
-    """US-304/403: completeness of each hop, in chain order, over LEAF fields only (user
-    decision 2026-12-14: parent objects never need mapping). A target field is complete when
-    it has a mapping or is marked "not needed" (the agreed "mapped" definition)."""
+    """US-304/403/1601: completeness of each hop, over LEAF fields only. Uses explicit edges
+    when present, or adjacent ``nodes`` in chain order for MVP1 linear flows."""
     counts = await queries.hop_counts(db, flow_id)
     totals = await queries.field_counts(db, {n.dataset_id for n in nodes if n.dataset_id})
+    by_id = {n.id: n for n in nodes}
+    pairs = (
+        [
+            (by_id[e.source_node_id], by_id[e.target_node_id])
+            for e in edges
+            if e.source_node_id in by_id and e.target_node_id in by_id
+        ]
+        if edges
+        else list(pairwise(nodes))
+    )
     hops = []
-    for s, t in pairwise(nodes):
+    for s, t in pairs:
         mapped, not_needed = counts.get((s.id, t.id), (0, 0))
         total = None if t.dataset_id is None else totals.get(t.dataset_id, 0)
         hops.append(
@@ -112,12 +123,14 @@ async def flow_out(db: AsyncSession, flow: Flow) -> FlowOut:
     if project is None:  # deleted since the flow was read
         raise FlowNotFound()
     nodes = await node_outs(db, flow.id)
+    edges = await edge_outs(db, flow.id)
     summary = (await _summaries(db, [flow]))[0]
     return FlowOut(
         **summary.model_dump(),
         project_name=project.name,
         nodes=nodes,
-        hops=await hop_summaries(db, flow.id, nodes),
+        edges=edges,
+        hops=await hop_summaries(db, flow.id, nodes, edges),
     )
 
 
@@ -280,6 +293,17 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
             )
         )
     await _flush(db)
+
+    for e in await db.scalars(select(FlowEdge).where(FlowEdge.flow_id == source.id)):
+        db.add(
+            FlowEdge(
+                flow_id=copy.id,
+                source_node_id=node_ids[e.source_node_id],
+                target_node_id=node_ids[e.target_node_id],
+                edge_label=e.edge_label,
+                condition_expr=e.condition_expr,
+            )
+        )
 
     mapping_ids: dict[uuid.UUID, uuid.UUID] = {}
     for m in await db.scalars(select(Mapping).where(Mapping.flow_id == source.id)):

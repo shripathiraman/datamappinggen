@@ -115,6 +115,29 @@ class NodeOrder(CustomModel):
     )
 
 
+class EdgeCreate(CustomModel):
+    """US-1601: directed edge connecting a source node to a target node."""
+
+    source_node_id: uuid.UUID
+    target_node_id: uuid.UUID
+    edge_label: OptionalText = Field(default=None, max_length=128)
+    condition_expr: OptionalText = Field(default=None, max_length=2000)
+
+
+class EdgeList(CustomModel):
+    """US-1601: full list of directed edges for a flow."""
+
+    edges: list[EdgeCreate]
+
+
+class EdgeOut(CustomModel):
+    id: uuid.UUID
+    source_node_id: uuid.UUID
+    target_node_id: uuid.UUID
+    edge_label: str | None = None
+    condition_expr: str | None = None
+
+
 class FlowSummary(CustomModel):
     id: uuid.UUID
     project_id: uuid.UUID
@@ -146,7 +169,13 @@ class HopSummary(CustomModel):
 class FlowOut(FlowSummary):
     project_name: str
     nodes: list[NodeOut]
-    hops: list[HopSummary] = Field(description="One per adjacent node pair, in chain order")
+    edges: list[EdgeOut] = Field(
+        default_factory=list,
+        description="Explicit directed edges for branching flows; empty for MVP1 linear flows",
+    )
+    hops: list[HopSummary] = Field(
+        description="One per directed hop (explicit edges or linear chain)"
+    )
 
 
 # --- Workspace Command Center (E19 / US-1901) -----------------------------------------------

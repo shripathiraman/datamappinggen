@@ -29,7 +29,7 @@ from src.projects.exceptions import (
     NodeChangeDropsMappings,
     NodeNotFound,
 )
-from src.projects.models import Flow, FlowNode
+from src.projects.models import Flow, FlowEdge, FlowNode
 from src.projects.schemas import NodeCreate, NodeDataset, NodeOrder, NodeOut, NodeUpdate
 
 # Real flows have 2-3 nodes (the five scenarios); this only stops runaway chains.
@@ -125,6 +125,13 @@ async def _check_dataset(db: AsyncSession, dataset_id: uuid.UUID | None) -> None
         raise DatasetNotFound()
 
 
+async def _explicit_edge_pairs(db: AsyncSession, flow_id: uuid.UUID) -> set[Pair]:
+    rows = await db.execute(
+        select(FlowEdge.source_node_id, FlowEdge.target_node_id).where(FlowEdge.flow_id == flow_id)
+    )
+    return {(s, t) for s, t in rows.all()}
+
+
 async def _guard(db: AsyncSession, pairs: set[Pair], confirm: int | None) -> None:
     """AC2: refuse unless the caller confirmed exactly the mappings this change deletes."""
     if not pairs:
@@ -172,7 +179,8 @@ async def add_node(
     )
     before = [n.id for n in chain]
     chain.insert(position - 1, node)
-    await _guard(db, broken_pairs(before, [n.id for n in chain]), confirm)
+    if not await _explicit_edge_pairs(db, flow_id):
+        await _guard(db, broken_pairs(before, [n.id for n in chain]), confirm)
     db.add(node)
     _renumber(chain)
     await _commit(db)
@@ -192,8 +200,13 @@ async def update_node(
         changes.pop("node_type")
     if "dataset_id" in changes and changes["dataset_id"] != node.dataset_id:
         await _check_dataset(db, changes["dataset_id"])
-        order = [n.id for n in await _chain(db, flow_id)]
-        await _guard(db, broken_pairs(order, order, relinked=[node.id]), confirm)
+        explicit = await _explicit_edge_pairs(db, flow_id)
+        if explicit:
+            gone = {p for p in explicit if node.id in p}
+        else:
+            order = [n.id for n in await _chain(db, flow_id)]
+            gone = broken_pairs(order, order, relinked=[node.id])
+        await _guard(db, gone, confirm)
     for key, value in changes.items():
         setattr(node, key, value.value if key == "node_type" else value)
     await _commit(db)
@@ -211,7 +224,8 @@ async def reorder_nodes(
             "The node list doesn't match this flow any more. Reload the flow and try again."
         )
     before = [n.id for n in chain]
-    await _guard(db, broken_pairs(before, data.node_ids), confirm)
+    if not await _explicit_edge_pairs(db, flow_id):
+        await _guard(db, broken_pairs(before, data.node_ids), confirm)
     _renumber([by_id[i] for i in data.node_ids])
     await _commit(db)
     return flow_id
@@ -226,7 +240,13 @@ async def delete_node(db: AsyncSession, node_id: uuid.UUID, *, confirm: int | No
         raise NodeNotFound()
     before = [n.id for n in chain]
     chain.remove(node)
-    await _guard(db, broken_pairs(before, [n.id for n in chain]), confirm)
+    explicit = await _explicit_edge_pairs(db, flow_id)
+    gone = (
+        {p for p in explicit if node.id in p}
+        if explicit
+        else broken_pairs(before, [n.id for n in chain])
+    )
+    await _guard(db, gone, confirm)
     await db.delete(node)
     await db.flush()
     _renumber(chain)
