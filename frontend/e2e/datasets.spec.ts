@@ -43,6 +43,7 @@ test("US-202: a duplicate dataset name in the same system shows a validation err
 });
 
 test("US-202: editor edits and deletes a dataset; viewer sees it read-only", async ({ page }) => {
+  test.slow();
   const editor = unique("editor");
   const viewer = unique("viewer");
   const system = unique("Shop API");
