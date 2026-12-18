@@ -95,7 +95,7 @@ test("US-703: field and dataset impact reports show affected mappings and export
     return { borderStyle: cs.borderTopStyle, cursor: cs.cursor, display: cs.display };
   });
   expect(hopStyle.borderStyle).toBe("none");
-  expect(hopStyle.cursor).not.toBe("pointer");
+  expect(hopStyle.cursor).toBe("pointer");
   expect(hopStyle.display).toBe("inline-flex");
 
   const hubScan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
