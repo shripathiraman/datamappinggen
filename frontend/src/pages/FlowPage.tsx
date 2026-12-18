@@ -198,6 +198,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
   }, [flowId, arrival, navigate]);
 
   const unconnected = flow ? unconnectedNodes(flow.nodes, flowEdges(flow)) : [];
+  const shownHop = flow ? selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src")) : undefined;
 
   return (
     <div className="page">
@@ -348,8 +349,9 @@ function FlowDetail({ flowId }: { flowId: string }) {
               }
               hops={{
                 counts: flow.hops,
-                selected: selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src"))?.[1].id,
-                selectedSource: params.get("src") ?? undefined,
+                // The hop whose grid is open, so a missing or stale `src` never highlights another.
+                selected: shownHop?.[1].id,
+                selectedSource: shownHop?.[0].id,
                 onOpen: openHop,
               }}
             />

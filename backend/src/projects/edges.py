@@ -7,6 +7,7 @@ from itertools import pairwise
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.mappings import queries
 from src.projects.exceptions import (
@@ -49,11 +50,16 @@ def has_cycle(pairs: Iterable[Pair]) -> bool:
 
 
 async def flow_edges(db: AsyncSession, flow_id: uuid.UUID) -> list[FlowEdge]:
+    """A flow's edges in a stable reading order: by source, then target node position (edges
+    written in one flush share ``created_at``, so it can't order them)."""
+    source, target = aliased(FlowNode), aliased(FlowNode)
     return list(
         await db.scalars(
             select(FlowEdge)
+            .join(source, source.id == FlowEdge.source_node_id)
+            .join(target, target.id == FlowEdge.target_node_id)
             .where(FlowEdge.flow_id == flow_id)
-            .order_by(FlowEdge.created_at, FlowEdge.id)
+            .order_by(source.position, target.position)
         )
     )
 
