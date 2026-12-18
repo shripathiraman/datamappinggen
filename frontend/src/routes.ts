@@ -23,13 +23,22 @@ export const projectUrl = (projectId: string, fromUrl?: string | null) =>
 export const flowUrl = (flowId: string, fromUrl?: string | null) =>
   withImpactOrigin(`/flows/${flowId}`, fromUrl);
 
-export const hopUrl = (flowId: string, targetNodeId: string, fromUrl?: string | null) =>
-  withImpactOrigin(`/flows/${flowId}?hop=${encodeURIComponent(targetNodeId)}`, fromUrl);
+/** `&src=` names the hop's source node, so an N:1 hop (US-1601) opens the right branch. */
+const srcParam = (sourceNodeId?: string | null) => (sourceNodeId ? `&src=${encodeURIComponent(sourceNodeId)}` : "");
+
+export const hopUrl = (flowId: string, targetNodeId: string, fromUrl?: string | null, sourceNodeId?: string | null) =>
+  withImpactOrigin(`/flows/${flowId}?hop=${encodeURIComponent(targetNodeId)}${srcParam(sourceNodeId)}`, fromUrl);
 
 /** US-401: the flow page with the hop that ends at `targetNodeId` open and the mapping highlighted. */
-export const mappingUrl = (flowId: string, targetNodeId: string, mappingId: string, fromUrl?: string | null) =>
+export const mappingUrl = (
+  flowId: string,
+  targetNodeId: string,
+  mappingId: string,
+  fromUrl?: string | null,
+  sourceNodeId?: string | null,
+) =>
   withImpactOrigin(
-    `/flows/${flowId}?hop=${encodeURIComponent(targetNodeId)}&mapping=${encodeURIComponent(mappingId)}`,
+    `/flows/${flowId}?hop=${encodeURIComponent(targetNodeId)}${srcParam(sourceNodeId)}&mapping=${encodeURIComponent(mappingId)}`,
     fromUrl,
   );
 

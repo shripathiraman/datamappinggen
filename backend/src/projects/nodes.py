@@ -125,7 +125,10 @@ async def _check_dataset(db: AsyncSession, dataset_id: uuid.UUID | None) -> None
         raise DatasetNotFound()
 
 
-async def _explicit_edge_pairs(db: AsyncSession, flow_id: uuid.UUID) -> set[Pair]:
+async def _explicit_edge_pairs(db: AsyncSession, flow_id: uuid.UUID) -> set[Pair] | None:
+    """US-1601: a branching flow's edge pairs, or None for a linear flow."""
+    if not await db.scalar(select(Flow.branching).where(Flow.id == flow_id)):
+        return None
     rows = await db.execute(
         select(FlowEdge.source_node_id, FlowEdge.target_node_id).where(FlowEdge.flow_id == flow_id)
     )
@@ -179,7 +182,7 @@ async def add_node(
     )
     before = [n.id for n in chain]
     chain.insert(position - 1, node)
-    if not await _explicit_edge_pairs(db, flow_id):
+    if await _explicit_edge_pairs(db, flow_id) is None:
         await _guard(db, broken_pairs(before, [n.id for n in chain]), confirm)
     db.add(node)
     _renumber(chain)
@@ -201,7 +204,7 @@ async def update_node(
     if "dataset_id" in changes and changes["dataset_id"] != node.dataset_id:
         await _check_dataset(db, changes["dataset_id"])
         explicit = await _explicit_edge_pairs(db, flow_id)
-        if explicit:
+        if explicit is not None:
             gone = {p for p in explicit if node.id in p}
         else:
             order = [n.id for n in await _chain(db, flow_id)]
@@ -224,7 +227,7 @@ async def reorder_nodes(
             "The node list doesn't match this flow any more. Reload the flow and try again."
         )
     before = [n.id for n in chain]
-    if not await _explicit_edge_pairs(db, flow_id):
+    if await _explicit_edge_pairs(db, flow_id) is None:
         await _guard(db, broken_pairs(before, data.node_ids), confirm)
     _renumber([by_id[i] for i in data.node_ids])
     await _commit(db)
@@ -243,7 +246,7 @@ async def delete_node(db: AsyncSession, node_id: uuid.UUID, *, confirm: int | No
     explicit = await _explicit_edge_pairs(db, flow_id)
     gone = (
         {p for p in explicit if node.id in p}
-        if explicit
+        if explicit is not None
         else broken_pairs(before, [n.id for n in chain])
     )
     await _guard(db, gone, confirm)

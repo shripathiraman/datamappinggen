@@ -98,7 +98,7 @@ async def _guard_pairs(db: AsyncSession, pairs: set[Pair], confirm: int | None) 
 
 
 async def add_edge(db: AsyncSession, flow_id: uuid.UUID, data: EdgeCreate) -> FlowEdge:
-    await _lock_flow(db, flow_id)
+    flow = await _lock_flow(db, flow_id)
     if data.source_node_id == data.target_node_id:
         raise InvalidEdge("A node cannot connect to itself.")
     node_ids = set(await _flow_node_ids(db, flow_id))
@@ -109,7 +109,7 @@ async def add_edge(db: AsyncSession, flow_id: uuid.UUID, data: EdgeCreate) -> Fl
     existing_pairs = [(e.source_node_id, e.target_node_id) for e in existing]
     # A linear (MVP1) flow's hops are implicit. Its first explicit edge must not silently drop
     # them (nor orphan their mappings), so the chain is materialised as edges first.
-    seeded = [] if existing else list(pairwise(await _flow_node_ids(db, flow_id)))
+    seeded = [] if flow.branching else list(pairwise(await _flow_node_ids(db, flow_id)))
     pair = (data.source_node_id, data.target_node_id)
     if pair in existing_pairs:
         raise EdgeExists()
@@ -127,6 +127,7 @@ async def add_edge(db: AsyncSession, flow_id: uuid.UUID, data: EdgeCreate) -> Fl
         condition_expr=data.condition_expr,
     )
     db.add(edge)
+    flow.branching = True
     await db.commit()
     return edge
 
@@ -134,7 +135,7 @@ async def add_edge(db: AsyncSession, flow_id: uuid.UUID, data: EdgeCreate) -> Fl
 async def set_edges(
     db: AsyncSession, flow_id: uuid.UUID, edges_in: list[EdgeCreate], *, confirm: int | None
 ) -> None:
-    await _lock_flow(db, flow_id)
+    flow = await _lock_flow(db, flow_id)
     ordered_nodes = await _flow_node_ids(db, flow_id)
     node_ids = set(ordered_nodes)
 
@@ -157,7 +158,7 @@ async def set_edges(
     existing = await flow_edges(db, flow_id)
     old_pairs = (
         {(e.source_node_id, e.target_node_id) for e in existing}
-        if existing
+        if flow.branching
         else set(pairwise(ordered_nodes))
     )
     gone = old_pairs - seen
@@ -174,6 +175,9 @@ async def set_edges(
                 condition_expr=item.condition_expr,
             )
         )
+    # Even an empty list keeps the flow branching: its nodes are then simply unconnected,
+    # rather than silently turning back into an implicit chain.
+    flow.branching = True
     await db.commit()
 
 

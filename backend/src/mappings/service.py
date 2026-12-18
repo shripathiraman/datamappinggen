@@ -57,10 +57,7 @@ async def _hop_nodes(
     source, target = found.get(source_id), found.get(target_id)
     if source is None or target is None:
         raise NodeNotFound()
-    has_explicit = (
-        await db.scalar(select(FlowEdge.id).where(FlowEdge.flow_id == flow_id).limit(1))
-    ) is not None
-    if has_explicit:
+    if await db.scalar(select(Flow.branching).where(Flow.id == flow_id)):
         edge_id = await db.scalar(
             select(FlowEdge.id).where(
                 FlowEdge.flow_id == flow_id,

@@ -374,6 +374,8 @@ export interface FlowEdge {
 export interface Flow extends FlowSummary {
   project_name: string;
   nodes: FlowNode[];
+  /** US-1601: true once the flow uses explicit edges; its hops are then exactly `edges`. */
+  branching: boolean;
   edges: FlowEdge[];
   /** One per directed hop (explicit edges or linear chain). */
   hops: FlowHop[];

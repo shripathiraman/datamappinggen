@@ -60,7 +60,7 @@ export function OpenQuestions({ flowId, nodes, refresh }: Props) {
             <li key={q.mapping_id} className="open-questions__item">
               <span>
                 <CircleHelp aria-hidden size={14} />{" "}
-                <Link to={mappingUrl(flowId, q.target_node_id, q.mapping_id)}>
+                <Link to={mappingUrl(flowId, q.target_node_id, q.mapping_id, null, q.source_node_id)}>
                   <code>{q.target_path}</code>
                 </Link>{" "}
                 <span className="muted">

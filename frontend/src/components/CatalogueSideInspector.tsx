@@ -343,7 +343,7 @@ function UsageSummary({
                   <li key={`${u.mapping_id}:${u.field_id}:${u.side}`}>
                     <Link
                       className="cat-ref-item"
-                      to={mappingUrl(u.flow.id, u.target_node.id, u.mapping_id)}
+                      to={mappingUrl(u.flow.id, u.target_node.id, u.mapping_id, null, group.source_node.id)}
                       state={linkState}
                     >
                       <span className="cat-ref-item__side">

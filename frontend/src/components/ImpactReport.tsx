@@ -335,7 +335,7 @@ export function ImpactReport({
                     </Link>
                   </td>
                   <td>
-                    <Link className="impact__subtle-link hop-inline" to={hopUrl(r.flow_id, r.target_node.id, currentReportUrl)}>
+                    <Link className="impact__subtle-link hop-inline" to={hopUrl(r.flow_id, r.target_node.id, currentReportUrl, r.source_node.id)}>
                       {r.source_node.name}
                       <ArrowRight aria-hidden size={14} />
                       {r.target_node.name}
@@ -375,7 +375,7 @@ export function ImpactReport({
                   <td className="table__action">
                     <Link
                       className="btn btn--secondary btn--sm"
-                      to={mappingUrl(r.flow_id, r.target_node.id, r.mapping_id, currentReportUrl)}
+                      to={mappingUrl(r.flow_id, r.target_node.id, r.mapping_id, currentReportUrl, r.source_node.id)}
                     >
                       Open mapping
                     </Link>

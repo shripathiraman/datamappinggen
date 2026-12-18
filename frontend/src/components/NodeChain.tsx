@@ -339,7 +339,7 @@ export function NodeChain({
   edit?: Edit;
   hops?: Hops;
 }) {
-  if (edges && edges.length > 0) return <FlowCanvas nodes={nodes} edges={edges} edit={edit} hops={hops} />;
+  if (edges) return <FlowCanvas nodes={nodes} edges={edges} edit={edit} hops={hops} />;
 
   return (
     <ol className="chain" aria-label="Nodes in order">

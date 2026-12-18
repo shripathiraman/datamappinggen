@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, errorText } from "../api/client";
-import { flowHops } from "../api/flows";
+import { flowEdges, flowHops } from "../api/flows";
 import type { Flow, FlowNode, FlowSummary, Project } from "../api/types";
 import { SelectField } from "./Field";
 import { MappingImport } from "./MappingImport";
+import { hopUrl } from "../routes";
 
 /** A load for one pick: its value, or why it failed. */
 type Loaded<T> = { pick: number } & ({ value: T; error?: undefined } | { value?: undefined; error: string });
@@ -68,8 +69,10 @@ export function HopMappingImport() {
   const flows = flowsNow?.value ?? null;
   const flow = flowNow?.value ?? null;
   const loadError = flowsNow?.error ?? flowNow?.error ?? null;
-  const hops = flow ? flowHops(flow.nodes) : [];
-  const hop = hops.find(([, t]) => t.id === hopTarget);
+  // US-1601: a branching flow's hops are its edges; a hop is its (source, target) pair.
+  const hops = flow ? flowHops(flow.nodes, flowEdges(flow)) : [];
+  const hopKey = ([s, t]: [FlowNode, FlowNode]) => `${s.id}>${t.id}`;
+  const hop = hops.find((h) => hopKey(h) === hopTarget);
   const linked = hop && hop[0].dataset && hop[1].dataset;
   const flowsLoading = projectId !== "" && !flowsNow;
   const flowLoading = flowId !== "" && !flowNow;
@@ -134,9 +137,9 @@ export function HopMappingImport() {
         </SelectField>
         <SelectField label="Hop" value={hopTarget} disabled={!flow || hops.length === 0} onChange={(e) => setHopTarget(e.target.value)}>
           <option value="">{flowLoading ? "Loading…" : flowNow?.error ? "Couldn't load the flow" : flow && hops.length === 0 ? "This flow has fewer than two nodes" : "Choose a hop"}</option>
-          {hops.map(([s, t]) => (
-            <option key={t.id} value={t.id}>
-              {nodeName(s)} to {nodeName(t)}
+          {hops.map((h) => (
+            <option key={hopKey(h)} value={hopKey(h)}>
+              {nodeName(h[0])} to {nodeName(h[1])}
             </option>
           ))}
         </SelectField>
@@ -148,9 +151,9 @@ export function HopMappingImport() {
       )}
       {hop && linked && (
         <>
-          <MappingImport key={hop[1].id} flowId={flowId} sourceNodeId={hop[0].id} targetNodeId={hop[1].id} onImported={() => undefined} />
+          <MappingImport key={hopKey(hop)} flowId={flowId} sourceNodeId={hop[0].id} targetNodeId={hop[1].id} onImported={() => undefined} />
           <p>
-            <Link to={`/flows/${flowId}?hop=${hop[1].id}`}>Open this hop's mappings</Link>
+            <Link to={hopUrl(flowId, hop[1].id, null, hop[0].id)}>Open this hop's mappings</Link>
           </p>
         </>
       )}

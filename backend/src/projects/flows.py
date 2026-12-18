@@ -77,10 +77,14 @@ async def list_flows(db: AsyncSession, project_id: uuid.UUID) -> list[FlowSummar
 
 
 async def hop_summaries(
-    db: AsyncSession, flow_id: uuid.UUID, nodes: list[NodeOut], edges: list[EdgeOut] = ()
+    db: AsyncSession,
+    flow_id: uuid.UUID,
+    nodes: list[NodeOut],
+    edges: list[EdgeOut] | None = None,
 ) -> list[HopSummary]:
-    """US-304/403/1601: completeness of each hop, over LEAF fields only. Uses explicit edges
-    when present, or adjacent ``nodes`` in chain order for MVP1 linear flows."""
+    """US-304/403/1601: completeness of each hop, over LEAF fields only. ``edges`` is the
+    branching flow's edges (possibly empty), or None for a linear flow, whose hops are the
+    adjacent ``nodes`` in chain order."""
     counts = await queries.hop_counts(db, flow_id)
     totals = await queries.field_counts(db, {n.dataset_id for n in nodes if n.dataset_id})
     by_id = {n.id: n for n in nodes}
@@ -90,7 +94,7 @@ async def hop_summaries(
             for e in edges
             if e.source_node_id in by_id and e.target_node_id in by_id
         ]
-        if edges
+        if edges is not None
         else list(pairwise(nodes))
     )
     hops = []
@@ -129,8 +133,9 @@ async def flow_out(db: AsyncSession, flow: Flow) -> FlowOut:
         **summary.model_dump(),
         project_name=project.name,
         nodes=nodes,
+        branching=flow.branching,
         edges=edges,
-        hops=await hop_summaries(db, flow.id, nodes, edges),
+        hops=await hop_summaries(db, flow.id, nodes, edges if flow.branching else None),
     )
 
 
@@ -272,7 +277,11 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
         name = _copy_name(source.name, taken)
 
     copy = Flow(
-        project_id=project_id, name=name, scenario=source.scenario, description=source.description
+        project_id=project_id,
+        name=name,
+        scenario=source.scenario,
+        description=source.description,
+        branching=source.branching,
     )
     db.add(copy)
     await _flush(db)

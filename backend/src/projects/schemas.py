@@ -169,6 +169,11 @@ class HopSummary(CustomModel):
 class FlowOut(FlowSummary):
     project_name: str
     nodes: list[NodeOut]
+    branching: bool = Field(
+        default=False,
+        description="US-1601: true once the flow uses explicit edges; its hops are then exactly "
+        "its edges (none when it has no edges), else they are adjacent nodes",
+    )
     edges: list[EdgeOut] = Field(
         default_factory=list,
         description="Explicit directed edges for branching flows; empty for MVP1 linear flows",

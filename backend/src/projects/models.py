@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -56,6 +57,9 @@ class Flow(AuditMixin, Base):
     status: Mapped[str] = mapped_column(
         String(16), default=FlowStatus.DRAFT.value, server_default=FlowStatus.DRAFT.value
     )
+    # US-1601: False = MVP1 linear flow (hops are adjacent positions); True = branching flow
+    # (hops are exactly its FlowEdge rows, possibly none). Set by the first edge write.
+    branching: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     __table_args__ = (
         Index("flow_project_name_lower_key", project_id, func.lower(name), unique=True),

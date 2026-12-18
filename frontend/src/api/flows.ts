@@ -7,9 +7,13 @@ export const scenarioLabel = (scenario: number | null, templates: FlowTemplate[]
   return t ? `${scenario}. ${t.name}` : `Scenario ${scenario}`;
 };
 
-/** The flow's hops: explicit directed edges when present, else adjacent nodes in chain order. */
+/** US-1601: a branching flow's edges (possibly none), or undefined for a linear flow. */
+export const flowEdges = (flow: { branching: boolean; edges: FlowEdge[] }): FlowEdge[] | undefined =>
+  flow.branching ? flow.edges : undefined;
+
+/** The flow's hops: a branching flow's edges (see {@link flowEdges}), else adjacent nodes in chain order. */
 export function flowHops(nodes: FlowNode[], edges?: FlowEdge[]): [FlowNode, FlowNode][] {
-  if (edges && edges.length > 0) {
+  if (edges) {
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const pairs: [FlowNode, FlowNode][] = [];
     for (const e of edges) {
@@ -76,7 +80,7 @@ export function wouldLoop(pairs: [string, string][], from: string, to: string): 
 
 /** US-1601: nodes of a branching flow that no connection touches (they have no hops to map). */
 export function unconnectedNodes(nodes: FlowNode[], edges?: FlowEdge[]): FlowNode[] {
-  if (!edges || edges.length === 0) return [];
+  if (!edges) return [];
   const linked = new Set(edges.flatMap((e) => [e.source_node_id, e.target_node_id]));
   return nodes.filter((n) => !linked.has(n.id));
 }

@@ -14,7 +14,7 @@ from src.mappings.models import Mapping, MappingSource
 from src.projects import sample_data
 from src.projects.constants import FlowStatus
 from src.projects.flows import completeness
-from src.projects.models import Flow, FlowNode, Project
+from src.projects.models import Flow, FlowEdge, FlowNode, Project
 from src.projects.schemas import (
     SampleDataStatus,
     WorkspaceAttentionDataset,
@@ -53,6 +53,12 @@ async def get_workspace_summary(db: AsyncSession, *, is_admin: bool) -> Workspac
         )
     ).all()
     nodes_by_flow: dict[uuid.UUID, list[tuple[uuid.UUID, uuid.UUID | None]]] = defaultdict(list)
+    # US-1601: a branching flow's hops are its edges, not adjacent positions.
+    edges_by_flow: dict[uuid.UUID, list[tuple[uuid.UUID, uuid.UUID]]] = defaultdict(list)
+    for fid, sid, tid in (
+        await db.execute(select(FlowEdge.flow_id, FlowEdge.source_node_id, FlowEdge.target_node_id))
+    ).all():
+        edges_by_flow[fid].append((sid, tid))
     dataset_ids: set[uuid.UUID] = set()
     for fid, nid, did in node_rows:
         nodes_by_flow[fid].append((nid, did))
@@ -127,7 +133,13 @@ async def get_workspace_summary(db: AsyncSession, *, is_admin: bool) -> Workspac
         f_mapped = 0
         f_not_needed = 0
         f_total = 0
-        for (sid, _), (tid, t_ds_id) in pairwise(nodes):
+        ds_of = dict(nodes)
+        pairs = (
+            [(s, t, ds_of.get(t)) for s, t in edges_by_flow.get(flow.id, [])]
+            if flow.branching
+            else [(s, t, t_ds) for (s, _), (t, t_ds) in pairwise(nodes)]
+        )
+        for sid, tid, t_ds_id in pairs:
             m, nn = hop_counts_map.get((flow.id, sid, tid), (0, 0))
             f_mapped += m
             f_not_needed += nn

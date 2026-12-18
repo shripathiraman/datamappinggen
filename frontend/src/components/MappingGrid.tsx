@@ -18,7 +18,7 @@ import {
   type RowValue,
   type TransformType,
 } from "../api/mappings";
-import { completeness, selectedHop } from "../api/flows";
+import { completeness, flowEdges, selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
 import { Dialog } from "./Dialog";
 import { MappingImport } from "./MappingImport";
@@ -119,7 +119,7 @@ interface SectionProps {
  */
 export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(function MappingSection({ flow, canWrite, onCounts, onSaved }, headingRef) {
   const [params] = useSearchParams();
-  const selected = selectedHop(flow.nodes, params.get("hop"), flow.edges, params.get("src"));
+  const selected = selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src"));
   const highlight = params.get("mapping");
   // US-503: import a mappings file into the selected hop; each import reloads the grid.
   const [importing, setImporting] = useState(false);

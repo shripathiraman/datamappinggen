@@ -88,7 +88,7 @@ export function UsedIn({ path, noun, showField = false }: { path: string; noun: 
                 <td className="table__action">
                   <Link
                     className="btn btn--secondary btn--sm"
-                    to={mappingUrl(u.flow.id, u.target_node.id, u.mapping_id)}
+                    to={mappingUrl(u.flow.id, u.target_node.id, u.mapping_id, null, u.source_node.id)}
                     aria-label={`Open mapping in ${u.flow.name}, ${u.source_node.name} to ${u.target_node.name}${showField ? `, ${u.field_path}` : ""}`}
                   >
                     Open mapping

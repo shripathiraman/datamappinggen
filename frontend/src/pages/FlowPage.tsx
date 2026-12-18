@@ -37,6 +37,7 @@ import { MappingWarning, NodeForm, RemoveNode } from "../components/NodeEditor";
 import { useNodeCalls, type NodeCalls } from "../components/useNodeCalls";
 import {
   completeness,
+  flowEdges,
   hopPairs,
   incompleteHops,
   scenarioLabel,
@@ -196,7 +197,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
     };
   }, [flowId, arrival, navigate]);
 
-  const unconnected = flow ? unconnectedNodes(flow.nodes, flow.edges) : [];
+  const unconnected = flow ? unconnectedNodes(flow.nodes, flowEdges(flow)) : [];
 
   return (
     <div className="page">
@@ -329,7 +330,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
           ) : (
             <NodeChain
               nodes={flow.nodes}
-              edges={flow.edges}
+              edges={flowEdges(flow)}
               edit={
                 canWrite
                   ? {
@@ -347,7 +348,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
               }
               hops={{
                 counts: flow.hops,
-                selected: selectedHop(flow.nodes, params.get("hop"), flow.edges, params.get("src"))?.[1].id,
+                selected: selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src"))?.[1].id,
                 selectedSource: params.get("src") ?? undefined,
                 onOpen: openHop,
               }}
@@ -514,7 +515,7 @@ function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
     const f = new FormData(e.currentTarget);
     const text = (k: string) => String(f.get(k) ?? "").trim() || null;
     if (f.get("status") === "done" && flow.status !== "done" && openHops === null) {
-      const open = incompleteHops(flow.nodes, flow.hops);
+      const open = incompleteHops(flow.nodes, flow.hops, flowEdges(flow));
       if (open.length) {
         setOpenHops(open);
         return;
@@ -723,7 +724,7 @@ function ConnectionsForm({
 }) {
   const [sourceId, setSourceId] = useState(initial?.id ?? flow.nodes[0]?.id ?? "");
   const [edgeLabel, setEdgeLabel] = useState("");
-  const pairs = hopPairs(flow.nodes, flow.edges);
+  const pairs = hopPairs(flow.nodes, flowEdges(flow));
   const hopFor = (targetId: string) =>
     flow.hops.find((h) => h.source_node_id === sourceId && h.target_node_id === targetId);
   const incoming = flow.nodes.filter((n) => pairs.some(([s, t]) => s === n.id && t === sourceId));
@@ -742,7 +743,9 @@ function ConnectionsForm({
       );
       return;
     }
-    const edge = flow.edges.find((e) => e.source_node_id === sourceId && e.target_node_id === target.id);
+    const edge = flow.branching
+      ? flow.edges.find((e) => e.source_node_id === sourceId && e.target_node_id === target.id)
+      : undefined;
     const call = edge
       ? edgeApi.remove(flow.id, edge.id)
       : // A linear flow's hops are implicit: keep the rest of the chain as explicit edges.

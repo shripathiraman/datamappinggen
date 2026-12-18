@@ -1,6 +1,9 @@
 """US-1601: Multi-source (N:1) and multi-target (1:N) flow topologies."""
 
+import io
+
 from httpx import AsyncClient
+from openpyxl import load_workbook
 
 
 async def _setup_nodes(client: AsyncClient, count: int = 3) -> tuple[dict, list[dict], list[dict]]:
@@ -218,3 +221,79 @@ async def test_first_edge_reversing_linear_chain_is_a_cycle(admin: AsyncClient) 
     assert r.status_code == 422
     assert "cycle" in r.json()["detail"].lower()
     assert (await admin.get(f"/api/flows/{flow['id']}")).json()["edges"] == []
+
+
+async def _map(admin: AsyncClient, flow: dict, s: dict, t: dict, src_field: dict, tgt_field: dict):
+    r = await admin.put(
+        f"/api/flows/{flow['id']}/hops/{s['id']}/{t['id']}/mappings",
+        json={
+            "rows": [
+                {
+                    "source_field_ids": [src_field["id"]],
+                    "target_field_id": tgt_field["id"],
+                    "transform_type": "direct",
+                }
+            ]
+        },
+    )
+    assert r.status_code == 200, r.text
+
+
+async def test_removing_every_edge_keeps_flow_branching(admin: AsyncClient) -> None:
+    """Review fix: a branching flow with no edges has no hops; it never turns back into a chain."""
+    flow, nodes, _fields = await _setup_nodes(admin, 3)
+    a, b, c = nodes
+    r = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": a["id"], "target_node_id": c["id"]},
+    )
+    assert r.json()["branching"] is True
+    for e in r.json()["edges"]:
+        d = await admin.delete(f"/api/flows/{flow['id']}/edges/{e['id']}")
+        assert d.status_code == 200, d.text
+    body = d.json()
+    assert body["branching"] is True
+    assert body["edges"] == []
+    assert body["hops"] == []
+    # A chain pair without an edge is no hop any more.
+    hop = await admin.get(f"/api/flows/{flow['id']}/hops/{a['id']}/{b['id']}")
+    assert hop.status_code == 422
+
+
+async def test_empty_edge_list_on_mapped_linear_flow_confirms_then_drops_hops(
+    admin: AsyncClient,
+) -> None:
+    """Review fix: PUT [] on a linear flow confirms the chain's mappings, then leaves no hops."""
+    flow, nodes, fields = await _setup_nodes(admin, 2)
+    a, b = nodes
+    await _map(admin, flow, a, b, fields[0], fields[1])
+    r = await admin.put(f"/api/flows/{flow['id']}/edges", json={"edges": []})
+    assert r.status_code == 409
+    r = await admin.put(f"/api/flows/{flow['id']}/edges?confirm=1", json={"edges": []})
+    assert r.status_code == 200, r.text
+    assert r.json()["branching"] is True
+    assert r.json()["hops"] == []
+
+
+async def test_branching_flow_export_and_workspace_use_edges(admin: AsyncClient) -> None:
+    """Review fixes: export has one sheet per edge, and workspace counts edge hops."""
+    flow, nodes, fields = await _setup_nodes(admin, 3)
+    a, _b, c = nodes
+    r = await admin.post(
+        f"/api/flows/{flow['id']}/edges",
+        json={"source_node_id": a["id"], "target_node_id": c["id"]},
+    )
+    assert r.status_code == 201
+    await _map(admin, flow, a, c, fields[0], fields[2])
+
+    x = await admin.get(f"/api/flows/{flow['id']}/export.xlsx")
+    assert x.status_code == 200, x.text
+    wb = load_workbook(io.BytesIO(x.content))
+    assert len([n for n in wb.sheetnames if n != "Summary"]) == 3
+
+    ws = await admin.get("/api/workspace")
+    assert ws.status_code == 200
+    recent = next((f for f in ws.json()["recent_flows"] if f["id"] == flow["id"]), None)
+    assert recent is not None
+    # Hops a->b, b->c, a->c: one leaf target field each, one of them mapped.
+    assert (recent["mapped"], recent["total"]) == (1, 3)
