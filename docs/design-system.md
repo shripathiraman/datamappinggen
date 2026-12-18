@@ -104,16 +104,21 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
 
 - **Scoped Hop cells (no `.hop` collision)**: `ImpactReport` table cells must use a dedicated inline class (e.g. `.impact-hop`) rather than `.hop` (which styles Flow editor interactive dashed hop buttons), so source `→` target node pairs render inline without dashed borders or pointer cursors.
 - **Impact picker (`/impact`)**:
+  - Label the target search `"Find an impact target"` so it is clearly distinct from workspace-wide search.
   - When **Show** is `"Datasets, Fields & Flows"` and the query is empty, return a balanced mix of datasets, fields, and flows rather than only datasets.
   - Search results must not starve flows behind 12 dataset/field hits; display a `"Showing top N"` truncation hint when capped and a loading indicator during debounce/fetch.
-  - Once a target is selected, collapse the picker into a compact summary bar with a `"Change target"` toggle (or use a responsive master-detail layout on wide screens) so the report stays above the fold.
-- **Report header, semantics & navigation**:
-  - Always display the selected subject (entity kind badge + full name/path) in the `ImpactReport` header regardless of picker filter state or direct deep-links (`/impact?kind=...&id=...`).
+  - Once a target is selected, collapse the picker into a compact summary bar with an actionable subject link (`Open dataset` / `Open field` / `Open flow`) and a `"Change target"` toggle so the report stays above the fold.
+- **Report header, semantics & navigation ([#196](https://github.com/shripathiraman/datamappinggen/issues/196))**:
+  - Apply `.page--wide` (`1440px`) to `ImpactPage` and `ImpactReportPage`, keeping `.table-wrap` horizontal scrolling on narrower viewports.
+  - Always display the selected subject (entity kind badge + full name/path + detail link) in the `ImpactReport` header regardless of picker filter state or direct deep-links (`/impact?kind=...&id=...`).
   - Explain Flow impact semantics (only *external* mappings touching the flow's datasets are listed) on `/impact` as well as `ImpactReportPage`.
-  - On `ImpactReportPage`, include a contextual link back to `/impact` and render Flow breadcrumbs as `Projects › <Project Name> › <Flow Name>`.
+  - Make **Project**, **Flow**, **Hop**, and **Field** (`dataset_id` on `ImpactRow` opening `/datasets/:datasetId?field=:fieldId`) navigable in report rows using subtle link styling, keeping `Open mapping` as the clearest primary row action.
+  - Pass a validated internal `?from=` return URL on Impact navigation links so destination pages (`FlowPage`, `ProjectDetailPage`, `DatasetDetailPage`) render `← Back to impact results` and preserve it across project/flow transitions, hop switches, and closing a field drawer.
+  - Hide `Open full report` on `/impact` (where the full report is already inline); keep it in `DatasetDetailPage`'s field drawer and carry active filters to the dedicated report route.
+  - On `ImpactReportPage`, include a contextual link back to `/impact` (preserving active filters) and render Flow breadcrumbs as `Projects › <Project Name> › <Flow Name>`.
 - **Table density, filters & visual polish**:
   - Surface `open_question` and `note` from `ImpactRow` directly in the web table so unresolved caveats are visible without exporting `.xlsx`.
-  - Provide quick filters for **Side** (source / target), **Project / Flow**, **Transform type**, and **Open questions only**, and clarify when unique mapping count differs from table row count (same mapping touching both sides).
+  - Provide quick filters for **Side** (`Reads from` / `Writes to`, matching row badges), **Project / Flow**, **Transform type**, and **Open questions only**, synced to URL search params (`side`, `flow`, `transform`, `open`) merged without overwriting `?field=` on `DatasetDetailPage`. Clarify when unique mapping count differs from table row count (same mapping touching both sides).
   - Use directional side badges (`Reads from` / `Writes to`), `.num` (`tabular-nums`) on summary counts, a stable loading skeleton (avoiding bare `<h1>` layout jumps), and an `inline-flex` gap + `overflow-wrap: anywhere` around `source → target` paths in the Mapping column.
 
 ## Workspace Command Center (`/`, E19 / US-1901)

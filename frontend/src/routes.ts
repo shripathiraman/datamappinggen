@@ -1,8 +1,42 @@
 /**
- * Links into flows and mappings. Mappings live on the flow page, one hop at a time (US-401).
+ * Links into flows, mappings, and projects. Mappings live on the flow page, one hop at a time (US-401).
  */
-export const flowUrl = (flowId: string) => `/flows/${flowId}`;
+
+/** Restrict return URLs to internal app routes (starts with a single `/`). */
+export function safeImpactReturnUrl(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return null;
+  return raw;
+}
+
+/** Append `?from=<returnUrl>` (or `&from=`) when a valid internal return URL is provided. */
+export function withImpactOrigin(path: string, fromUrl?: string | null): string {
+  const safe = safeImpactReturnUrl(fromUrl);
+  if (!safe) return path;
+  const sep = path.includes("?") ? "&" : "?";
+  return `${path}${sep}from=${encodeURIComponent(safe)}`;
+}
+
+export const projectUrl = (projectId: string, fromUrl?: string | null) =>
+  withImpactOrigin(`/projects/${projectId}`, fromUrl);
+
+export const flowUrl = (flowId: string, fromUrl?: string | null) =>
+  withImpactOrigin(`/flows/${flowId}`, fromUrl);
+
+export const hopUrl = (flowId: string, targetNodeId: string, fromUrl?: string | null) =>
+  withImpactOrigin(`/flows/${flowId}?hop=${encodeURIComponent(targetNodeId)}`, fromUrl);
+
 /** US-401: the flow page with the hop that ends at `targetNodeId` open and the mapping highlighted. */
-export const mappingUrl = (flowId: string, targetNodeId: string, mappingId: string) =>
-  `/flows/${flowId}?hop=${encodeURIComponent(targetNodeId)}&mapping=${encodeURIComponent(mappingId)}`;
+export const mappingUrl = (flowId: string, targetNodeId: string, mappingId: string, fromUrl?: string | null) =>
+  withImpactOrigin(
+    `/flows/${flowId}?hop=${encodeURIComponent(targetNodeId)}&mapping=${encodeURIComponent(mappingId)}`,
+    fromUrl,
+  );
+
+export const datasetUrl = (datasetId: string, fromUrl?: string | null) =>
+  withImpactOrigin(`/datasets/${datasetId}`, fromUrl);
+
+export const datasetFieldUrl = (datasetId: string, fieldId: string, fromUrl?: string | null) =>
+  withImpactOrigin(`/datasets/${datasetId}?field=${encodeURIComponent(fieldId)}`, fromUrl);
+
 export const fieldLineageUrl = (fieldId: string) => `/fields/${fieldId}/lineage`;

@@ -1,9 +1,10 @@
 import { useCallback, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import type { ImpactKind } from "../api/impact";
 import type { ImpactReport as ImpactReportData } from "../api/types";
 import { BackToCatalogue, useCatalogueOrigin } from "../components/Catalogue";
 import { ImpactReport } from "../components/ImpactReport";
+import { datasetUrl, flowUrl, projectUrl } from "../routes";
 
 /**
  * US-703 / US-706: Dedicated impact report page for a field, dataset, or flow.
@@ -15,13 +16,21 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
   const handleLoaded = useCallback((res: ImpactReportData) => setData(res), []);
   const fromCatalogue = useCatalogueOrigin();
   const originState = fromCatalogue ? { fromCatalogue } : undefined;
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const hubQs = new URLSearchParams({ kind, id });
+  for (const key of ["side", "flow", "transform", "open"] as const) {
+    const val = searchParams.get(key);
+    if (val) hubQs.set(key, val);
+  }
+  const currentReportUrl = `${location.pathname}${location.search}`;
 
   return (
-    <div className="page">
+    <div className="page page--wide">
       <BackToCatalogue />
       {!fromCatalogue && (
         <div className="cat-back-bar">
-          <Link to={`/impact?kind=${kind}&id=${id}`} className="crumb__back">
+          <Link to={`/impact?${hubQs.toString()}`} className="crumb__back">
             ← Impact hub
           </Link>
         </div>
@@ -36,17 +45,17 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
                   {data.project_id && data.project_name && (
                     <>
                       <span aria-hidden> › </span>
-                      <Link to={`/projects/${data.project_id}`}>{data.project_name}</Link>
+                      <Link to={projectUrl(data.project_id, currentReportUrl)}>{data.project_name}</Link>
                     </>
                   )}
                   <span aria-hidden> › </span>
-                  <Link to={`/flows/${id}`}>{data.subject_name}</Link>
+                  <Link to={flowUrl(id, currentReportUrl)}>{data.subject_name}</Link>
                 </>
               ) : (
                 <>
                   <Link to={`/systems/${data.system_id}`} state={originState}>{data.system_name}</Link>
                   <span aria-hidden> › </span>
-                  <Link to={`/datasets/${data.dataset_id}`} state={originState}>{data.dataset_name}</Link>
+                  <Link to={datasetUrl(data.dataset_id ?? "", currentReportUrl)} state={originState}>{data.dataset_name}</Link>
                 </>
               )}
             </nav>

@@ -19,6 +19,7 @@ class ImpactRow(CustomModel):
     side: Literal["source", "target"]
     field_id: uuid.UUID
     field_path: str
+    dataset_id: uuid.UUID
     source_paths: list[str]
     target_path: str
     transform_type: TransformType

@@ -462,6 +462,7 @@ export interface ImpactRow {
   side: "source" | "target";
   field_id: string;
   field_path: string;
+  dataset_id: string;
   source_paths: string[];
   target_path: string;
   transform_type: string;
