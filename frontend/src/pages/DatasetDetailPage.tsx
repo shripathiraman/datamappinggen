@@ -155,7 +155,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const visibleFields = useMemo(() => rows.map((r) => r.field), [rows]);
 
   return (
-    <div className="page">
+    <div className="page page--wide">
       <BackToCatalogue />
       <BackToImpact />
       <nav aria-label="Breadcrumb" className="crumbs">

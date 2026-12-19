@@ -28,7 +28,7 @@ export function ImportPage() {
   }, []);
 
   return (
-    <div className="page">
+    <div className="page page--wide">
       <header className="page__head">
         <h1>Import</h1>
         <p className="page__lede">

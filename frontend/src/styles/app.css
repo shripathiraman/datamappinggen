@@ -96,7 +96,7 @@ a { color: var(--accent); }
 .status--off { color: var(--text-2); }
 
 /* Shell: dark rail on the left, content on paper */
-.shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; transition: grid-template-columns var(--fast) var(--ease); }
+.shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns var(--fast) var(--ease); }
 .rail {
   position: sticky; top: 0; height: 100vh;
   display: flex; flex-direction: column; gap: var(--space-5);
@@ -167,7 +167,7 @@ a { color: var(--accent); }
 /* US-1201 collapsed rail: 64px, icons only. Labels stay in the DOM as each link's accessible name
    and pop out as a tooltip on hover / keyboard focus. Desktop only: below 900px the rail is a top bar. */
 @media (width > 900px) {
-  .shell--collapsed { grid-template-columns: 64px 1fr; }
+  .shell--collapsed { grid-template-columns: 64px minmax(0, 1fr); }
   .shell--collapsed .rail { padding-inline: 10px; }
   .shell--collapsed .rail__top { flex-direction: column; gap: var(--space-3); }
   .shell--collapsed .rail__brand { padding: 0; }
@@ -197,7 +197,12 @@ a { color: var(--accent); }
 }
 
 .main { padding: var(--space-6) var(--space-7); max-width: 1120px; width: 100%; }
-.main:has(.page--wide) { max-width: 1440px; }
+/* US-2002: work pages (flow, catalogue, dataset fields, import, impact) take the whole width;
+   reading pages (projects, systems, users) keep the 1120px measure. Wide tables scroll inside
+   their own .table-wrap, never the page. */
+.main:has(.page--wide) { max-width: none; }
+/* Width is for tables and grids, not prose: keep running text at a readable line length. */
+.page--wide p:not(.alert) { max-width: 80ch; }
 .main:focus { outline: none; }
 
 .num { font-variant-numeric: tabular-nums; }
