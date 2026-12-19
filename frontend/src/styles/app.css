@@ -520,7 +520,10 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .hop-inline svg { color: var(--text-2); flex: none; }
 
 /* Catalogue search (US-206) */
-.filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: var(--space-3); align-items: end; }
+.filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)) auto; gap: var(--space-3); align-items: end; }
+/* US-2201 "Sensitive only": sits on the inputs' baseline row, as tall as a select. */
+.filters__check { display: flex; align-items: center; min-block-size: 44px; }
+.filters__check .check { margin: 0; white-space: nowrap; }
 @media (max-width: 1120px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters__text { grid-column: 1 / -1; } }
 .filters__text { position: relative; }
 .filters__text input { padding-left: 36px; }
@@ -659,14 +662,16 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
   position: sticky; top: var(--space-4); max-height: calc(100dvh - 32px); overflow-y: auto;
   display: grid; gap: var(--space-4); align-content: start; padding: var(--space-4);
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  /* BUG-220: a long unbroken dataset name must not widen the panel past its column. */
+  min-width: 0; grid-template-columns: minmax(0, 1fr);
 }
 .mapping-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
 .mapping-panel__title { display: grid; gap: var(--space-1); min-width: 0; }
 .mapping-panel__title h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
-.mapping-panel__title p { margin: 0; font-size: var(--step--1); }
+.mapping-panel__title p { margin: 0; font-size: var(--step--1); overflow-wrap: anywhere; }
 .mapping-panel__close { min-width: 36px; padding: 0; flex: none; }
-.mapping-panel__group { display: grid; gap: var(--space-2); }
-.mapping-panel__label { margin: 0; font-size: var(--step--1); font-weight: 600; color: var(--text-2); }
+.mapping-panel__group { display: grid; gap: var(--space-2); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.mapping-panel__label { margin: 0; font-size: var(--step--1); font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
 @media (max-width: 1120px) {
   .mapping-workspace--with-panel { grid-template-columns: minmax(0, 1fr); }
   .mapping-panel {
@@ -1127,3 +1132,8 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 .suggest-bar__list { flex: 1 1 320px; min-width: 0; }
 .suggest-bar__list summary { cursor: pointer; padding-block: 6px; }
 .suggest-bar__list ul { margin: var(--space-1) 0 0; }
+
+/* US-2201: sensitive (PII) field badge. Same shape as .tag, danger colours so it reads as a caution. */
+.tag--sensitive { display: inline-flex; align-items: center; gap: 3px; color: var(--danger-text); background: var(--danger-wash); border-color: var(--danger); white-space: nowrap; vertical-align: middle; }
+.tag--sensitive-compact { padding: 0 4px; font-size: 11px; line-height: 16px; }
+.tag--sensitive svg { flex: none; }

@@ -19,6 +19,8 @@ class ImpactRow(CustomModel):
     side: Literal["source", "target"]
     field_id: uuid.UUID
     field_path: str
+    # US-2201: the impacted field holds personal or sensitive data.
+    field_sensitive: bool = False
     dataset_id: uuid.UUID
     source_paths: list[str]
     target_path: str

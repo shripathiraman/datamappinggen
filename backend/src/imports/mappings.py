@@ -34,7 +34,7 @@ from src.catalogue.paths import PathError, Segment, parse_path
 from src.catalogue.service import PATH_MAX, path_segment
 from src.imports.fields import RowError, _DatasetFields, check_header, flag
 from src.imports.reader import OnRow, Row, Table, report_row
-from src.imports.templates import MAPPINGS
+from src.imports.templates import MAPPINGS, SENSITIVE_COLUMN
 from src.mappings.constants import (
     MAX_NOTE_LENGTH,
     MAX_ROWS_PER_SAVE,
@@ -483,6 +483,7 @@ def export_rows(hop: HopOut) -> list[dict[str, str]]:
     """One MAPPINGS row per target field of the hop, in grid order, as US-801's export will
     write them: importing them back into the hop changes nothing (US-503 AC3)."""
     source_paths = {f.id: f.path for f in hop.source_fields}
+    sensitive_sources = {f.id for f in hop.source_fields if f.sensitive}
     by_target = {m.target_field_id: m for m in hop.mappings}
 
     def quote_sources(paths: list[str]) -> str:
@@ -501,6 +502,9 @@ def export_rows(hop: HopOut) -> list[dict[str, str]]:
                 "rule": (m.rule or "") if m else "",
                 "note": (m.note or "") if m else "",
                 "open_question": ("yes" if m.open_question else "no") if m else "",
+                SENSITIVE_COLUMN: "yes"
+                if f.sensitive or (m and sensitive_sources.intersection(m.source_field_ids))
+                else "no",
             }
         )
     return rows

@@ -182,6 +182,8 @@ export interface CatalogueField {
   scale: number | null;
   nullable: boolean;
   is_key: boolean;
+  /** US-2201: holds personal or sensitive data (PII). */
+  sensitive: boolean;
   description: string | null;
   example: string | null;
   missing_in_source?: boolean;
@@ -235,6 +237,8 @@ export interface SearchHit {
   path: string | null;
   data_type: string | null;
   description: string | null;
+  /** Fields only (US-2201): holds personal or sensitive data. */
+  sensitive: boolean;
 }
 
 export interface SearchResult {
@@ -257,6 +261,7 @@ export interface TreeField {
   scale: number | null;
   nullable: boolean;
   is_key: boolean;
+  sensitive: boolean;
   description: string | null;
   example: string | null;
   missing_in_source: boolean;

@@ -29,6 +29,7 @@ README_SHEET = "README"
 # US-504: the column the error report adds after the file's own columns. Importers ignore it,
 # so a fixed report can be uploaded as it is.
 ERROR_COLUMN = "error"
+SENSITIVE_COLUMN = "sensitive"
 
 
 class TemplateKind(StrEnum):
@@ -52,6 +53,8 @@ class Template:
     sheet: str
     summary: str
     columns: tuple[Column, ...]
+    # Columns that exports add for readers and imports accept but ignore (US-2201).
+    export_only: tuple[str, ...] = ()
 
     @property
     def filename_stem(self) -> str:
@@ -121,6 +124,14 @@ FIELDS = Template(
             "is_key", False, "Whether the field is (part of) a key. Empty means no.", "no", YES_NO
         ),
         Column(
+            "sensitive",
+            False,
+            "Whether the field holds personal or sensitive data (PII). Empty means no; "
+            "leave the column out to keep what is saved.",
+            "no",
+            YES_NO,
+        ),
+        Column(
             "description",
             False,
             "What the field holds, in plain words.",
@@ -176,6 +187,9 @@ MAPPINGS = Template(
             YES_NO,
         ),
     ),
+    # "yes" when the target or any source holds personal or sensitive data. Read-only: the
+    # flag lives on the catalogue field, so importing it back changes nothing.
+    export_only=(SENSITIVE_COLUMN,),
 )
 
 TEMPLATES: dict[TemplateKind, Template] = {t.kind: t for t in (FIELDS, MAPPINGS)}

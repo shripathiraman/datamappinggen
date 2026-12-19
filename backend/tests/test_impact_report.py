@@ -152,10 +152,11 @@ async def test_field_and_dataset_impact_report_and_xlsx_export(admin: AsyncClien
     assert len(xlsx_rows) == 1 + len(f_body["rows"])
     assert xlsx_rows[1][0] == "Alpha Project"
     assert xlsx_rows[1][1] == "CRM to DW"
-    assert xlsx_rows[1][8] == "expression"
-    assert xlsx_rows[1][9] == "=LOWER(email)"
-    assert ws["J2"].data_type == "s"
-    assert xlsx_rows[1][11] == "Yes"
+    assert xlsx_rows[1][6] == "No"  # Sensitive (US-2201)
+    assert xlsx_rows[1][9] == "expression"
+    assert xlsx_rows[1][10] == "=LOWER(email)"
+    assert ws["K2"].data_type == "s"
+    assert xlsx_rows[1][12] == "Yes"
 
     # Dataset impact for customers also includes all 3 mappings across both fields.
     dr = await admin.get(f"/api/datasets/{customers['id']}/impact")

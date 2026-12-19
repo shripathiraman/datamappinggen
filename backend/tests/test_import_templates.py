@@ -23,6 +23,7 @@ FIELD_COLUMNS = [
     "scale",
     "nullable",
     "is_key",
+    "sensitive",
     "description",
     "example",
 ]

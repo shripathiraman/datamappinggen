@@ -32,6 +32,7 @@ def dataset_to_xlsx(system: System, dataset: Dataset, fields: list[Field]) -> by
             str(f.scale) if f.scale is not None else "",
             "yes" if f.nullable else "no",
             "yes" if f.is_key else "no",
+            "yes" if f.sensitive else "no",
             f.description or "",
             f.example or "",
         ]

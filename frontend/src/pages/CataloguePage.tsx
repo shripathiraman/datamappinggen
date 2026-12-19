@@ -28,13 +28,14 @@ import {
   type SelectedNode,
 } from "../components/CatalogueTree";
 import { isInteractiveTarget } from "../components/Dialog";
-import { SelectField, TextField } from "../components/Field";
+import { CheckboxField, SelectField, TextField } from "../components/Field";
+import { SensitiveBadge } from "../components/SensitiveBadge";
 import { DatasetKindBadge } from "./SystemDetailPage";
 import { SystemKindBadge } from "./SystemsPage";
 
 const ENTITY_LABEL: Record<SearchEntity, string> = { system: "System", dataset: "Dataset", field: "Field" };
 const ENTITY_ICON = { system: FolderTree, dataset: Database, field: Braces } as const;
-const FILTERS = ["q", "entity", "system_kind", "dataset_kind", "data_type"] as const;
+const FILTERS = ["q", "entity", "system_kind", "dataset_kind", "data_type", "sensitive"] as const;
 type Filter = (typeof FILTERS)[number];
 type SortCol = "path" | "level" | "kind";
 const DEBOUNCE_MS = 250;
@@ -171,7 +172,7 @@ export function CataloguePage() {
     else next.delete(k);
 
     // Prevent contradictory filter combinations that would silently yield 0 results.
-    if (k === "data_type" && v.trim()) {
+    if ((k === "data_type" || k === "sensitive") && v.trim()) {
       const entity = next.get("entity");
       if (entity === "system" || entity === "dataset") next.delete("entity");
     } else if (k === "dataset_kind" && v.trim()) {
@@ -417,8 +418,9 @@ export function CataloguePage() {
   );
 
   const hasDataType = value("data_type").trim() !== "";
+  const sensitiveOnly = value("sensitive") === "true";
   const hasDatasetKind = value("dataset_kind") !== "";
-  const fieldsOnly = value("entity") === "field" || hasDataType;
+  const fieldsOnly = value("entity") === "field" || hasDataType || sensitiveOnly;
   const filtered = query !== "";
 
   return (
@@ -455,8 +457,8 @@ export function CataloguePage() {
         </div>
         <SelectField label="Show" value={value("entity")} onChange={(e) => setFilter("entity", e.target.value)}>
           <option value="">Everything</option>
-          <option value="system" disabled={hasDatasetKind || hasDataType}>Systems</option>
-          <option value="dataset" disabled={hasDataType}>Datasets</option>
+          <option value="system" disabled={hasDatasetKind || hasDataType || sensitiveOnly}>Systems</option>
+          <option value="dataset" disabled={hasDataType || sensitiveOnly}>Datasets</option>
           <option value="field">Fields</option>
         </SelectField>
         <SelectField label="System kind" value={value("system_kind")} onChange={(e) => setFilter("system_kind", e.target.value)}>
@@ -486,15 +488,23 @@ export function CataloguePage() {
             </option>
           ))}
         </SelectField>
+        <div className="filters__check">
+          <CheckboxField
+            label="Sensitive only"
+            name="sensitive"
+            checked={sensitiveOnly}
+            onChange={(e) => setFilter("sensitive", e.target.checked ? "true" : "")}
+          />
+        </div>
       </form>
       {(value("dataset_kind") || fieldsOnly) && (
         <p className="field__hint">
           {viewMode === "tree"
             ? fieldsOnly
-              ? "A data type applies to fields; matching fields are shown with their ancestor systems and datasets for context."
+              ? "Data type and Sensitive only apply to fields; matching fields are shown with their ancestor systems and datasets for context."
               : "A dataset kind filters datasets and fields; ancestor systems are shown for context."
             : fieldsOnly
-              ? "A data type applies to fields, so only fields are shown."
+              ? "Data type and Sensitive only apply to fields, so only fields are shown."
               : "A dataset kind hides systems; their datasets and fields still show."}
         </p>
       )}
@@ -701,6 +711,12 @@ export function CataloguePage() {
                           {h.entity === "system" && <SystemKindBadge kind={h.system_kind} />}
                           {h.entity === "dataset" && h.dataset_kind && <DatasetKindBadge kind={h.dataset_kind} />}
                           {h.entity === "field" && <code className="mono-sm">{h.data_type}</code>}
+                          {h.entity === "field" && h.sensitive && (
+                            <>
+                              {" "}
+                              <SensitiveBadge compact />
+                            </>
+                          )}
                         </td>
                         <td className="hit__desc">
                           {h.description ? <HighlightText text={h.description} query={value("q")} /> : <span className="muted">—</span>}
