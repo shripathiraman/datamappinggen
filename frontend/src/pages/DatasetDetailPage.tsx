@@ -1,10 +1,12 @@
-import { ChevronDown, ChevronRight, Download, Plus, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, Database, Download, FileSpreadsheet, Plus, Upload } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
+import { listConnections } from "../api/connections";
+import type { DiscoverImportOut } from "../api/discovery";
 import { treeRows } from "../api/fieldTree";
 import { looksLikePath, parsePath, prefixes } from "../api/fieldPaths";
-import type { CatalogueField, Dataset, DatasetKind, System } from "../api/types";
+import type { CatalogueField, Dataset, DatasetKind, DbConnection, System } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
@@ -16,6 +18,7 @@ import { Tabs } from "../components/Tabs";
 import { UsedIn } from "../components/UsedIn";
 import { FieldLineage } from "../components/FieldLineage";
 import { ImpactReport } from "../components/ImpactReport";
+import { DiscoverDialog } from "../components/DiscoverDialog";
 import { SchemaImportDialog } from "../components/SchemaImportDialog";
 import { DatasetKindBadge } from "./SystemDetailPage";
 
@@ -71,6 +74,9 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [importingSchema, setImportingSchema] = useState(false);
+  const [connections, setConnections] = useState<DbConnection[] | null>(null);
+  const [discoverOpen, setDiscoverOpen] = useState(false);
+  const [discoverConn, setDiscoverConn] = useState<DbConnection | null>(null);
   const [selected, setSelected] = useState<CatalogueField | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -98,6 +104,12 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         setDataset(d);
         setFields(f);
         setSystem(s);
+        if (canWrite && (d.kind === "table" || d.kind === "view")) {
+          listConnections(d.system_id).then(
+            (list) => current && setConnections(list),
+            () => current && setConnections([]),
+          );
+        }
         const linked = f.find((x) => x.id === linkedField);
         if (linked) setSelected(linked);
       })
@@ -192,10 +204,47 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
               Export .xlsx
             </a>
             <CanWrite>
-              <button type="button" className="btn btn--secondary" onClick={() => setImportingSchema(true)}>
-                <Upload aria-hidden size={18} />
-                Import schema
-              </button>
+              {dataset.kind === "api_endpoint" || dataset.kind === "message" ? (
+                <button type="button" className="btn btn--secondary" onClick={() => setImportingSchema(true)}>
+                  <Upload aria-hidden size={18} />
+                  Import schema
+                </button>
+              ) : dataset.kind === "table" || dataset.kind === "view" ? (
+                <>
+                  {connections && connections.length > 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => {
+                        const first = connections[0];
+                        if (connections.length === 1 && first) {
+                          setDiscoverConn(first);
+                        } else {
+                          setDiscoverConn(null);
+                          setDiscoverOpen(true);
+                        }
+                      }}
+                    >
+                      <Database aria-hidden size={18} />
+                      Discover from DB
+                    </button>
+                  ) : (
+                    <Link to={`/systems/${dataset.system_id}`} className="btn btn--secondary">
+                      <Database aria-hidden size={18} />
+                      Connect DB
+                    </Link>
+                  )}
+                  <Link to="/import" className="btn btn--secondary">
+                    <FileSpreadsheet aria-hidden size={18} />
+                    Import fields
+                  </Link>
+                </>
+              ) : (
+                <Link to="/import" className="btn btn--secondary">
+                  <FileSpreadsheet aria-hidden size={18} />
+                  Import fields
+                </Link>
+              )}
               <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
                 <Plus aria-hidden size={18} />
                 Add field
@@ -319,6 +368,57 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
           setNotice(`Imported schema: ${res.created} created, ${res.updated} updated, ${res.unchanged} unchanged.`);
         }}
       />
+      <Dialog
+        open={discoverOpen || discoverConn !== null}
+        wide={discoverConn !== null}
+        title={discoverConn ? `Discover tables: ${discoverConn.name}` : "Choose a database connection"}
+        onClose={() => {
+          setDiscoverOpen(false);
+          setDiscoverConn(null);
+        }}
+        recordKey={discoverConn?.id ?? null}
+      >
+        {discoverConn ? (
+          <DiscoverDialog
+            connection={discoverConn}
+            onClose={() => {
+              setDiscoverOpen(false);
+              setDiscoverConn(null);
+            }}
+            onImported={(res: DiscoverImportOut) => {
+              setDiscoverOpen(false);
+              setDiscoverConn(null);
+              const extras = [
+                res.fields_removed ? `${res.fields_removed} removed` : "",
+                res.fields_flagged_missing ? `${res.fields_flagged_missing} flagged missing in source` : "",
+              ]
+                .filter(Boolean)
+                .join(", ");
+              setNotice(
+                `Imported ${res.datasets_created + res.datasets_updated} datasets and ${res.fields_created + res.fields_updated} fields${extras ? ` (${extras})` : ""}.`,
+              );
+              void reload();
+            }}
+          />
+        ) : (
+          <div className="stack stack--tight">
+            <p className="muted">Select which connection on {system?.name ?? "this system"} to discover tables from.</p>
+            <div className="stack stack--tight">
+              {(connections ?? []).map((conn) => (
+                <button
+                  key={conn.id}
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => setDiscoverConn(conn)}
+                >
+                  <Database aria-hidden size={18} />
+                  {conn.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </Dialog>
       <Dialog open={creating} variant="drawer" title="Add field" onClose={() => setCreating(false)}>
         {creating && (
           <FieldForm

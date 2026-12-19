@@ -45,3 +45,33 @@ test("US-606: paste sample JSON, preview diff, apply schema, and verify nested f
   const pageScan = await new AxeBuilder({ page }).analyze();
   expect(pageScan.violations).toEqual([]);
 });
+
+test("BUG-217: table and UI screen datasets show kind-aware import actions instead of Import schema", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+
+  const system = unique("Warehouse");
+  await addSystem(page, system);
+  await openSystem(page, system);
+
+  const tableDataset = "fact_sales";
+  await addDataset(page, { name: tableDataset, kind: "Table" });
+  await expect(page.getByRole("status").getByText(`Added ${tableDataset}.`)).toBeVisible();
+  await page.getByRole("link", { name: tableDataset, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: tableDataset })).toBeVisible();
+
+  await expect(page.getByRole("button", { name: "Import schema" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Import fields" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Connect DB" })).toBeVisible();
+
+  await openSystem(page, system);
+  const screenDataset = "Order Form";
+  await addDataset(page, { name: screenDataset, kind: "UI screen" });
+  await expect(page.getByRole("status").getByText(`Added ${screenDataset}.`)).toBeVisible();
+  await page.getByRole("link", { name: screenDataset, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: screenDataset })).toBeVisible();
+
+  await expect(page.getByRole("button", { name: "Import schema" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Import fields" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Connect DB" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Discover from DB" })).toHaveCount(0);
+});
