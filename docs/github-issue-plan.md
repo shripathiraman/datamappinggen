@@ -36,7 +36,7 @@
 | E19 | Workspace command center & onboarding | MVP2 | 1 | [#192](https://github.com/shripathiraman/datamappinggen/issues/192) | Closed |
 | E20 | Works on any screen | MVP2 | 6 | [#203](https://github.com/shripathiraman/datamappinggen/issues/203) | Closed |
 | E21 | Open questions redesign | MVP2 | 5 | [#210](https://github.com/shripathiraman/datamappinggen/issues/210) | Open |
-| E22 | Capture and lineage gaps | MVP2 | 6 | [#226](https://github.com/shripathiraman/datamappinggen/issues/226) | Open |
+| E22 | Capture and lineage gaps | MVP2 | 7 | [#226](https://github.com/shripathiraman/datamappinggen/issues/226) | Open |
 
 ## Story issues
 
@@ -138,8 +138,9 @@
 | US-2204 Source fields not used in a hop | E22 Capture and lineage gaps | P1 | MVP2 | [#230](https://github.com/shripathiraman/datamappinggen/issues/230) | Open |
 | US-2205 Search inside mapping rules, notes and open questions | E22 Capture and lineage gaps | P1 | MVP2 | [#231](https://github.com/shripathiraman/datamappinggen/issues/231) | Open |
 | US-2206 Lineage Excel download and end-to-end flow view | E22 Capture and lineage gaps | P1 | MVP2 | [#232](https://github.com/shripathiraman/datamappinggen/issues/232) | Open |
+| US-2207 Business name on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#239](https://github.com/shripathiraman/datamappinggen/issues/239) | Open |
 
-**Totals:** 22 epics (E1–E22). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories, all done) and E21 (5 stories) added. Scope check 2026-12-19: E22 (6 stories) and US-1504 added.
+**Totals:** 22 epics (E1–E22). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories, all done) and E21 (5 stories) added. Scope check 2026-12-19: E22 (7 stories, incl. US-2207 business name) and US-1504 added.
 
 ## Bug issues
 
