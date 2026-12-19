@@ -141,8 +141,8 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
           )}
         </h2>
         {canImport && (
-          <button type="button" className="btn btn--secondary" onClick={() => setImporting(true)}>
-            <FileUp aria-hidden size={18} />
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => setImporting(true)}>
+            <FileUp aria-hidden size={16} />
             Import from file
           </button>
         )}
@@ -546,13 +546,22 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   }
   return (
     <div className="stack stack--tight">
-      <p className="muted">
-        {mappedCount} of {leaves.length} target fields mapped
-        {notNeededCount > 0 && `, ${notNeededCount} not needed`}
-        {nested && " (parent objects aren't counted)"}.{percent !== null && ` ${percent}% complete.`}
-        {canWrite &&
-          " Select a row to edit it on the side; arrow keys move between rows and Enter edits. In the source box, Tab takes the highlighted field and moves down. Paste a column from Excel on a row to fill the rows below it."}
-      </p>
+      <div className="grid-summary">
+        <p className="muted">
+          {mappedCount} of {leaves.length} target fields mapped
+          {notNeededCount > 0 && `, ${notNeededCount} not needed`}
+          {nested && " (parent objects aren't counted)"}.{percent !== null && ` ${percent}% complete.`}
+        </p>
+        {canWrite && (
+          // US-2004: tips fold away so the grid starts higher on a laptop screen.
+          <details className="grid-tips">
+            <summary>Editing tips</summary>
+            <p>
+              Select a row to edit it on the side; arrow keys move between rows and Enter edits. In the source box, Tab takes the highlighted field and moves down. Paste a column from Excel on a row to fill the rows below it.
+            </p>
+          </details>
+        )}
+      </div>
       {fitWarned > 0 && (
         <p className="mapping-warnings__summary">
           <TriangleAlert aria-hidden size={16} /> {fitWarned} {fitWarned === 1 ? "row has" : "rows have"} a type or length warning. They are saved; check them before go-live.
@@ -567,19 +576,22 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
         <p className="alert alert--warn" role="status">Name suggestions are unavailable: {suggestionError}</p>
       )}
       {availableSuggestions.length > 0 && (
-        <div className="stack stack--tight" aria-label="Name-based mapping suggestions">
-          <p className="muted">
-            {availableSuggestions.length} exact field-name {availableSuggestions.length === 1 ? "match" : "matches"} found for unmapped target fields.
-          </p>
-          <ul aria-label="Suggested field matches">
-            {availableSuggestions.slice(0, 5).map((suggestion) => (
-              <li key={suggestion.target_field_id}>
-                <code>{suggestion.target_path}</code> ← <code>{suggestion.source_path}</code>
-              </li>
-            ))}
-            {availableSuggestions.length > 5 && <li>And {availableSuggestions.length - 5} more matches.</li>}
-          </ul>
-          <button type="button" className="btn btn--secondary" onClick={() => void applySuggestions()} disabled={applyingSuggestions}>
+        // US-2004: one line above the grid; the matches fold open on demand.
+        <div className="suggest-bar" role="group" aria-label="Name-based mapping suggestions">
+          <details className="suggest-bar__list">
+            <summary>
+              {availableSuggestions.length} exact field-name {availableSuggestions.length === 1 ? "match" : "matches"} found for unmapped target fields.
+            </summary>
+            <ul aria-label="Suggested field matches">
+              {availableSuggestions.slice(0, 5).map((suggestion) => (
+                <li key={suggestion.target_field_id}>
+                  <code>{suggestion.target_path}</code> ← <code>{suggestion.source_path}</code>
+                </li>
+              ))}
+              {availableSuggestions.length > 5 && <li>And {availableSuggestions.length - 5} more matches.</li>}
+            </ul>
+          </details>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => void applySuggestions()} disabled={applyingSuggestions}>
             {applyingSuggestions ? "Applying suggestions…" : `Apply all ${availableSuggestions.length} suggestions`}
           </button>
         </div>

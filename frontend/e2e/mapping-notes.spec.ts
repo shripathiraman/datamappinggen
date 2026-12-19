@@ -42,6 +42,17 @@ async function seedFlow(page: Page) {
 const flag = (page: Page, target: string) => page.getByRole("button", { name: `Open question on ${target}`, exact: true });
 const note = (page: Page, target: string) => page.getByRole("textbox", { name: `Note for ${target}`, exact: true });
 const openList = (page: Page) => page.getByRole("list", { name: "Open questions in this flow" });
+// US-2004: open questions are a count badge in the flow header that opens a drawer with the list.
+const badge = (page: Page) => page.getByRole("button", { name: /^Open questions \S+$/ });
+const drawer = (page: Page) => page.getByRole("dialog", { name: "Open questions" });
+async function showQuestions(page: Page) {
+  await badge(page).click();
+  await expect(drawer(page)).toBeVisible();
+}
+async function hideQuestions(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(drawer(page)).toBeHidden();
+}
 const gridStatus = (page: Page) => page.getByRole("status").last();
 const hop = (page: Page) => page.getByRole("button", { name: /^Hop 1 to 2:/ });
 
@@ -49,7 +60,10 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await signIn(page, ADMIN.username, ADMIN.password);
   const { flow } = await seedFlow(page);
   await page.goto(`/flows/${flow.id}`);
-  await expect(page.getByText("No open questions.")).toBeVisible();
+  await expect(badge(page)).toHaveAccessibleName("Open questions 0");
+  await showQuestions(page);
+  await expect(drawer(page).getByText("No open questions.")).toBeVisible();
+  await hideQuestions(page);
   await expect(page.getByText("1 of 3 target fields mapped. 33% complete.")).toBeVisible();
 
   // A mapped row: flag it and add a note.
@@ -71,21 +85,26 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await expect(page.getByText("1 of 3 target fields mapped. 33% complete.")).toBeVisible();
   await expect(hop(page)).toContainText("1 / 3");
 
+  await expect(badge(page)).toHaveAccessibleName("Open questions 2");
+  await showQuestions(page);
   const items = openList(page).getByRole("listitem");
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText("customer_id");
   await expect(items.nth(0)).toContainText("Is CRM id stable after merges?");
   await expect(items.nth(1)).toContainText("segment");
   await expect(items.nth(1)).toContainText("not mapped yet");
-  await expect(page.getByRole("heading", { name: /^Open questions/ })).toContainText("2");
+  await hideQuestions(page);
 
-  // The server agrees, and a list entry opens its row in the grid.
+  // The server agrees, and a list entry opens its row in the grid (and closes the drawer).
   await page.reload();
-  await expect(openList(page).getByRole("listitem")).toHaveCount(2);
+  await expect(badge(page)).toHaveAccessibleName("Open questions 2");
   await editRow(page, "segment");
   await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
   await expect(hop(page)).toContainText("1 / 3");
+  await showQuestions(page);
+  await expect(openList(page).getByRole("listitem")).toHaveCount(2);
   await openList(page).getByRole("link", { name: "segment" }).click();
+  await expect(drawer(page)).toBeHidden();
   await expect(page).toHaveURL(/[?&]mapping=/);
   await expect(page.locator("tr.is-highlighted")).toContainText("segment");
 
@@ -93,7 +112,10 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await editRow(page, "segment");
   await flag(page, "segment").click();
   await expect(gridStatus(page).getByText("Resolved the open question on segment.")).toBeVisible();
+  await expect(badge(page)).toHaveAccessibleName("Open questions 1");
+  await showQuestions(page);
   await expect(openList(page).getByRole("listitem")).toHaveCount(1);
+  await hideQuestions(page);
   await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
 
   await settleAnimations(page);
@@ -113,7 +135,9 @@ test("US-405: viewers see flags and notes but can't change them", async ({ page 
   await signIn(page, viewer.username, viewer.password);
   await page.goto(`/flows/${flow.id}`);
 
+  await showQuestions(page);
   await expect(openList(page).getByRole("listitem")).toHaveCount(1);
+  await hideQuestions(page);
   const row = page.getByRole("row", { name: /segment/ });
   // US-2003: the row marks the question and the note; the side panel shows them in full.
   await expect(row.locator(".row-status")).toContainText("open question");

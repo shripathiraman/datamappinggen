@@ -41,10 +41,10 @@ function nodeShortLabel(n: FlowNode): string {
 }
 
 const CARD_W = 240;
-const CARD_H = 116;
+const CARD_H = 92;
 const COL_GAP = 170;
 const ROW_GAP = 28;
-const PAD = 24;
+const PAD = 16;
 const DIP = 110;
 const DIP_STEP = 70;
 
@@ -354,7 +354,7 @@ export function NodeChain({
                 {n.node_type}
               </span>
               {n.dataset ? (
-                <span className="chain__label">
+                <span className="chain__label" title={`${n.dataset.system_name} › ${n.dataset.name}`}>
                   {n.dataset.system_name} › <strong>{n.dataset.name}</strong>
                 </span>
               ) : (

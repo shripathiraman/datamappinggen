@@ -1086,3 +1086,54 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 }
 .cat-back__link:hover { color: var(--accent-strong); text-decoration: underline; }
 .cat-back__link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+/* US-2004: the flow page puts the mapping grid first: a tight header, the diagram as a compact
+   strip that can be folded away, and open questions as a badge that opens a drawer. */
+.page--flow { gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+.flow-head { align-items: flex-start; gap: var(--space-2) var(--space-4); }
+.flow-head__text { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 320px; }
+.flow-head h1 { font-size: var(--step-2); line-height: 1.2; }
+.flow-head .page__meta { margin-top: 0; }
+.flow-head__lede { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--step--1); }
+.flow-head .actions { flex-wrap: wrap; }
+.question-badge {
+  display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-2);
+  font: inherit; font-size: var(--step--1); color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: 999px; cursor: pointer;
+}
+.question-badge:hover { border-color: var(--accent); }
+.question-badge__count {
+  min-width: 1.6em; padding: 0 6px; border-radius: 999px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--surface-2); color: var(--text-2);
+}
+.question-badge[data-count]:not([data-count="0"]) .question-badge__count { background: var(--warn-wash); color: var(--warn); }
+.flow-strip { gap: var(--space-2); grid-template-columns: minmax(0, 1fr); }
+.flow-strip__title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-width: 0; }
+.flow-strip__summary { font-size: var(--step--1); }
+.flow-strip .section-head { flex-wrap: wrap; }
+.flow-strip__diagram[hidden] { display: none; }
+/* A tall branching diagram scrolls inside its own box instead of pushing the grid down. */
+.flow-strip__diagram .flow-canvas { max-height: 220px; overflow: auto; }
+.flow-strip__diagram .flow-card__body { gap: 0; padding-block: var(--space-1); line-height: 1.35; }
+/* Linear chain as one compact row of cards: position, type and tools on top, dataset below. */
+.flow-strip .chain { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+.flow-strip .chain__step { flex: none; }
+.flow-strip .chain__node { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); width: 232px; min-width: 0; padding: var(--space-2) var(--space-3); }
+.flow-strip .chain__node > .chain__label,
+.flow-strip .chain__node > .chain__dataset { order: 2; flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-strip .chain__tools { order: 1; margin: 0 0 0 auto; gap: 0; }
+.flow-strip .chain__tools .btn--icon { width: 32px; min-height: 32px; }
+.flow-strip .hop { grid-template-columns: auto auto; align-items: center; column-gap: var(--space-1); row-gap: 2px; padding: var(--space-1) var(--space-2); }
+.flow-strip .hop__label, .flow-strip .hop__meter { grid-column: 1 / -1; justify-self: center; }
+/* Keyboard tips sit beside the grid count and fold open on demand. */
+.grid-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); }
+.grid-summary > p { margin: 0; }
+.grid-tips { font-size: var(--step--1); color: var(--text-2); }
+.grid-tips[open] { flex-basis: 100%; }
+.grid-tips summary { cursor: pointer; width: max-content; }
+.grid-tips p { margin: var(--space-1) 0 0; }
+/* US-2004: name suggestions as one line above the grid; the list folds open below it. */
+.suggest-bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-3); font-size: var(--step--1); color: var(--text-2); }
+.suggest-bar__list { flex: 1 1 320px; min-width: 0; }
+.suggest-bar__list summary { cursor: pointer; padding-block: 6px; }
+.suggest-bar__list ul { margin: var(--space-1) 0 0; }
