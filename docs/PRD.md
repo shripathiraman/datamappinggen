@@ -103,6 +103,9 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E17 | Reusable transformation & lookup library | MVP2 | US-1701 – US-1704 |
 | E18 | Flexible Excel/CSV import & reusable import profiles | MVP2 | US-1801 – US-1804 |
 | E19 | Workspace command center & onboarding | MVP2 | US-1901 |
+| E20 | Works on any screen (done 2026-12-19) | MVP2 | US-2001 – US-2006 |
+| E21 | Open questions redesign | MVP2 | US-2101 – US-2105 |
+| E22 | Capture and lineage gaps | MVP2 | US-2201 – US-2206 |
 
 ## Scope
 
@@ -156,11 +159,23 @@ Agreed with Shripathi after the 2026-12-19 review. MVP1 can capture all five sce
 - **Supported screens:** tablet (768 px) is the smallest; laptop (1366 px) and desktop (1920 px). Phones are out of scope.
 - **E20 Works on any screen (`#203`):** menu button under 900 px, work pages that use wide screens, a compact one-line mapping grid with a side edit panel, mapping grid above the fold, one drag-to-connect flow diagram, layout tests at 768/1366/1920 px.
 - **E21 Open questions redesign (`#210`):** questions become records (text, asked by/at, status Open/Answered/Closed/Won't fix, answer, kept as history), can be asked about a row, hop, flow, catalogue field or dataset, have an owner (user or free-text team) and due date, appear on one Questions page, and **an open question means the row is not mapped**. Answers come mostly from people who log in, so E21 follows E9. Excel round-trip of questions and notifications are Later.
-- **Order:** E20 → E9 → E21 → E10.
+- **Order:** E20 (done) → E22 → E9 → E21 → E10.
+
+### Scope check (2026-12-19): four core needs, not a metadata platform
+
+Shripathi's four needs for v1: every data point captured, proper mapping, search and lineage reports, and a discovery phase. The app is a mapping tool, not an OpenMetadata-style platform.
+
+- **Covered:** single shared catalogue, asset discovery (search, catalogue, schema discovery from databases and APIs).
+- **Partly covered, kept small:** lineage (field level, from what people map, never from running pipelines), glossary (descriptions only), roles (admin, editor, viewer).
+- **Out of scope, stays out:** data quality tests, collaboration tasks and announcements, data-culture insights, governance workflows.
+- **E22 Capture and lineage gaps (`#226`):** sensitive (PII) flag, allowed values, filter and join note on every hop, unused source fields, search inside mapping rules and notes, lineage Excel download with an end-to-end flow view. Built while the first real project is mapped, before E9.
+- **US-1504 (`#233`):** documented backup and restore in the README, needed before real project data goes in.
+- **Discovery phase:** means both getting structures in (schema and API discovery, built) and a **project-start checklist** (interfaces, owners, scope, sign-off). The checklist is planned for MVP3; no issue yet.
 
 ### Future Considerations
 
 - **MVP2:** shared server, SSO (OIDC), project-level roles, versioning and approvals (confirmed 2026-12-12).
+- **MVP3:** project-start checklist for the discovery phase: interfaces, owners, scope and sign-off (wanted by Shripathi 2026-12-19).
 - **Later:** MCP server exposing catalogue/lineage to agents, RAG with pgvector for semantic field search and mapping suggestions, possibly MCP-UI widgets. Deferred because it adds value only once there is a populated catalogue.
 
 ## Solution Design
@@ -290,7 +305,7 @@ Agreed with Shripathi after the 2026-12-19 review. MVP1 can capture all five sce
 - [Likely] Scale target for MVP1: 50 systems, 2,000 datasets, 100,000 fields, 500 flows, 50,000 mappings on one laptop.
 - Search responds in < 1 s at that scale (Postgres full-text + trigram index).
 - Lineage for one field returns in < 2 s up to 10 hops.
-- Backups: documented `pg_dump` command; data lives in a named Docker volume.
+- Backups: documented `pg_dump` backup and restore in the [README](../README.md#back-up-and-restore-us-1504) (US-1504); data lives in a named Docker volume.
 - Credentials encrypted with a key supplied by environment variable. See [ADR-0003](adr/0003-credential-storage.md).
 
 ### Non-functional requirements
@@ -361,7 +376,7 @@ Dates are not committed. Order of delivery:
 | M2 Speed | E5, E8, E6 (Postgres) | Round trip Excel import → edit → export |
 | M3 Insight | E7, US-603 | Impact question answered in < 1 min on seeded data |
 | **MVP1 release** | M0–M3 | Baselines measured; first of the 5 scenario projects started |
-| **MVP2** | E20, E9, E21, E10 (re-planned 2026-12-19) | Usable at 768–1920 px; running on shared server with SSO; open questions owned and answered in the app; versioning and approvals |
+| **MVP2** | E20 (done), E22, E9, E21, E10 (re-planned 2026-12-19) | Usable at 768–1920 px; PII, hop filters and lineage export in place; running on shared server with SSO; open questions owned and answered in the app; versioning and approvals |
 
 ## Open Questions
 
@@ -398,4 +413,5 @@ Dates are not committed. Order of delivery:
 | 0.6 | 2026-12-16 | MVP2 extension added: E18 (Flexible Excel/CSV import & reusable import profiles, US-1801 – US-1804, FR-36–FR-39, `ImportProfile`, ADR-0007) |
 | 0.7 | 2026-12-17 | Added MVP2 extension: E19 / US-1901 (role- & state-aware Workspace command center & onboarding, FR-40–FR-41) |
 | 0.9 | 2026-12-19 | Re-plan: E16 (rest), E17, E18 deferred to Later; added E20 Works on any screen (#203) and E21 Open questions redesign (#210); phones out of scope; open question = not mapped; order E20 → E9 → E21 → E10 |
+| 1.0 | 2026-12-19 | Scope check against the four core needs: E20 done; added E22 Capture and lineage gaps (#226, US-2201 – US-2206) and US-1504 backup and restore (#233); OpenMetadata-style features out of scope; project-start checklist planned for MVP3; order E20 → E22 → E9 → E21 → E10 |
 | 0.8 | 2026-12-18 | US-1601 review: FR-27 now keeps a linear flow's chain when the first connection is added, and specifies the branching flow canvas, Connections checklist and unconnected-node warning |
