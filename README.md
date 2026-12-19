@@ -15,6 +15,38 @@ The first admin is only created when there are no users yet; after that, manage 
 To browse and try the API in Swagger, set `ENVIRONMENT=local` in `.env`, run `docker compose up -d`, sign in to the web app, then open http://localhost:8080/api/docs. Leave it at `production` on shared servers.
 Data lives in the `dmg-data` Docker volume and survives restarts. `docker compose down -v` deletes it.
 
+## Back up and restore (US-1504)
+
+Back up before upgrading the app, and regularly once real project data is in it.
+Also keep a copy of your `.env` with the backups: saved database-connection passwords are encrypted with `DMG_SECRET_KEY` and can't be read without the same key.
+
+The commands work the same in PowerShell and bash. The dump is written inside the container and copied out, so it stays byte-exact (PowerShell's `>` would corrupt it).
+
+**Back up** (the app can keep running):
+
+```bash
+mkdir backups        # first time only
+docker compose exec db pg_dump -U dmg -d dmg -Fc -f /tmp/dmg.dump
+docker compose cp db:/tmp/dmg.dump ./backups/dmg-2026-12-19.dump
+docker compose exec db rm /tmp/dmg.dump
+```
+
+Use today's date in the file name.
+
+**Restore** (replaces everything in the app with the backup):
+
+```bash
+docker compose stop api
+docker compose cp ./backups/dmg-2026-12-19.dump db:/tmp/dmg.dump
+docker compose exec db dropdb -U dmg --force dmg
+docker compose exec db createdb -U dmg dmg
+docker compose exec db pg_restore -U dmg -d dmg --no-owner --exit-on-error /tmp/dmg.dump
+docker compose exec db rm /tmp/dmg.dump
+docker compose start api
+```
+
+The database is dropped and created again, so tables added by a newer app version don't linger. Restore with the same app version that made the backup, or a newer one: the API upgrades the schema when it starts.
+
 ## Develop
 
 | Part | Folder | Commands |

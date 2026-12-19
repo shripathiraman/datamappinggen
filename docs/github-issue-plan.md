@@ -1,13 +1,13 @@
 # GitHub issue plan
 
-**Status (2026-12-16):** 103 GitHub issues created so far: 18 epic issues (`#2`, `#9`, `#16`, `#22`, `#29`, `#35`, `#41`, `#45`, `#49`–`#51`, `#62`, `#99`, `#128`, `#151`, `#166`, `#167`, `#179`; 11 closed, 7 open), 70 story issues (55 closed in MVP1, 15 open in MVP2: `#101`, `#103`, `#104`, `#168`–`#171`, `#173`, `#174`, `#176`, `#177`, `#180`–`#183`), and 15 bug issues (`#70`, `#71`, `#87`–`#91`, `#158`, `#162`–`#164` closed; `#172`, `#185`–`#187` open in MVP2). 7 planned stories in [user-stories.md](user-stories.md) do not have GitHub issues yet: MVP2 stories `US-901`–`US-904` (E9), `US-1001`–`US-1002` (E10), and `US-1203` (E12).
+**Status (2026-12-19):** issue states below were synced with GitHub on 2026-12-19. Planned stories without GitHub issues yet: `US-901`–`US-904` (E9), `US-1001`–`US-1002` (E10), and `US-1203` (E12).
 
 ## Structure
 
 - **Milestones:** `MVP1`, `MVP2`, `Later`.
-- **Epic issues:** one per epic (E1–E21), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
+- **Epic issues:** one per epic (E1–E22), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
 - **Story issues:** one per user story, label `type:story`, plus `epic:E<n>` and `priority:P0|P1|P2`. Title = `US-xxx <story name>`. Body = story statement, acceptance criteria as a checklist, test type, links to PRD and relevant ADR.
-- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E21`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
+- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E22`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
 - **Definition of done** (in every story): AC automated as pytest/httpx or Playwright tests, CI green, PR links the issue with `Closes #n`.
 - **Not included:** a GitHub Projects board. It can only be created through GitHub's GraphQL API, which this environment cannot use. You can add one in the GitHub UI in a minute and filter by milestone.
 
@@ -29,13 +29,14 @@
 | E12 | Tech improvement | MVP1 | 3 | [#62](https://github.com/shripathiraman/datamappinggen/issues/62) | Closed |
 | E13 | Tech debt | MVP1 | 2 | [#99](https://github.com/shripathiraman/datamappinggen/issues/99) | Closed |
 | E14 | Sample data | MVP1 | 8 | [#128](https://github.com/shripathiraman/datamappinggen/issues/128) | Closed |
-| E15 | Tech debt (MVP2) | MVP2 | 3 | [#151](https://github.com/shripathiraman/datamappinggen/issues/151) | Open |
+| E15 | Tech debt (MVP2) | MVP2 | 4 | [#151](https://github.com/shripathiraman/datamappinggen/issues/151) | Open |
 | E16 | Complex data mapping & branching flows | Later | 4 | [#166](https://github.com/shripathiraman/datamappinggen/issues/166) | Open |
 | E17 | Reusable transformation & lookup library | Later | 4 | [#167](https://github.com/shripathiraman/datamappinggen/issues/167) | Open |
 | E18 | Flexible Excel/CSV import & reusable import profiles | Later | 4 | [#179](https://github.com/shripathiraman/datamappinggen/issues/179) | Open |
 | E19 | Workspace command center & onboarding | MVP2 | 1 | [#192](https://github.com/shripathiraman/datamappinggen/issues/192) | Closed |
-| E20 | Works on any screen | MVP2 | 6 | [#203](https://github.com/shripathiraman/datamappinggen/issues/203) | Open |
+| E20 | Works on any screen | MVP2 | 6 | [#203](https://github.com/shripathiraman/datamappinggen/issues/203) | Closed |
 | E21 | Open questions redesign | MVP2 | 5 | [#210](https://github.com/shripathiraman/datamappinggen/issues/210) | Open |
+| E22 | Capture and lineage gaps | MVP2 | 6 | [#226](https://github.com/shripathiraman/datamappinggen/issues/226) | Open |
 
 ## Story issues
 
@@ -99,6 +100,7 @@
 | US-1501 Move the web image back to nginx stable | E15 Tech debt (MVP2) | P2 | MVP2 | [#101](https://github.com/shripathiraman/datamappinggen/issues/101) | Open |
 | US-1502 Limit repeated failed sign-ins | E15 Tech debt (MVP2) | P1 | MVP2 | [#103](https://github.com/shripathiraman/datamappinggen/issues/103) | Open |
 | US-1503 Keep an audit log of deletes | E15 Tech debt (MVP2) | P1 | MVP2 | [#104](https://github.com/shripathiraman/datamappinggen/issues/104) | Open |
+| US-1504 Back up and restore the laptop database | E15 Tech debt (MVP2) | P0 | MVP2 | [#233](https://github.com/shripathiraman/datamappinggen/issues/233) | Open |
 | US-1401 Sample field metadata, sizes and mismatch warnings | E14 Sample data | P1 | MVP1 | [#129](https://github.com/shripathiraman/datamappinggen/issues/129) | Closed |
 | US-1402 Sample mapping notes and open questions | E14 Sample data | P1 | MVP1 | [#130](https://github.com/shripathiraman/datamappinggen/issues/130) | Closed |
 | US-1403 Draft sample flow with partial completeness and name-match suggestions | E14 Sample data | P1 | MVP1 | [#131](https://github.com/shripathiraman/datamappinggen/issues/131) | Closed |
@@ -119,19 +121,25 @@
 | US-1803 Wide-modal import workflow on `/import` with safe lifecycle guards | E18 Flexible Excel/CSV import & reusable import profiles | P0 | Later | [#182](https://github.com/shripathiraman/datamappinggen/issues/182) | Open |
 | US-1804 Preview commit bar, clickable status filters, and import table polish | E18 Flexible Excel/CSV import & reusable import profiles | P1 | Later | [#183](https://github.com/shripathiraman/datamappinggen/issues/183) | Open |
 | US-1901 Role- and state-aware Workspace command center | E19 Workspace command center & onboarding | P1 | MVP2 | [#193](https://github.com/shripathiraman/datamappinggen/issues/193) | Closed |
-| US-2001 Menu that fits tablet screens | E20 Works on any screen | P0 | MVP2 | [#204](https://github.com/shripathiraman/datamappinggen/issues/204) | Open |
-| US-2002 Work pages use the whole screen | E20 Works on any screen | P0 | MVP2 | [#205](https://github.com/shripathiraman/datamappinggen/issues/205) | Open |
-| US-2003 Compact, spreadsheet-like mapping grid | E20 Works on any screen | P0 | MVP2 | [#206](https://github.com/shripathiraman/datamappinggen/issues/206) | Open |
-| US-2004 Flow page puts mappings first | E20 Works on any screen | P1 | MVP2 | [#207](https://github.com/shripathiraman/datamappinggen/issues/207) | Open |
-| US-2005 One way to draw a flow | E20 Works on any screen | P1 | MVP2 | [#208](https://github.com/shripathiraman/datamappinggen/issues/208) | Open |
-| US-2006 Layout tests at three screen sizes | E20 Works on any screen | P0 | MVP2 | [#209](https://github.com/shripathiraman/datamappinggen/issues/209) | Open |
+| US-2001 Menu that fits tablet screens | E20 Works on any screen | P0 | MVP2 | [#204](https://github.com/shripathiraman/datamappinggen/issues/204) | Closed |
+| US-2002 Work pages use the whole screen | E20 Works on any screen | P0 | MVP2 | [#205](https://github.com/shripathiraman/datamappinggen/issues/205) | Closed |
+| US-2003 Compact, spreadsheet-like mapping grid | E20 Works on any screen | P0 | MVP2 | [#206](https://github.com/shripathiraman/datamappinggen/issues/206) | Closed |
+| US-2004 Flow page puts mappings first | E20 Works on any screen | P1 | MVP2 | [#207](https://github.com/shripathiraman/datamappinggen/issues/207) | Closed |
+| US-2005 One way to draw a flow | E20 Works on any screen | P1 | MVP2 | [#208](https://github.com/shripathiraman/datamappinggen/issues/208) | Closed |
+| US-2006 Layout tests at three screen sizes | E20 Works on any screen | P0 | MVP2 | [#209](https://github.com/shripathiraman/datamappinggen/issues/209) | Closed |
 | US-2101 Questions are their own records | E21 Open questions redesign | P0 | MVP2 | [#211](https://github.com/shripathiraman/datamappinggen/issues/211) | Open |
 | US-2102 Ask about a row, hop, flow, field or dataset | E21 Open questions redesign | P1 | MVP2 | [#212](https://github.com/shripathiraman/datamappinggen/issues/212) | Open |
 | US-2103 Owner and due date | E21 Open questions redesign | P1 | MVP2 | [#213](https://github.com/shripathiraman/datamappinggen/issues/213) | Open |
 | US-2104 Open questions block completion | E21 Open questions redesign | P0 | MVP2 | [#214](https://github.com/shripathiraman/datamappinggen/issues/214) | Open |
 | US-2105 Questions page | E21 Open questions redesign | P0 | MVP2 | [#215](https://github.com/shripathiraman/datamappinggen/issues/215) | Open |
+| US-2201 Mark sensitive (PII) fields | E22 Capture and lineage gaps | P1 | MVP2 | [#227](https://github.com/shripathiraman/datamappinggen/issues/227) | Open |
+| US-2202 Allowed values on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#228](https://github.com/shripathiraman/datamappinggen/issues/228) | Open |
+| US-2203 Filter and join note on every hop | E22 Capture and lineage gaps | P1 | MVP2 | [#229](https://github.com/shripathiraman/datamappinggen/issues/229) | Open |
+| US-2204 Source fields not used in a hop | E22 Capture and lineage gaps | P1 | MVP2 | [#230](https://github.com/shripathiraman/datamappinggen/issues/230) | Open |
+| US-2205 Search inside mapping rules, notes and open questions | E22 Capture and lineage gaps | P1 | MVP2 | [#231](https://github.com/shripathiraman/datamappinggen/issues/231) | Open |
+| US-2206 Lineage Excel download and end-to-end flow view | E22 Capture and lineage gaps | P1 | MVP2 | [#232](https://github.com/shripathiraman/datamappinggen/issues/232) | Open |
 
-**Totals:** 21 epics (E1–E21). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories) and E21 (5 stories) added.
+**Totals:** 22 epics (E1–E22). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories, all done) and E21 (5 stories) added. Scope check 2026-12-19: E22 (6 stories) and US-1504 added.
 
 ## Bug issues
 
@@ -148,9 +156,9 @@
 | [#162](https://github.com/shripathiraman/datamappinggen/issues/162) | [BUG-210] - Catalogue - Critical functional & trust bugs: misleading counts, contradictory filters, missing CSS, broken back-nav, stale search | E2 | P0 | MVP1 | Closed |
 | [#163](https://github.com/shripathiraman/datamappinggen/issues/163) | [BUG-212] - Catalogue -  Visual hierarchy, IA & polish: header/search chrome, tier differentiation, loading skeletons, list styling, keyboard nav | E2 | P2 | MVP1 | Closed |
 | [#164](https://github.com/shripathiraman/datamappinggen/issues/164) | [BUG-211] - Catalogue - High-impact layout & workflow issues: cramped split-pane, inspector overflow, repetitive usage cards, tree sync, list pagination | E2 | P1 | MVP1 | Closed |
-| [#172](https://github.com/shripathiraman/datamappinggen/issues/172) | [BUG-213] - Catalogue - Stale tree cache when inspecting from List view & minor list/touch-target polish | E2 | P1 | MVP2 | Open |
-| [#185](https://github.com/shripathiraman/datamappinggen/issues/185) | [BUG-214] - Impact - High-impact functional & trust bugs: .hop CSS collision, picker hides flows/drops fields, missing subject header, hidden notes/open questions | E7 | P0 | MVP2 | Open |
-| [#187](https://github.com/shripathiraman/datamappinggen/issues/187) | [BUG-215] - Impact - Medium-impact layout & workflow issues: flow impact semantics, collapsible picker, report filtering & duplicate-side count, redundant full-report link & breadcrumb | E7 | P1 | MVP2 | Open |
-| [#186](https://github.com/shripathiraman/datamappinggen/issues/186) | [BUG-216] - Impact - Minor polish & visual details: arrow spacing/wrapping, tabular-nums & loading skeleton, directional Source/Target badges | E7 | P2 | MVP2 | Open |
-| [#222](https://github.com/shripathiraman/datamappinggen/issues/222) | BUG-217: Dataset detail shows Import schema (API modal) for non-API kinds | E15 | P1 | MVP2 | Open |
-| [#223](https://github.com/shripathiraman/datamappinggen/issues/223) | BUG-218: Global search bar is right-aligned instead of centered | E15 | P2 | MVP2 | Open |
+| [#172](https://github.com/shripathiraman/datamappinggen/issues/172) | [BUG-213] - Catalogue - Stale tree cache when inspecting from List view & minor list/touch-target polish | E2 | P1 | MVP2 | Closed |
+| [#185](https://github.com/shripathiraman/datamappinggen/issues/185) | [BUG-214] - Impact - High-impact functional & trust bugs: .hop CSS collision, picker hides flows/drops fields, missing subject header, hidden notes/open questions | E7 | P0 | MVP2 | Closed |
+| [#187](https://github.com/shripathiraman/datamappinggen/issues/187) | [BUG-215] - Impact - Medium-impact layout & workflow issues: flow impact semantics, collapsible picker, report filtering & duplicate-side count, redundant full-report link & breadcrumb | E7 | P1 | MVP2 | Closed |
+| [#186](https://github.com/shripathiraman/datamappinggen/issues/186) | [BUG-216] - Impact - Minor polish & visual details: arrow spacing/wrapping, tabular-nums & loading skeleton, directional Source/Target badges | E7 | P2 | MVP2 | Closed |
+| [#222](https://github.com/shripathiraman/datamappinggen/issues/222) | BUG-217: Dataset detail shows Import schema (API modal) for non-API kinds | E15 | P1 | MVP2 | Closed |
+| [#223](https://github.com/shripathiraman/datamappinggen/issues/223) | BUG-218: Global search bar is right-aligned instead of centered | E15 | P2 | MVP2 | Closed |

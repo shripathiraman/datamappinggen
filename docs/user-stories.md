@@ -459,6 +459,13 @@ As an **admin** on a shared server, I want every delete recorded so that I can f
 - Given I am an editor or viewer, then the audit log API answers 403 and the page is not in the menu. [API] [UI]
 - Given an entry, then no API can change or delete it. [API]
 
+### US-1504 Back up and restore the laptop database — P0
+Issue [#233](https://github.com/shripathiraman/datamappinggen/issues/233). MVP2 (needed now: real project data goes in after the 2026-12-19 scope check). The PRD promised a documented `pg_dump` command, but the README had none; data lives only in the `dmg-data` Docker volume.
+As the **person running the app on a laptop**, I want a documented backup and restore so that real mapping data is not lost if the Docker volume is removed.
+- Given the README, then it has Backup and Restore steps that work in PowerShell and bash and keep the dump byte-exact. [Docs]
+- Given a backup, then the README says to keep `.env` (`DMG_SECRET_KEY`) with it, because saved connection passwords can't be read without that key. [Docs]
+- Given the restore steps, then they have been tested once on a copy of the database. [Ops]
+
 ---
 
 ## E14 — Sample data (MVP1)
@@ -635,8 +642,8 @@ As a **BA, engineer, tech lead, viewer, or admin**, I want the Workspace home pa
 
 ---
 
-## E20 — Works on any screen (MVP2)
-Epic issue [#203](https://github.com/shripathiraman/datamappinggen/issues/203). Supported screens: tablet (768 px), laptop (1366 px), desktop (1920 px); phones out of scope. **Done means:** no page scrolls sideways at 768, 1366 or 1920 px, and the mapping grid shows at least 15 rows on a 1366x768 laptop.
+## E20 — Works on any screen (MVP2, done)
+Epic issue [#203](https://github.com/shripathiraman/datamappinggen/issues/203), closed 2026-12-19 with all six stories shipped. Supported screens: tablet (768 px), laptop (1366 px), desktop (1920 px); phones out of scope. **Done means:** no page scrolls sideways at 768, 1366 or 1920 px, and the mapping grid shows at least 15 rows on a 1366x768 laptop.
 
 ### US-2001 Menu that fits tablet screens — P0
 Issue [#204](https://github.com/shripathiraman/datamappinggen/issues/204).
@@ -713,3 +720,52 @@ Issue [#215](https://github.com/shripathiraman/datamappinggen/issues/215).
 As **any user**, I want one page listing every question so that I can work through them.
 - A Questions page lists questions filterable by project, flow, system, owner and status; the home page count links to it. [API][UI]
 - Viewers can read questions; editors and admins can ask, answer and close them. [API]
+
+---
+
+## E22 — Capture and lineage gaps (MVP2)
+Epic issue [#226](https://github.com/shripathiraman/datamappinggen/issues/226). Small additions from the 2026-12-19 scope check against the four core needs: capture every data point, map properly, search and lineage reports, discovery. The app stays a mapping tool, not a metadata platform: no data quality tests, collaboration tasks or governance workflows. Build on the laptop while the first real project is mapped, before E9, and let that project reorder them.
+
+### US-2201 Mark sensitive (PII) fields — P1
+Issue [#227](https://github.com/shripathiraman/datamappinggen/issues/227).
+As a **BA**, I want to flag fields that hold personal or sensitive data so that anyone reading a mapping can see where such data flows.
+- A field has a **Sensitive (PII)** yes/no setting, default no, editable in the field dialog by editors. [API][UI]
+- The field import template has a `sensitive` column (yes/no); column absent = keep, empty cell = no. Discovered and API-imported fields start as no. [API]
+- Sensitive fields show a badge in the catalogue, the mapping grid and the side panel; the catalogue has a "Sensitive only" filter kept in the URL. [UI]
+- Flow, dataset, project and impact Excel exports have a Sensitive column. [API]
+
+### US-2202 Allowed values on a field — P2
+Issue [#228](https://github.com/shripathiraman/datamappinggen/issues/228).
+As a **BA**, I want to record a field's allowed values or code list so that lookup and constant rules have something to point at.
+- A field has an optional **Allowed values** text, up to 4,000 characters (for example `A=Active; I=Inactive; D=Deleted`). [API][UI]
+- The field import template and dataset export have an `allowed_values` column; column absent = keep. [API]
+- The mapping side panel shows allowed values for the target and each source field of the selected row; global search matches the text. [API][UI]
+
+### US-2203 Filter and join note on every hop — P1
+Issue [#229](https://github.com/shripathiraman/datamappinggen/issues/229).
+As an **engineer**, I want to write the filter and join conditions of a hop so that a DB-to-warehouse mapping says which rows move and how tables are joined.
+- Every hop, linear or branching, has optional **Filter** and **Join** text (up to 4,000 characters each), shown above its mapping grid. [API][UI]
+- In branching flows the existing connection condition is the Filter, not stored twice. [API]
+- Clone copies both notes; flow and project exports show them per hop. [API]
+- Reordering or deleting nodes keeps notes on hops that still exist and asks before dropping others (same confirm as mappings). [API][UI]
+
+### US-2204 Source fields not used in a hop — P1
+Issue [#230](https://github.com/shripathiraman/datamappinggen/issues/230).
+As a **BA**, I want to see which source fields a hop never uses so that a silently dropped column is noticed.
+- Each hop shows "N source fields not used" next to its completeness, counting leaf source fields no mapping in that hop uses; clicking lists them. [API][UI]
+- The count is information only and does not change completeness. [API]
+- Flow Excel export has an "Unused source fields" sheet. [API]
+
+### US-2205 Search inside mapping rules, notes and open questions — P1
+Issue [#231](https://github.com/shripathiraman/datamappinggen/issues/231).
+As **any user**, I want global search to find text inside mapping rules, notes and open questions so that I can answer "where do we use the FX rate lookup?".
+- Global search has a **Mappings** group matching rule, note and open-question text (and hop Filter/Join notes once US-2203 exists). [API]
+- Each hit shows project, flow, hop, target path and a snippet; clicking opens the flow at that hop with the row selected. [UI]
+- Viewers can search; the existing limit and "more results" flag apply. [API]
+
+### US-2206 Lineage Excel download and end-to-end flow view — P1
+Issue [#232](https://github.com/shripathiraman/datamappinggen/issues/232).
+As a **tech lead**, I want to download lineage and see a whole flow end to end so that a reviewer gets one sheet, not one per hop.
+- The field lineage page has **Download Excel**: one row per lineage step with flow, hop, source system/dataset/field, transformation, rule and target. [API][UI]
+- The flow page has an **End-to-end** download: one row per final-target leaf field with the chain of sources and rules from first node to last; in branching flows each path is a row; unmapped steps show blank. [API][UI]
+- Rule and note text is always written as text, never as an Excel formula. [API]
