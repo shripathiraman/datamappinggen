@@ -446,6 +446,8 @@ a { color: var(--accent); }
   .login__story { padding: var(--space-6) var(--space-5); }
   .login__headline { font-size: var(--step-3); }
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  /* The top bar is sticky (~61px): keep scrollIntoView / #anchor targets out from under it. */
+  html { scroll-padding-top: 72px; }
   /* US-2001: one slim top bar (brand + Menu button); links and the user menu fold into a panel
      that drops over the page, so nothing is ever wider than the screen. */
   .rail {

@@ -93,6 +93,12 @@ test.describe("menu on tablet screens", () => {
     await signOut(page);
   });
 
+  test("the sticky top bar never covers content the app scrolls to", async ({ page }) => {
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe("72px");
+    const bar = (await page.locator("#app-rail").boundingBox())!.height;
+    expect(bar).toBeLessThan(72);
+  });
+
   test("open menu passes axe at tablet width", async ({ page }) => {
     await mainMenuButton(page).click();
     await userMenuButton(page).click();
