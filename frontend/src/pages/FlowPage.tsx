@@ -202,6 +202,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
 
   const unconnected = flow ? unconnectedNodes(flow.nodes, flowEdges(flow)) : [];
   const shownHop = flow ? selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src")) : undefined;
+  const hopChoices = flow && diagramHidden ? hopOptions(flow) : [];
 
   return (
     <div className="page page--wide page--flow">
@@ -304,6 +305,25 @@ function FlowDetail({ flowId }: { flowId: string }) {
               )}
               {diagramHidden && flow.nodes.length > 0 && (
                 <span className="muted flow-strip__summary">{diagramSummary(flow)}</span>
+              )}
+              {diagramHidden && hopChoices.length > 1 && (
+                // The folded diagram's hop buttons are gone: this keeps every hop one pick away.
+                <label className="flow-strip__hop">
+                  <span>Hop</span>
+                  <select
+                    value={shownHop ? `${shownHop[0].id}>${shownHop[1].id}` : ""}
+                    onChange={(e) => {
+                      const [src, dst] = e.target.value.split(">");
+                      if (src && dst) openHop(dst, src);
+                    }}
+                  >
+                    {hopChoices.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
             </div>
             {canWrite && (
@@ -551,6 +571,21 @@ function diagramSummary(flow: Flow): string {
     return h !== undefined && hopComplete(h);
   }).length;
   return `${nodes}, ${done} of ${pairs.length} ${pairs.length === 1 ? "hop" : "hops"} complete.`;
+}
+
+/** US-2004: each hop as a picker entry, "1. A → 2. B (3 of 7 done)", for the folded diagram. */
+function hopOptions(flow: Flow): { value: string; label: string }[] {
+  const byId = new Map(flow.nodes.map((n) => [n.id, n]));
+  return hopPairs(flow.nodes, flowEdges(flow)).flatMap(([s, t]) => {
+    const a = byId.get(s);
+    const b = byId.get(t);
+    if (!a || !b) return [];
+    const h = flow.hops.find((x) => x.source_node_id === s && x.target_node_id === t);
+    const state =
+      !h || h.total === null ? "no dataset linked" : h.total === 0 ? "no target fields" : `${h.mapped + h.not_needed} of ${h.total} done`;
+    const name = (n: FlowNode) => `${n.position}. ${n.dataset?.name ?? (n.label || n.node_type)}`;
+    return [{ value: `${s}>${t}`, label: `${name(a)} → ${name(b)} (${state})` }];
+  });
 }
 
 type OpenHops = ReturnType<typeof incompleteHops>;

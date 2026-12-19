@@ -7,6 +7,22 @@ import type { FlowNode } from "../api/types";
 import { mappingUrl } from "../routes";
 import { Dialog } from "./Dialog";
 
+/**
+ * Closing the drawer hands focus back to the badge; a question link should leave keyboard users
+ * on the row it opened instead. The row may need a hop load first, so wait for it a little.
+ */
+function focusLandedRow(targetPath: string) {
+  const selector = `.mapping-grid tr.is-highlighted[data-path="${CSS.escape(targetPath)}"]`;
+  let frames = 0;
+  const step = () => {
+    const row = document.querySelector<HTMLElement>(selector);
+    if (row) row.focus({ preventScroll: true });
+    else if (++frames < 120) requestAnimationFrame(step);
+    else document.getElementById("mappings-heading")?.focus();
+  };
+  requestAnimationFrame(step);
+}
+
 interface Props {
   flowId: string;
   nodes: FlowNode[];
@@ -78,7 +94,10 @@ export function OpenQuestions({ flowId, nodes, refresh }: Props) {
                     <CircleHelp aria-hidden size={14} />{" "}
                     <Link
                       to={mappingUrl(flowId, q.target_node_id, q.mapping_id, null, q.source_node_id)}
-                      onClick={() => setOpen(false)}
+                      onClick={() => {
+                        setOpen(false);
+                        focusLandedRow(q.target_path);
+                      }}
                     >
                       <code>{q.target_path}</code>
                     </Link>{" "}

@@ -127,6 +127,8 @@ for (const size of SIZES) {
     await expect(drawer(page)).toBeHidden();
     await expect(page).toHaveURL(/[?&]mapping=/);
     await expect(page.locator("tr.is-highlighted")).toContainText(FIELDS[0]!);
+    // Keyboard users land on the row, not back on the badge.
+    await expect(page.locator("tr.is-highlighted")).toBeFocused();
   });
 }
 
@@ -146,6 +148,17 @@ test("US-2004 AC1: the diagram folds away, the choice is remembered, and the gri
   const hidden = await gridFold(page);
   expect(hidden.headTop).toBeLessThan(shown.headTop - 60);
   expect(hidden.rows).toBeGreaterThan(shown.rows);
+
+  // With the hop buttons folded away, every hop is still one pick away.
+  const hopPick = page.getByRole("combobox", { name: "Hop" });
+  await expect(hopPick.getByRole("option")).toHaveText([
+    "1. crm_customers → 2. dwh_customer (1 of 20 done)",
+    "2. dwh_customer → 3. rpt_customer (0 of 20 done)",
+  ]);
+  await hopPick.selectOption({ label: "2. dwh_customer → 3. rpt_customer (0 of 20 done)" });
+  await expect(page.getByRole("heading", { name: /^Mappings/ })).toContainText("2. dwh_customer");
+  await expect(page.getByRole("heading", { name: /^Mappings/ })).toContainText("3. rpt_customer");
+  await expect(hopPick).toHaveValue(new RegExp(`^${flow.nodes[1]!.id}>${flow.nodes[2]!.id}$`));
 
   // Kept per browser: still folded after a reload, and showing it again brings the hops back.
   await page.reload();
