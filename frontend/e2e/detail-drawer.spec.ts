@@ -100,6 +100,7 @@ test("US-1203: nested fields open 640px drawer on parent row click and keep Impo
   await page.getByRole("button", { name: "Add dataset" }).click();
   const dsDrawer = page.getByRole("dialog", { name: "Add dataset" });
   await dsDrawer.getByLabel("Name", { exact: true }).fill(dsName);
+  await dsDrawer.getByLabel("Kind").selectOption({ label: "API endpoint" });
   await dsDrawer.getByRole("button", { name: "Add dataset" }).click();
   await page.getByRole("link", { name: dsName }).click();
 
