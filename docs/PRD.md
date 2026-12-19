@@ -148,6 +148,16 @@ In addition to shared deployment, OIDC SSO (`E9`), and versioning/approvals (`E1
 - **[Certain] Live Workspace Command Center (`US-1901`):** Replace static placeholder copy on `/` (`HomePage.tsx`) with live workspace KPIs (projects/flows by status, overall mapping completeness %, open questions count, and `missing_in_source` drift count), a **Continue Working** recent flows table, an **Attention Needed** queue (open questions, schema drift, `"v2 available"` rule updates), and role-tailored quick actions (`editor`/`admin` creation/import shortcuts vs. `viewer` search/impact/export shortcuts).
 - **[Certain] Interactive 5-Scenario Cards & `.env`-Controlled Sample Utility (`US-1901`):** Fix `.scenarios` grid/border layout and make scenario cards 1-click flow template starters (or direct links to loaded sample flows). Gate the Admin Sample Data utility behind `DMG_ENABLE_SAMPLE_DATA`, split `blueharbor_loaded` vs. `self_sample_loaded` status flags, require confirmation before removal, and automatically tuck the panel into a collapsible bottom admin utility footer once `>= 1` non-sample project exists.
 
+### Re-plan (2026-12-19): screens first, then shared server, then Open questions
+
+Agreed with Shripathi after the 2026-12-19 review. MVP1 can capture all five scenarios; the gaps are screen layout, speed versus a spreadsheet, and scope drift toward pipeline design.
+
+- **Deferred to Later:** E16 remaining stories (US-1602 – US-1604), E17 and E18 moved to the `Later` milestone. US-1601 (branching flows) stays shipped.
+- **Supported screens:** tablet (768 px) is the smallest; laptop (1366 px) and desktop (1920 px). Phones are out of scope.
+- **E20 Works on any screen (`#203`):** menu button under 900 px, work pages that use wide screens, a compact one-line mapping grid with a side edit panel, mapping grid above the fold, one drag-to-connect flow diagram, layout tests at 768/1366/1920 px.
+- **E21 Open questions redesign (`#210`):** questions become records (text, asked by/at, status Open/Answered/Closed/Won't fix, answer, kept as history), can be asked about a row, hop, flow, catalogue field or dataset, have an owner (user or free-text team) and due date, appear on one Questions page, and **an open question means the row is not mapped**. Answers come mostly from people who log in, so E21 follows E9. Excel round-trip of questions and notifications are Later.
+- **Order:** E20 → E9 → E21 → E10.
+
 ### Future Considerations
 
 - **MVP2:** shared server, SSO (OIDC), project-level roles, versioning and approvals (confirmed 2026-12-12).
@@ -351,7 +361,7 @@ Dates are not committed. Order of delivery:
 | M2 Speed | E5, E8, E6 (Postgres) | Round trip Excel import → edit → export |
 | M3 Insight | E7, US-603 | Impact question answered in < 1 min on seeded data |
 | **MVP1 release** | M0–M3 | Baselines measured; first of the 5 scenario projects started |
-| **MVP2** | E9, E10 | Running on shared server with SSO, with versioning and approvals |
+| **MVP2** | E20, E9, E21, E10 (re-planned 2026-12-19) | Usable at 768–1920 px; running on shared server with SSO; open questions owned and answered in the app; versioning and approvals |
 
 ## Open Questions
 
@@ -387,4 +397,5 @@ Dates are not committed. Order of delivery:
 | 0.5 | 2026-12-16 | MVP2 extensions added: E16 (Complex data mapping & branching flows, US-1601 – US-1604, FR-27–FR-30, `FlowEdge`, `HopTransformStep`) and E17 (Reusable transformation & lookup library, US-1701 – US-1704, FR-31–FR-35, `MappingRule`, `MappingRuleVersion`) |
 | 0.6 | 2026-12-16 | MVP2 extension added: E18 (Flexible Excel/CSV import & reusable import profiles, US-1801 – US-1804, FR-36–FR-39, `ImportProfile`, ADR-0007) |
 | 0.7 | 2026-12-17 | Added MVP2 extension: E19 / US-1901 (role- & state-aware Workspace command center & onboarding, FR-40–FR-41) |
+| 0.9 | 2026-12-19 | Re-plan: E16 (rest), E17, E18 deferred to Later; added E20 Works on any screen (#203) and E21 Open questions redesign (#210); phones out of scope; open question = not mapped; order E20 → E9 → E21 → E10 |
 | 0.8 | 2026-12-18 | US-1601 review: FR-27 now keeps a linear flow's chain when the first connection is added, and specifies the branching flow canvas, Connections checklist and unconnected-node warning |
