@@ -5,9 +5,9 @@
 ## Structure
 
 - **Milestones:** `MVP1`, `MVP2`, `Later`.
-- **Epic issues:** one per epic (E1–E19), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
+- **Epic issues:** one per epic (E1–E21), label `type:epic`. Each story is attached as a GitHub **sub-issue** of its epic, so the epic shows a progress bar.
 - **Story issues:** one per user story, label `type:story`, plus `epic:E<n>` and `priority:P0|P1|P2`. Title = `US-xxx <story name>`. Body = story statement, acceptance criteria as a checklist, test type, links to PRD and relevant ADR.
-- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E19`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
+- **Labels:** `type:epic`, `type:story`, `epic:E1` … `epic:E21`, `priority:P0`, `priority:P1`, `priority:P2`, `needs-decision` (for scope not yet confirmed; currently unused).
 - **Definition of done** (in every story): AC automated as pytest/httpx or Playwright tests, CI green, PR links the issue with `Closes #n`.
 - **Not included:** a GitHub Projects board. It can only be created through GitHub's GraphQL API, which this environment cannot use. You can add one in the GitHub UI in a minute and filter by milestone.
 
@@ -30,10 +30,12 @@
 | E13 | Tech debt | MVP1 | 2 | [#99](https://github.com/shripathiraman/datamappinggen/issues/99) | Closed |
 | E14 | Sample data | MVP1 | 8 | [#128](https://github.com/shripathiraman/datamappinggen/issues/128) | Closed |
 | E15 | Tech debt (MVP2) | MVP2 | 3 | [#151](https://github.com/shripathiraman/datamappinggen/issues/151) | Open |
-| E16 | Complex data mapping & branching flows | MVP2 | 4 | [#166](https://github.com/shripathiraman/datamappinggen/issues/166) | Open |
-| E17 | Reusable transformation & lookup library | MVP2 | 4 | [#167](https://github.com/shripathiraman/datamappinggen/issues/167) | Open |
-| E18 | Flexible Excel/CSV import & reusable import profiles | MVP2 | 4 | [#179](https://github.com/shripathiraman/datamappinggen/issues/179) | Open |
-| E19 | Workspace command center & onboarding | MVP2 | 1 | [#192](https://github.com/shripathiraman/datamappinggen/issues/192) | Open |
+| E16 | Complex data mapping & branching flows | Later | 4 | [#166](https://github.com/shripathiraman/datamappinggen/issues/166) | Open |
+| E17 | Reusable transformation & lookup library | Later | 4 | [#167](https://github.com/shripathiraman/datamappinggen/issues/167) | Open |
+| E18 | Flexible Excel/CSV import & reusable import profiles | Later | 4 | [#179](https://github.com/shripathiraman/datamappinggen/issues/179) | Open |
+| E19 | Workspace command center & onboarding | MVP2 | 1 | [#192](https://github.com/shripathiraman/datamappinggen/issues/192) | Closed |
+| E20 | Works on any screen | MVP2 | 6 | [#203](https://github.com/shripathiraman/datamappinggen/issues/203) | Open |
+| E21 | Open questions redesign | MVP2 | 5 | [#210](https://github.com/shripathiraman/datamappinggen/issues/210) | Open |
 
 ## Story issues
 
@@ -104,21 +106,32 @@
 | US-1405 Sample file and view dataset kinds | E14 Sample data | P2 | MVP1 | [#133](https://github.com/shripathiraman/datamappinggen/issues/133) | Closed |
 | US-1406 Sample project for DataMappingGen UI -> API -> DB | E14 Sample data | P2 | MVP1 | [#141](https://github.com/shripathiraman/datamappinggen/issues/141) | Closed |
 | US-1407 Clean up all sample catalogue and project data on remove | E14 Sample data | P1 | MVP1 | [#148](https://github.com/shripathiraman/datamappinggen/issues/148) | Closed |
-| US-1601 Multi-source (N:1) and multi-target (1:N) flow topologies | E16 Complex data mapping & branching flows | P0 | MVP2 | [#168](https://github.com/shripathiraman/datamappinggen/issues/168) | Open |
-| US-1602 Dedicated hop transform steps (Join, Filter, Aggregate, Split) | E16 Complex data mapping & branching flows | P0 | MVP2 | [#169](https://github.com/shripathiraman/datamappinggen/issues/169) | Open |
-| US-1603 Field-level Calculate and Rule & Lineage Inspector drawer | E16 Complex data mapping & branching flows | P0 | MVP2 | [#170](https://github.com/shripathiraman/datamappinggen/issues/170) | Open |
-| US-1604 Step-level dependency tracking in Lineage & Impact reports | E16 Complex data mapping & branching flows | P1 | MVP2 | [#171](https://github.com/shripathiraman/datamappinggen/issues/171) | Open |
-| US-1701 Project-scoped reusable transformation rules | E17 Reusable transformation & lookup library | P0 | MVP2 | [#173](https://github.com/shripathiraman/datamappinggen/issues/173) | Open |
-| US-1702 Reusable structured lookup definitions | E17 Reusable transformation & lookup library | P0 | MVP2 | [#174](https://github.com/shripathiraman/datamappinggen/issues/174) | Open |
-| US-1703 Rule versioning and non-blocking upgrade notifications | E17 Reusable transformation & lookup library | P1 | MVP2 | [#176](https://github.com/shripathiraman/datamappinggen/issues/176) | Open |
-| US-1704 Promote project rule to Global and dependency delete guards | E17 Reusable transformation & lookup library | P1 | MVP2 | [#177](https://github.com/shripathiraman/datamappinggen/issues/177) | Open |
-| US-1801 Column-mapped import for non-standard Excel/CSV files (Fields & Mappings) | E18 Flexible Excel/CSV import & reusable import profiles | P0 | MVP2 | [#180](https://github.com/shripathiraman/datamappinggen/issues/180) | Open |
-| US-1802 Save and reuse project-scoped Import Profiles (with Promote to Global) | E18 Flexible Excel/CSV import & reusable import profiles | P0 | MVP2 | [#181](https://github.com/shripathiraman/datamappinggen/issues/181) | Open |
-| US-1803 Wide-modal import workflow on `/import` with safe lifecycle guards | E18 Flexible Excel/CSV import & reusable import profiles | P0 | MVP2 | [#182](https://github.com/shripathiraman/datamappinggen/issues/182) | Open |
-| US-1804 Preview commit bar, clickable status filters, and import table polish | E18 Flexible Excel/CSV import & reusable import profiles | P1 | MVP2 | [#183](https://github.com/shripathiraman/datamappinggen/issues/183) | Open |
-| US-1901 Role- and state-aware Workspace command center | E19 Workspace command center & onboarding | P1 | MVP2 | [#193](https://github.com/shripathiraman/datamappinggen/issues/193) | Open |
+| US-1601 Multi-source (N:1) and multi-target (1:N) flow topologies | E16 Complex data mapping & branching flows | P0 | MVP2 | [#168](https://github.com/shripathiraman/datamappinggen/issues/168) | Closed |
+| US-1602 Dedicated hop transform steps (Join, Filter, Aggregate, Split) | E16 Complex data mapping & branching flows | P0 | Later | [#169](https://github.com/shripathiraman/datamappinggen/issues/169) | Open |
+| US-1603 Field-level Calculate and Rule & Lineage Inspector drawer | E16 Complex data mapping & branching flows | P0 | Later | [#170](https://github.com/shripathiraman/datamappinggen/issues/170) | Open |
+| US-1604 Step-level dependency tracking in Lineage & Impact reports | E16 Complex data mapping & branching flows | P1 | Later | [#171](https://github.com/shripathiraman/datamappinggen/issues/171) | Open |
+| US-1701 Project-scoped reusable transformation rules | E17 Reusable transformation & lookup library | P0 | Later | [#173](https://github.com/shripathiraman/datamappinggen/issues/173) | Open |
+| US-1702 Reusable structured lookup definitions | E17 Reusable transformation & lookup library | P0 | Later | [#174](https://github.com/shripathiraman/datamappinggen/issues/174) | Open |
+| US-1703 Rule versioning and non-blocking upgrade notifications | E17 Reusable transformation & lookup library | P1 | Later | [#176](https://github.com/shripathiraman/datamappinggen/issues/176) | Open |
+| US-1704 Promote project rule to Global and dependency delete guards | E17 Reusable transformation & lookup library | P1 | Later | [#177](https://github.com/shripathiraman/datamappinggen/issues/177) | Open |
+| US-1801 Column-mapped import for non-standard Excel/CSV files (Fields & Mappings) | E18 Flexible Excel/CSV import & reusable import profiles | P0 | Later | [#180](https://github.com/shripathiraman/datamappinggen/issues/180) | Open |
+| US-1802 Save and reuse project-scoped Import Profiles (with Promote to Global) | E18 Flexible Excel/CSV import & reusable import profiles | P0 | Later | [#181](https://github.com/shripathiraman/datamappinggen/issues/181) | Open |
+| US-1803 Wide-modal import workflow on `/import` with safe lifecycle guards | E18 Flexible Excel/CSV import & reusable import profiles | P0 | Later | [#182](https://github.com/shripathiraman/datamappinggen/issues/182) | Open |
+| US-1804 Preview commit bar, clickable status filters, and import table polish | E18 Flexible Excel/CSV import & reusable import profiles | P1 | Later | [#183](https://github.com/shripathiraman/datamappinggen/issues/183) | Open |
+| US-1901 Role- and state-aware Workspace command center | E19 Workspace command center & onboarding | P1 | MVP2 | [#193](https://github.com/shripathiraman/datamappinggen/issues/193) | Closed |
+| US-2001 Menu that fits tablet screens | E20 Works on any screen | P0 | MVP2 | [#204](https://github.com/shripathiraman/datamappinggen/issues/204) | Open |
+| US-2002 Work pages use the whole screen | E20 Works on any screen | P0 | MVP2 | [#205](https://github.com/shripathiraman/datamappinggen/issues/205) | Open |
+| US-2003 Compact, spreadsheet-like mapping grid | E20 Works on any screen | P0 | MVP2 | [#206](https://github.com/shripathiraman/datamappinggen/issues/206) | Open |
+| US-2004 Flow page puts mappings first | E20 Works on any screen | P1 | MVP2 | [#207](https://github.com/shripathiraman/datamappinggen/issues/207) | Open |
+| US-2005 One way to draw a flow | E20 Works on any screen | P1 | MVP2 | [#208](https://github.com/shripathiraman/datamappinggen/issues/208) | Open |
+| US-2006 Layout tests at three screen sizes | E20 Works on any screen | P0 | MVP2 | [#209](https://github.com/shripathiraman/datamappinggen/issues/209) | Open |
+| US-2101 Questions are their own records | E21 Open questions redesign | P0 | MVP2 | [#211](https://github.com/shripathiraman/datamappinggen/issues/211) | Open |
+| US-2102 Ask about a row, hop, flow, field or dataset | E21 Open questions redesign | P1 | MVP2 | [#212](https://github.com/shripathiraman/datamappinggen/issues/212) | Open |
+| US-2103 Owner and due date | E21 Open questions redesign | P1 | MVP2 | [#213](https://github.com/shripathiraman/datamappinggen/issues/213) | Open |
+| US-2104 Open questions block completion | E21 Open questions redesign | P0 | MVP2 | [#214](https://github.com/shripathiraman/datamappinggen/issues/214) | Open |
+| US-2105 Questions page | E21 Open questions redesign | P0 | MVP2 | [#215](https://github.com/shripathiraman/datamappinggen/issues/215) | Open |
 
-**Totals:** 19 epics (E1–E19), 78 stories (56 MVP1, 22 MVP2; 71 with GitHub issues, 7 not yet created), 15 bug issues.
+**Totals:** 21 epics (E1–E21). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories) and E21 (5 stories) added.
 
 ## Bug issues
 

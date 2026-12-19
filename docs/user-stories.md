@@ -512,8 +512,10 @@ As an **admin**, I want "Remove sample data" to remove every sample project, flo
 
 ---
 
-## E16 — Complex data mapping & branching flows (MVP2)
+## E16 — Complex data mapping & branching flows (MVP2 → Later)
 Epic issue [#166](https://github.com/shripathiraman/datamappinggen/issues/166).
+
+> **Deferred to Later (2026-12-19).** The remaining stories of this epic are in the `Later` milestone; see the PRD re-plan section.
 
 ### US-1601 Multi-source (N:1) and multi-target (1:N) flow topologies — P0
 Issue [#168](https://github.com/shripathiraman/datamappinggen/issues/168).
@@ -550,8 +552,10 @@ As a **tech lead**, I want fields used in `join` keys, `filter` predicates, `agg
 
 ---
 
-## E17 — Reusable transformation & lookup library (MVP2)
+## E17 — Reusable transformation & lookup library (MVP2 → Later)
 Epic issue [#167](https://github.com/shripathiraman/datamappinggen/issues/167).
+
+> **Deferred to Later (2026-12-19).** The remaining stories of this epic are in the `Later` milestone; see the PRD re-plan section.
 
 ### US-1701 Project-scoped reusable transformation rules — P0
 Issue [#173](https://github.com/shripathiraman/datamappinggen/issues/173).
@@ -581,6 +585,8 @@ As an **admin**, I want to promote proven project rules to Global scope and prev
 
 ## E18 — Flexible Excel/CSV import & reusable import profiles (MVP2)
 
+
+> **Deferred to Later (2026-12-19).** The remaining stories of this epic are in the `Later` milestone; see the PRD re-plan section.
 ### US-1801 Column-mapped import for non-standard Excel/CSV files (Fields & Mappings) — P0
 Issue [#180](https://github.com/shripathiraman/datamappinggen/issues/180).
 As a **BA**, I want to upload spreadsheets with arbitrary column names and header rows and map incoming headers to DataMappingGen fields so that I do not have to manually reformat vendor or legacy files into a fixed template.
@@ -626,3 +632,84 @@ As a **BA, engineer, tech lead, viewer, or admin**, I want the Workspace home pa
 - Given the 5-scenario section renders on desktop and narrow viewports, then cards use an even responsive grid with clean borders (no double bottom borders or missing column dividers) and link either to matching sample flows (when loaded) or start a new flow from that scenario template. [UI]
 - Given `DMG_ENABLE_SAMPLE_DATA=false` in `.env`, when an `admin` views `/`, then the Sample Data utility is hidden; when `DMG_ENABLE_SAMPLE_DATA=true` and `0` non-sample projects exist, it renders as a styled surface card with independent `blueharbor_loaded` and `self_sample_loaded` states, `.alert--ok`/`.alert--error` feedback, and a confirmation `<Dialog>` on `Remove sample data`. [API][UI]
 - Given `DMG_ENABLE_SAMPLE_DATA=true` and `>= 1` non-sample project exists, when an `admin` views `/`, then the Sample Data panel automatically tucks into a collapsible utility footer at the bottom of the page. [UI]
+
+---
+
+## E20 — Works on any screen (MVP2)
+Epic issue [#203](https://github.com/shripathiraman/datamappinggen/issues/203). Supported screens: tablet (768 px), laptop (1366 px), desktop (1920 px); phones out of scope. **Done means:** no page scrolls sideways at 768, 1366 or 1920 px, and the mapping grid shows at least 15 rows on a 1366x768 laptop.
+
+### US-2001 Menu that fits tablet screens — P0
+Issue [#204](https://github.com/shripathiraman/datamappinggen/issues/204).
+As **any user**, I want the menu to fold into a menu button on narrow screens so that nothing is hidden off the edge.
+- Given a screen under 900 px wide, then the menu shows as one menu button and the page never scrolls sideways. [UI]
+- Given I open the menu, then every page link and my user menu are visible and reachable by keyboard. [UI]
+
+### US-2002 Work pages use the whole screen — P0
+Issue [#205](https://github.com/shripathiraman/datamappinggen/issues/205).
+As a **BA on a big monitor**, I want work pages (flow, catalogue, impact, import) to use the available width so that I see more at once.
+- Given a 1920 px screen, then the flow page and mapping grid use the full width; reading pages like Projects may stay narrower. [UI]
+- Given any width from 768 to 1920 px, then no page scrolls sideways (checked by US-2006). [UI]
+
+### US-2003 Compact, spreadsheet-like mapping grid — P0
+Issue [#206](https://github.com/shripathiraman/datamappinggen/issues/206).
+As a **BA**, I want one short line per mapping row so that I can see and edit many rows at once, like Excel.
+- Given a 1366x768 laptop, then at least 15 mapping rows are visible without scrolling. [UI]
+- Each row shows target field, type, transformation, sources and a status marker on one line; rule, sources and note are edited in a side panel for the selected row. [UI]
+- Arrow keys move between rows, Enter edits, Esc cancels, and pasting a column from Excel still fills rows. [UI]
+- The header row stays visible while scrolling. [UI]
+
+### US-2004 Flow page puts mappings first — P1
+Issue [#207](https://github.com/shripathiraman/datamappinggen/issues/207).
+As a **BA**, I want to see mappings without scrolling past buttons and the diagram.
+- Given I open a flow on a 1366x768 laptop, then the diagram is a compact strip (collapsible) and the mapping grid starts above the fold. [UI]
+- Open questions show as a count badge that opens a list, not a full section above the grid. [UI]
+
+### US-2005 One way to draw a flow — P1
+Issue [#208](https://github.com/shripathiraman/datamappinggen/issues/208).
+As a **BA**, I want to connect nodes by dragging, with no hidden switch between linear and branching modes.
+- Every flow is drawn the same way: node cards with arrows; dragging from one node to another adds a connection. [UI]
+- Existing linear and branching flows open with no lost hops or mappings. [API][UI]
+- At 768 px the diagram fits or scrolls inside its own box; no arrow points at nothing. [UI]
+- Depends on the clickable mockup being approved first.
+
+### US-2006 Layout tests at three screen sizes — P0
+Issue [#209](https://github.com/shripathiraman/datamappinggen/issues/209).
+As the **product owner**, I want browser tests at tablet, laptop and desktop sizes so that layout breaks are caught before merge.
+- Playwright runs key pages at 768, 1366 and 1920 px and fails if any page scrolls sideways. [UI]
+- Accessibility (axe) checks also run at 768 px. [UI]
+
+---
+
+## E21 — Open questions redesign (MVP2)
+Epic issue [#210](https://github.com/shripathiraman/datamappinggen/issues/210). Follows E9 (answers come mostly from people who log in). An open question means the row is **not mapped**. Later, not in this epic: Excel export/import of questions, in-app notifications, reply threads.
+
+### US-2101 Questions are their own records — P0
+Issue [#211](https://github.com/shripathiraman/datamappinggen/issues/211).
+As a **BA**, I want each open question to record what was asked, by whom, its status and its answer so that nobody loses why a mapping looks the way it does.
+- A question holds text, asked by, asked at, status (Open, Answered, Closed, Won't fix) and answer. [API]
+- Closing a question keeps it and its answer as history on the row; it is never deleted by un-ticking. [API][UI]
+- Existing flagged rows are migrated to one Open question each, using the row's note as the text. [API]
+
+### US-2102 Ask about a row, hop, flow, field or dataset — P1
+Issue [#212](https://github.com/shripathiraman/datamappinggen/issues/212).
+As a **BA**, I want to ask a question about a whole hop, flow, catalogue field or dataset so that I don't repeat the same question on every row.
+- A question can be attached to a mapping row, a hop, a flow, a catalogue field or a dataset. [API][UI]
+- A question on a catalogue field or dataset shows in every flow that uses it. [API][UI]
+
+### US-2103 Owner and due date — P1
+Issue [#213](https://github.com/shripathiraman/datamappinggen/issues/213).
+As a **BA**, I want to name who should answer and by when so that someone chases it.
+- Owner is a user, or free text (for example a team) until that person has an account. [API][UI]
+- Each question shows how many days it has been open; overdue ones stand out. [UI]
+
+### US-2104 Open questions block completion — P0
+Issue [#214](https://github.com/shripathiraman/datamappinggen/issues/214).
+As a **tech lead**, I want rows with open questions to count as not mapped so that 100% complete really means done.
+- A mapping row with an Open question does not count as mapped in hop and flow completeness. [API][UI]
+- Marking a flow Done while questions are open warns and lists them. [UI]
+
+### US-2105 Questions page — P0
+Issue [#215](https://github.com/shripathiraman/datamappinggen/issues/215).
+As **any user**, I want one page listing every question so that I can work through them.
+- A Questions page lists questions filterable by project, flow, system, owner and status; the home page count links to it. [API][UI]
+- Viewers can read questions; editors and admins can ask, answer and close them. [API]
