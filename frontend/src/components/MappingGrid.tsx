@@ -1,4 +1,4 @@
-import { ArrowRight, CircleHelp, FileUp, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, CircleHelp, FileUp, StickyNote, TriangleAlert, X } from "lucide-react";
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 import { errorText } from "../api/client";
@@ -208,6 +208,11 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   const [notice, setNotice] = useState<string | null>(null);
   const [pasteProblems, setPasteProblems] = useState<string[]>([]);
   const highlighted = useRef<HTMLTableRowElement>(null);
+  /** US-2003: the row whose editor is open in the side panel (a target field id). */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Asks the panel to move focus into its editor (Enter on a row, Tab from the last row's source). */
+  const [focusRequest, setFocusRequest] = useState<{ id: string; n: number } | null>(null);
+  const rowEls = useRef(new Map<number, HTMLTableRowElement>());
   /** Latest save number per row: an older save's answer or rollback must not undo a newer save. */
   const saveSeq = useRef(new Map<string, number>());
   /** What the server last confirmed per row: a failed save goes back to this. */
@@ -240,9 +245,18 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   const sourceById = useMemo(() => new Map((hop?.source_fields ?? []).map((f) => [f.id, f])), [hop]);
   const highlightTarget = highlight ? [...mappings.values()].find((m) => m.id === highlight)?.target_field_id : undefined;
 
+  // "Open mapping" links land on their row with its editor open ("adjust state on prop change").
+  // Once per link: a later rollback or reload that brings the row back must not move the panel.
+  const [landedOn, setLandedOn] = useState<string | null>(null);
+  if (highlight && highlightTarget && highlight !== landedOn) {
+    setLandedOn(highlight);
+    setSelectedId(highlightTarget);
+  }
   useEffect(() => {
     highlighted.current?.scrollIntoView({ block: "center" });
   }, [highlightTarget]);
+  const selectedIndex = selectedId ? rows.findIndex((r) => r.field.id === selectedId) : -1;
+  const selectedRow = selectedIndex >= 0 ? rows[selectedIndex] : undefined;
 
   // US-304: only leaf fields count (a parent object is done when its children are); the
   // diagram's count for this hop follows the grid.
@@ -424,6 +438,58 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
     else setNotice(null);
   }
 
+  /** Focuses row `i` (which selects it) and keeps it in view inside the grid's scroll box. */
+  function focusRow(i: number) {
+    const j = Math.max(0, Math.min(i, rows.length - 1));
+    setSelectedId(rows[j]!.field.id);
+    rowEls.current.get(j)?.focus();
+  }
+
+  /** US-2003 AC3: arrows move between rows, Enter edits the row in the panel, Esc closes it. */
+  function onRowKey(e: KeyboardEvent<HTMLTableRowElement>, i: number) {
+    if (e.target !== e.currentTarget) return;
+    const page = Math.max(1, Math.floor((e.currentTarget.closest(".mapping-grid-wrap")?.clientHeight ?? 400) / e.currentTarget.offsetHeight) - 1);
+    const moves: Record<string, number> = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: rows.length - 1, PageDown: i + page, PageUp: i - page };
+    if (e.key in moves) {
+      e.preventDefault();
+      focusRow(moves[e.key]!);
+    } else if (e.key === "Enter" || e.key === "F2") {
+      e.preventDefault();
+      const id = rows[i]!.field.id;
+      setSelectedId(id);
+      setFocusRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+    } else if (e.key === "Escape" && selectedId) {
+      e.preventDefault();
+      setSelectedId(null);
+    }
+  }
+
+  /** AC3: Ctrl+V on a focused row fills it and the rows below, as pasting into its source did. */
+  function onRowPaste(e: ClipboardEvent<HTMLTableSectionElement>) {
+    const tr = e.target instanceof HTMLTableRowElement ? e.target : null;
+    if (!canWrite || !tr) return;
+    const i = [...rowEls.current].find(([, el]) => el === tr)?.[0];
+    if (i === undefined) return;
+    e.preventDefault();
+    paste(i, pastedCells(e.clipboardData.getData("text/plain")));
+  }
+
+  /**
+   * Tab in the panel's source box: the next row that takes sources opens, with its source box
+   * focused, so a column is filled top to bottom without leaving the keyboard.
+   */
+  function tabNext(i: number): boolean {
+    for (let j = i + 1; j < rows.length; j++) {
+      const id = rows[j]!.field.id;
+      if (NO_SOURCE.has(valueFor(id).transform_type)) continue;
+      setSelectedId(id);
+      setFocusRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+      rowEls.current.get(j)?.scrollIntoView({ block: "nearest" });
+      return true;
+    }
+    return false;
+  }
+
   if (loadError) {
     return (
       <p className="alert alert--error" role="alert">
@@ -485,7 +551,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
         {notNeededCount > 0 && `, ${notNeededCount} not needed`}
         {nested && " (parent objects aren't counted)"}.{percent !== null && ` ${percent}% complete.`}
         {canWrite &&
-          " Type in a source cell to pick fields; Tab takes the highlighted one and moves down, Shift+Tab reaches the row's transformation. Paste a column from Excel to fill rows."}
+          " Select a row to edit it on the side; arrow keys move between rows and Enter edits. In the source box, Tab takes the highlighted field and moves down. Paste a column from Excel on a row to fill the rows below it."}
       </p>
       {fitWarned > 0 && (
         <p className="mapping-warnings__summary">
@@ -531,89 +597,290 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
           </ul>
         </div>
       )}
-      <div className="table-wrap">
-        <table className="table mapping-grid" aria-label={`Mappings from ${shortName(source)} to ${shortName(target)}`}>
-          <thead>
-            <tr>
-              <th scope="col">Target field ({target.dataset?.name})</th>
-              <th scope="col">Type</th>
-              <th scope="col">Transformation</th>
-              <th scope="col">Source fields ({source.dataset?.name})</th>
-              <th scope="col">Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, i) => {
-              const f = row.field;
-              const m = mappings.get(f.id);
-              const value = valueFor(f.id);
-              const pending = drafts.has(f.id) ? ruleProblem(value) : null;
-              // Saved before US-402: a direct mapping with several sources. Left as it was, flagged.
-              const legacy = !pending && m?.transform_type === "direct" && m.source_field_ids.length > 1;
-              const isHighlighted = f.id === highlightTarget;
-              return (
-                <tr key={f.id} ref={isHighlighted ? highlighted : undefined} className={isHighlighted ? "is-highlighted" : undefined}>
-                  <th scope="row" className="mapping-grid__target">
-                    <span className="tree-name" style={{ paddingInlineStart: `calc(${row.depth} * var(--space-5))` }}>
-                      {nested && <span className="tree-toggle" aria-hidden />}
-                      <code title={f.path}>{f.name}</code>
-                      {f.is_array && (
-                        <span className="tag tag--array" title="Array">
-                          []<span className="sr-only"> array</span>
-                        </span>
+      <div className={`mapping-workspace${selectedRow ? " mapping-workspace--with-panel" : ""}`}>
+        <div className="table-wrap mapping-grid-wrap">
+          <table className="table mapping-grid" aria-label={`Mappings from ${shortName(source)} to ${shortName(target)}`}>
+            <colgroup>
+              <col className="mapping-grid__col-target" />
+              <col className="mapping-grid__col-type" />
+              <col className="mapping-grid__col-transform" />
+              <col />
+              <col className="mapping-grid__col-status" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Target field ({target.dataset?.name})</th>
+                <th scope="col">Type</th>
+                <th scope="col">Transformation</th>
+                <th scope="col">Source fields ({source.dataset?.name})</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody onPaste={onRowPaste}>
+              {rows.map((row, i) => {
+                const f = row.field;
+                const m = mappings.get(f.id);
+                const value = valueFor(f.id);
+                const meta = TRANSFORM_TYPES.find((t) => t.value === value.transform_type) ?? TRANSFORM_TYPES[0]!;
+                const picked = value.source_field_ids.map((s) => sourceById.get(s)).filter((s): s is HopField => s !== undefined);
+                const isHighlighted = f.id === highlightTarget;
+                const isSelected = f.id === selectedRow?.field.id;
+                const classes = [isHighlighted && "is-highlighted", isSelected && "is-selected"].filter(Boolean).join(" ");
+                return (
+                  <tr
+                    key={f.id}
+                    ref={(el) => {
+                      if (el) rowEls.current.set(i, el);
+                      else rowEls.current.delete(i);
+                      if (isHighlighted) highlighted.current = el;
+                    }}
+                    data-path={f.path}
+                    className={classes || undefined}
+                    // Roving focus: one row is in the Tab order; arrow keys move between rows.
+                    tabIndex={i === (selectedIndex >= 0 ? selectedIndex : 0) ? 0 : -1}
+                    aria-current={isSelected || undefined}
+                    onClick={() => setSelectedId(f.id)}
+                    onKeyDown={(e) => onRowKey(e, i)}
+                  >
+                    <th scope="row" className="mapping-grid__target">
+                      <span className="tree-name" style={{ paddingInlineStart: `calc(${row.depth} * var(--space-4))` }}>
+                        <code title={f.path}>{f.name}</code>
+                        {f.is_array && (
+                          <span className="tag tag--array" title="Array">
+                            []<span className="sr-only"> array</span>
+                          </span>
+                        )}
+                      </span>
+                    </th>
+                    <td>
+                      <code title={typeLabel(f)}>{typeLabel(f)}</code>
+                    </td>
+                    <td title={value.rule ? `${meta.label}: ${value.rule}` : meta.label}>{meta.label}</td>
+                    <td className="mapping-grid__source">
+                      {NO_SOURCE.has(value.transform_type) ? (
+                        <span className="muted">{value.transform_type === "constant" ? "No source: a constant" : "No source: not needed"}</span>
+                      ) : picked.length ? (
+                        <ul className="row-sources" aria-label={`Sources of ${f.path}`} title={picked.map((s) => s.path).join(", ")}>
+                          {picked.map((s) => (
+                            <li key={s.id}>
+                              <code>{s.path}</code>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="muted">Not mapped</span>
                       )}
-                    </span>
-                  </th>
-                  <td>
-                    <code>{typeLabel(f)}</code>
-                  </td>
-                  <td className="mapping-grid__transform">
-                    <TransformCell
-                      field={f}
-                      value={value}
-                      readOnly={!canWrite}
-                      pending={pending}
-                      legacy={legacy}
-                      onChange={(patch) => edit(f, patch)}
-                      savedRule={mappings.get(f.id)?.rule ?? null}
-                      onDiscard={() => setDraft(f.id, null)}
-                    />
-                  </td>
-                  <td className="mapping-grid__source">
-                    {NO_SOURCE.has(value.transform_type) ? (
-                      <span className="muted">{value.transform_type === "constant" ? "No source: a constant" : "No source: not needed"}</span>
-                    ) : (
-                      <SourceCell
-                        row={row}
-                        sources={hop.source_fields}
-                        sourceById={sourceById}
-                        selected={value.source_field_ids}
-                        readOnly={!canWrite}
-                        busy={saving.has(f.id)}
+                    </td>
+                    <td className="mapping-grid__status">
+                      <RowStatus
+                        value={value}
+                        isParent={row.hasChildren}
+                        saving={saving.has(f.id)}
                         error={rowErrors.get(f.id) ?? null}
-                        onChange={(ids) => edit(f, { source_field_ids: ids })}
-                        onPaste={(cells) => paste(i, cells)}
+                        draft={drafts.has(f.id)}
+                        warned={!drafts.has(f.id) && (m?.warnings.length ?? 0) > 0}
+                        question={m?.open_question ?? false}
+                        note={m?.note ?? null}
                       />
-                    )}
-                    {NO_SOURCE.has(value.transform_type) && rowErrors.get(f.id) && <span className="source-cell__error">{rowErrors.get(f.id)}</span>}
-                    {m && !drafts.has(f.id) && <Warnings target={f.path} warnings={m.warnings} sourceById={sourceById} />}
-                  </td>
-                  <td className="mapping-grid__notes">
-                    <NoteCell
-                      field={f}
-                      note={m?.note ?? null}
-                      openQuestion={m?.open_question ?? false}
-                      readOnly={!canWrite}
-                      onChange={(patch) => annotate(f, patch)}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {selectedRow && (
+          <RowPanel
+            key={selectedRow.field.id}
+            row={selectedRow}
+            hop={hop}
+            sourceById={sourceById}
+            mapping={mappings.get(selectedRow.field.id)}
+            value={valueFor(selectedRow.field.id)}
+            draft={drafts.has(selectedRow.field.id)}
+            pending={drafts.has(selectedRow.field.id) ? ruleProblem(valueFor(selectedRow.field.id)) : null}
+            canWrite={canWrite}
+            busy={saving.has(selectedRow.field.id)}
+            error={rowErrors.get(selectedRow.field.id) ?? null}
+            focusRequest={focusRequest}
+            onFocused={() => setFocusRequest(null)}
+            onEdit={(patch) => edit(selectedRow.field, patch)}
+            onAnnotate={(patch) => annotate(selectedRow.field, patch)}
+            onDiscard={() => setDraft(selectedRow.field.id, null)}
+            onPaste={(cells) => paste(selectedIndex, cells)}
+            onTabNext={() => tabNext(selectedIndex)}
+            onCancel={() => rowEls.current.get(selectedIndex)?.focus()}
+            onClose={() => {
+              const el = rowEls.current.get(selectedIndex);
+              setSelectedId(null);
+              el?.focus({ preventScroll: true });
+            }}
+          />
+        )}
       </div>
     </div>
+  );
+}
+
+const STATUS_LABEL = { error: "Save failed", saving: "Saving…", draft: "Not saved", not_needed: "Not needed", mapped: "Mapped", unmapped: "Not mapped", parent: "Parent" } as const;
+
+/** US-2003: a row's state at a glance: one word, plus icons for warnings, questions and notes. */
+function RowStatus(props: {
+  value: RowValue;
+  isParent: boolean;
+  saving: boolean;
+  error: string | null;
+  draft: boolean;
+  warned: boolean;
+  question: boolean;
+  note: string | null;
+}) {
+  const { value, isParent, saving, error, draft, warned, question, note } = props;
+  const state: keyof typeof STATUS_LABEL = error
+    ? "error"
+    : saving
+      ? "saving"
+      : draft
+        ? "draft"
+        : value.transform_type === "not_needed"
+          ? "not_needed"
+          : !isUnmapped(value)
+            ? "mapped"
+            : isParent
+              ? "parent"
+              : "unmapped";
+  return (
+    <span className="row-status" data-state={state} title={error ?? undefined}>
+      <span className="row-status__label">{STATUS_LABEL[state]}</span>
+      {warned && (
+        <span className="row-status__icon row-status__icon--warn" title="Type or length warning">
+          <TriangleAlert aria-hidden size={14} />
+          <span className="sr-only">, warning</span>
+        </span>
+      )}
+      {question && (
+        <span className="row-status__icon row-status__icon--question" title="Open question">
+          <CircleHelp aria-hidden size={14} />
+          <span className="sr-only">, open question</span>
+        </span>
+      )}
+      {note && (
+        <span className="row-status__icon" title={`Note: ${note}`}>
+          <StickyNote aria-hidden size={14} />
+          <span className="sr-only">, has a note</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+interface PanelProps {
+  row: TreeRow<HopField>;
+  hop: Hop;
+  sourceById: Map<string, HopField>;
+  mapping: Mapping | undefined;
+  value: RowValue;
+  /** The row has an edit that isn't saved yet. */
+  draft: boolean;
+  pending: string | null;
+  canWrite: boolean;
+  busy: boolean;
+  error: string | null;
+  focusRequest: { id: string; n: number } | null;
+  /** The panel has moved focus as asked: the request is spent. */
+  onFocused: () => void;
+  onEdit: (patch: Partial<RowValue>) => void;
+  onAnnotate: (patch: { note?: string | null; open_question?: boolean }) => void;
+  onDiscard: () => void;
+  onPaste: (cells: string[]) => void;
+  onTabNext: () => boolean;
+  onCancel: () => void;
+  onClose: () => void;
+}
+
+/**
+ * US-2003: the selected row's editor. Transformation and rule, sources and note are edited here,
+ * so each grid row stays one line. Esc (when nothing is being typed) goes back to the row.
+ */
+function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onDiscard, onPaste, onTabNext, onCancel, onClose }: PanelProps) {
+  const f = row.field;
+  const headingId = useId();
+  const panel = useRef<HTMLElement>(null);
+  // Saved before US-402: a direct mapping with several sources. Left as it was, flagged.
+  const legacy = !pending && mapping?.transform_type === "direct" && mapping.source_field_ids.length > 1;
+
+  useEffect(() => {
+    if (!focusRequest || focusRequest.id !== f.id) return;
+    const el = panel.current?.querySelector<HTMLElement>(".source-cell__input") ?? panel.current?.querySelector<HTMLElement>("select, input, button:not(.mapping-panel__close)");
+    el?.focus();
+    onFocused();
+  }, [focusRequest, f.id, onFocused]);
+
+  return (
+    <aside
+      ref={panel}
+      className="mapping-panel"
+      aria-labelledby={headingId}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+    >
+      <div className="mapping-panel__head">
+        <div className="mapping-panel__title">
+          <h3 id={headingId}>
+            <span className="sr-only">Edit mapping for </span>
+            <code>{f.path}</code>
+          </h3>
+          <p className="muted">
+            <code>{typeLabel(f)}</code> in {hop.target_node.dataset?.name}
+          </p>
+        </div>
+        <button type="button" className="btn btn--ghost btn--sm mapping-panel__close" aria-label="Close row editor" onClick={onClose}>
+          <X aria-hidden size={18} />
+        </button>
+      </div>
+      <div className="mapping-panel__group">
+        <p className="mapping-panel__label">Transformation</p>
+        <TransformCell
+          field={f}
+          value={value}
+          readOnly={!canWrite}
+          pending={pending}
+          legacy={legacy}
+          onChange={onEdit}
+          savedRule={mapping?.rule ?? null}
+          onDiscard={onDiscard}
+        />
+      </div>
+      <div className="mapping-panel__group">
+        <p className="mapping-panel__label">Source fields ({hop.source_node.dataset?.name})</p>
+        {NO_SOURCE.has(value.transform_type) ? (
+          <span className="muted">{value.transform_type === "constant" ? "No source: a constant" : "No source: not needed"}</span>
+        ) : (
+          <SourceCell
+            row={row}
+            sources={hop.source_fields}
+            sourceById={sourceById}
+            selected={value.source_field_ids}
+            readOnly={!canWrite}
+            busy={busy}
+            error={error}
+            onChange={(ids) => onEdit({ source_field_ids: ids })}
+            onPaste={onPaste}
+            onTabNext={onTabNext}
+          />
+        )}
+        {NO_SOURCE.has(value.transform_type) && error && <span className="source-cell__error">{error}</span>}
+        {mapping && !draft && <Warnings target={f.path} warnings={mapping.warnings} sourceById={sourceById} />}
+      </div>
+      <div className="mapping-panel__group">
+        <p className="mapping-panel__label">Notes</p>
+        <NoteCell field={f} note={mapping?.note ?? null} openQuestion={mapping?.open_question ?? false} readOnly={!canWrite} onChange={onAnnotate} />
+      </div>
+    </aside>
   );
 }
 
@@ -649,10 +916,12 @@ interface CellProps {
   error: string | null;
   onChange: (ids: string[]) => void;
   onPaste: (cells: string[]) => void;
+  /** Tab: open the next row's source box. False when there is no next row. */
+  onTabNext: () => boolean;
 }
 
 /** AC2: chips for the picked source fields and a type-ahead combobox to add more. */
-function SourceCell({ row, sources, sourceById, selected, readOnly, busy, error, onChange, onPaste }: CellProps) {
+function SourceCell({ row, sources, sourceById, selected, readOnly, busy, error, onChange, onPaste, onTabNext }: CellProps) {
   const target = row.field;
   const id = useId();
   const [query, setQuery] = useState("");
@@ -715,12 +984,7 @@ function SourceCell({ row, sources, sourceById, selected, readOnly, busy, error,
         if (query.trim() && current) pick(current);
         else setOpen(false);
         if (e.shiftKey) break;
-        const cells = [...(e.currentTarget.closest("table")?.querySelectorAll<HTMLInputElement>(".source-cell__input") ?? [])];
-        const nextCell = cells[cells.indexOf(e.currentTarget) + 1];
-        if (nextCell) {
-          e.preventDefault();
-          nextCell.focus();
-        }
+        if (onTabNext()) e.preventDefault();
         break;
       }
       case "Escape":
@@ -748,7 +1012,7 @@ function SourceCell({ row, sources, sourceById, selected, readOnly, busy, error,
   return (
     <div className="source-cell" aria-busy={busy}>
       {picked.length > 0 && (
-        <ul className="chips" aria-label={`Sources of ${target.path}`}>
+        <ul className="chips" aria-label={`Picked sources of ${target.path}`}>
           {picked.map((f) => (
             <li key={f.id} className="chip">
               <code>{f.path}</code>
@@ -837,6 +1101,8 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
   const id = useId();
   const ruleRef = useRef<HTMLInputElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
+  /** Esc dropped the typed text: the blur that follows must not save it. */
+  const cancelled = useRef(false);
   const [text, setText] = useState(value.rule ?? "");
   // A saved or reverted rule replaces what's in the box (React's "adjust state on prop change").
   const [shown, setShown] = useState(value.rule);
@@ -887,8 +1153,18 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
         maxLength={4000}
         value={text}
         title={text || undefined}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          cancelled.current = false;
+          setText(e.target.value);
+        }}
+        onFocus={() => {
+          cancelled.current = false;
+        }}
         onBlur={(e) => {
+          if (cancelled.current) {
+            cancelled.current = false;
+            return;
+          }
           // Tabbing to Undo must not save the text Undo is about to drop.
           if (e.relatedTarget !== undoRef.current) commit();
         }}
@@ -897,6 +1173,7 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
             e.preventDefault();
             commit();
           } else if (e.key === "Escape") {
+            cancelled.current = true;
             setText(value.rule ?? "");
           }
         }}
@@ -942,6 +1219,7 @@ interface NoteProps {
  */
 function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) {
   const [text, setText] = useState(note ?? "");
+  const cancelled = useRef(false);
   // A saved or reverted note replaces what's in the box (as in TransformCell).
   const [shown, setShown] = useState(note);
   if (shown !== note) {
@@ -986,13 +1264,23 @@ function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) 
         maxLength={4000}
         value={text}
         title={text || undefined}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
+        onChange={(e) => {
+          cancelled.current = false;
+          setText(e.target.value);
+        }}
+        onFocus={() => {
+          cancelled.current = false;
+        }}
+        onBlur={() => {
+          if (cancelled.current) cancelled.current = false;
+          else commit();
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
             commit();
           } else if (e.key === "Escape") {
+            cancelled.current = true;
             setText(note ?? "");
           }
         }}

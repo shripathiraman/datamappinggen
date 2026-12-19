@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, apiCall, settleAnimations, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, settleAnimations, signIn, unique, editRow } from "./helpers";
 
 // US-403 (#25): mark target fields "not needed" with a reason, see each hop's completeness, and
 // confirm before marking an incomplete flow done. Setup goes through the API.
@@ -55,6 +55,7 @@ test("US-403 AC1+AC2: a field marked not needed with a reason counts as complete
   await expect(page.getByText("2 of 3 target fields mapped. 66% complete.")).toBeVisible();
 
   // No reason yet: held as a draft with a hint, nothing saved.
+  await editRow(page, "legacy_code");
   await transform(page, "legacy_code").selectOption("not_needed");
   await expect(reason(page, "legacy_code")).toBeFocused();
   await expect(page.getByText("Not saved: a field marked not needed needs a reason.")).toBeVisible();
@@ -70,6 +71,7 @@ test("US-403 AC1+AC2: a field marked not needed with a reason counts as complete
   // The server agrees.
   await page.reload();
   await expect(hop(page)).toContainText("3 / 3");
+  await editRow(page, "legacy_code");
   await expect(transform(page, "legacy_code")).toHaveValue("not_needed");
   await expect(reason(page, "legacy_code")).toHaveValue("Dropped in the new hub");
 
@@ -109,6 +111,7 @@ test("US-403 AC3: a complete flow is marked done without a warning", async ({ pa
   await signIn(page, ADMIN.username, ADMIN.password);
   const { flow } = await seedFlow(page);
   await page.goto(`/flows/${flow.id}`);
+  await editRow(page, "legacy_code");
   await transform(page, "legacy_code").selectOption("not_needed");
   await reason(page, "legacy_code").fill("Dropped");
   await reason(page, "legacy_code").press("Enter");
@@ -127,6 +130,7 @@ test("US-403: switching a not-needed row to another type doesn't reuse the reaso
   const { flow } = await seedFlow(page);
   await page.goto(`/flows/${flow.id}`);
 
+  await editRow(page, "legacy_code");
   await transform(page, "legacy_code").selectOption("not_needed");
   await reason(page, "legacy_code").fill("Dropped in the new hub");
   await reason(page, "legacy_code").press("Enter");

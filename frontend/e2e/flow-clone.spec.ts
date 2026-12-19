@@ -9,6 +9,7 @@ import {
   signIn,
   signOut,
   unique,
+  editRow,
 } from "./helpers";
 
 // US-305 (#21): clone a flow (nodes, dataset links, mappings) into the same or another project.
@@ -121,6 +122,7 @@ test("US-305 AC1: clone into the same project copies nodes and mappings; default
   await expect(flowNodes(page)).toHaveCount(2);
   await expect(hop(page)).toContainText("2 / 2");
   // The transformation came along.
+  await editRow(page, "amount");
   await expect(
     page.getByRole("combobox", { name: "Transformation for amount" }),
   ).toHaveValue("expression");

@@ -153,3 +153,14 @@ export async function apiCall<T>(page: Page, method: string, path: string, body?
   if (res.status >= 400) throw new Error(`${method} ${path} -> ${res.status}: ${res.text}`);
   return (res.text ? JSON.parse(res.text) : undefined) as T;
 }
+
+/**
+ * US-2003: a mapping row's transformation, rule, sources and note are edited in the side panel of
+ * the selected grid row. Selects the row (by its target path) unless its panel is already open.
+ */
+export async function editRow(page: Page, path: string) {
+  const panel = page.getByRole("complementary", { name: `Edit mapping for ${path}`, exact: true });
+  if (await panel.count()) return;
+  await page.getByRole("table", { name: /^Mappings from/ }).locator(`tr[data-path="${path}"]`).click();
+  await expect(panel).toBeVisible();
+}

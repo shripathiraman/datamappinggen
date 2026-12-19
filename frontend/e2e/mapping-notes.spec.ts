@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, apiCall, createUser, settleAnimations, signIn, signOut, unique } from "./helpers";
+import { ADMIN, apiCall, createUser, settleAnimations, signIn, signOut, unique, editRow } from "./helpers";
 
 // US-405 (#27): notes and open questions on mapping rows, and the flow's Open questions list.
 // Setup goes through the API.
@@ -53,6 +53,7 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await expect(page.getByText("1 of 3 target fields mapped. 33% complete.")).toBeVisible();
 
   // A mapped row: flag it and add a note.
+  await editRow(page, "customer_id");
   await flag(page, "customer_id").click();
   await expect(gridStatus(page).getByText("Flagged customer_id as an open question.")).toBeVisible();
   await expect(flag(page, "customer_id")).toHaveAttribute("aria-pressed", "true");
@@ -61,6 +62,7 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await expect(gridStatus(page).getByText("Saved the note on customer_id.")).toBeVisible();
 
   // An unmapped row ("where does this come from?"): flagged without a source, still unmapped.
+  await editRow(page, "segment");
   await note(page, "segment").fill("Who owns the segment rules?");
   await note(page, "segment").press("Tab");
   await expect(gridStatus(page).getByText("Saved the note on segment.")).toBeVisible();
@@ -80,6 +82,7 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   // The server agrees, and a list entry opens its row in the grid.
   await page.reload();
   await expect(openList(page).getByRole("listitem")).toHaveCount(2);
+  await editRow(page, "segment");
   await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
   await expect(hop(page)).toContainText("1 / 3");
   await openList(page).getByRole("link", { name: "segment" }).click();
@@ -87,6 +90,7 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await expect(page.locator("tr.is-highlighted")).toContainText("segment");
 
   // Answered: unflag it and it leaves the list (the note stays on the row).
+  await editRow(page, "segment");
   await flag(page, "segment").click();
   await expect(gridStatus(page).getByText("Resolved the open question on segment.")).toBeVisible();
   await expect(openList(page).getByRole("listitem")).toHaveCount(1);
@@ -111,8 +115,13 @@ test("US-405: viewers see flags and notes but can't change them", async ({ page 
 
   await expect(openList(page).getByRole("listitem")).toHaveCount(1);
   const row = page.getByRole("row", { name: /segment/ });
-  await expect(row.getByText("Open question")).toBeVisible();
-  await expect(row.getByText("Ask the CRM team")).toBeVisible();
+  // US-2003: the row marks the question and the note; the side panel shows them in full.
+  await expect(row.locator(".row-status")).toContainText("open question");
+  await expect(row.locator(".row-status")).toContainText("has a note");
+  await editRow(page, "segment");
+  const panel = page.getByRole("complementary", { name: "Edit mapping for segment" });
+  await expect(panel.getByText("Open question")).toBeVisible();
+  await expect(panel.getByText("Ask the CRM team")).toBeVisible();
   await expect(flag(page, "segment")).toHaveCount(0);
   await expect(note(page, "segment")).toHaveCount(0);
 });

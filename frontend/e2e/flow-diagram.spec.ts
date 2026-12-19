@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, apiCall, flowNodes, settleAnimations, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, flowNodes, settleAnimations, signIn, unique, editRow } from "./helpers";
 
 // US-304 (#20): the flow as a left-to-right diagram with "mapped / total target fields" per hop;
 // a hop opens its mapping grid. Setup goes through the API.
@@ -90,6 +90,7 @@ test("US-304 AC3: clicking a hop opens its grid, and the grid's edits update the
   await expect(page.getByRole("heading", { level: 2, name: /^Mappings/ })).toBeFocused();
 
   // Map the last field in the grid: the diagram says the hop is complete, without a reload.
+  await editRow(page, "full_name");
   await cell(page, "full_name").fill("order.name");
   await cell(page, "full_name").press("Enter");
   await expect(hop(page, 2, 3)).toContainText("2 / 2");
@@ -97,6 +98,7 @@ test("US-304 AC3: clicking a hop opens its grid, and the grid's edits update the
 
   // A nested hop is complete once its leaves are mapped; the `order` parent needn't be.
   await hop(page, 1, 2).click();
+  await editRow(page, "order.name");
   await cell(page, "order.name").fill("name");
   await cell(page, "order.name").press("Enter");
   await expect(hop(page, 1, 2)).toContainText("3 / 3");
