@@ -97,7 +97,8 @@ function layout(nodes: FlowNode[], edges: FlowEdge[], unconnectedIds: Set<string
     if ((depth.get(e.target_node_id) ?? 0) - (depth.get(e.source_node_id) ?? 0) > 1) dips.set(e.id, DIP + DIP_STEP * skipped++);
   }
   const deepest = skipped > 0 ? DIP + DIP_STEP * (skipped - 1) : 0;
-  const graphH = PAD + maxRows * (CARD_H + ROW_GAP) - ROW_GAP + deepest * 0.75 + (skipped > 0 ? 24 : 0) + PAD;
+  // No connected node at all: the tray starts at the top instead of above it.
+  const graphH = maxRows > 0 ? PAD + maxRows * (CARD_H + ROW_GAP) - ROW_GAP + deepest * 0.75 + (skipped > 0 ? 24 : 0) + PAD : PAD;
   const unconnected = nodes.filter((n) => unconnectedIds.has(n.id));
   const trayY = graphH;
   unconnected.forEach((n, i) => pos.set(n.id, { x: PAD + 16 + i * (CARD_W + 16), y: trayY + 40 }));
@@ -189,6 +190,8 @@ export function NodeChain({
 }) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // Set when a drag ends, so the click that may follow it doesn't also open the drawer.
+  const dragged = useRef(false);
   const { pos, dips, unconnected, trayY, width, height: graphHeight } = layout(nodes, edges, unconnectedIds);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const chips = placeChips(edges, byId, pos, dips);
@@ -241,11 +244,9 @@ export function NodeChain({
     };
     const up = (e: PointerEvent) => {
       stop();
-      if (!moved) {
-        const node = byId.get(from);
-        if (node) edit.onOpen(node, "connections");
-        return;
-      }
+      // A press without a drag is a click: the button's onClick opens the drawer.
+      if (!moved) return;
+      dragged.current = true;
       const to = nodeAt(e.clientX, e.clientY);
       if (to && to !== from && !pairs.some(([s, t]) => s === from && t === to) && !wouldLoop(pairs, from, to)) edit.onConnect(from, to);
     };
@@ -358,12 +359,13 @@ export function NodeChain({
                     aria-label={`Connect from node ${n.position}`}
                     title="Drag onto another node to connect, or click to pick one"
                     disabled={edit.busy}
-                    onPointerDown={(ev) => startDrag(n.id, ev)}
-                    onKeyDown={(ev) => {
-                      if (ev.key === "Enter" || ev.key === " ") {
-                        ev.preventDefault();
-                        edit.onOpen(n, "connections");
-                      }
+                    onPointerDown={(ev) => {
+                      dragged.current = false;
+                      startDrag(n.id, ev);
+                    }}
+                    onClick={() => {
+                      if (dragged.current) dragged.current = false;
+                      else edit.onOpen(n, "connections");
                     }}
                   >
                     <span aria-hidden className="flow-card__dot" />

@@ -323,6 +323,26 @@ function FlowDetail({ flowId }: { flowId: string }) {
                 {flow.nodes.length >= 2 && !diagramHidden && (
                   <span className="muted flow-strip__summary">Drag from a node's dot onto another node to connect.</span>
                 )}
+                {diagramHidden && flow.nodes.length > 0 && (
+                  // The folded diagram's cards are gone: this keeps every node's drawer one pick away.
+                  <select
+                    className="flow-strip__pick"
+                    aria-label="Edit a node"
+                    value=""
+                    onChange={(e) => {
+                      const n = flow.nodes.find((x) => x.id === e.target.value);
+                      if (n) openNode(n);
+                    }}
+                  >
+                    <option value="">Edit node…</option>
+                    {flow.nodes.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.position}. {nodeName(n)}
+                        {n.label ? ` (${n.label})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
                   type="button"
                   className="btn btn--primary btn--sm"

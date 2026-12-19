@@ -142,7 +142,11 @@ test("US-2005: a node's connections live in its right-hand drawer; loops are nev
   const { flow } = await seedLinearFlow(page);
   await page.goto(`/flows/${flow.id}`);
 
-  // Clicking a dot (no drag) opens that node's drawer at Connections.
+  // Clicking a dot (no drag), or pressing Enter on it, opens that node's drawer at Connections.
+  await dot(page, 3).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Node 3" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Node 3" }).getByRole("button", { name: "Close" }).click();
   await dot(page, 3).click();
   const last = page.getByRole("dialog", { name: "Node 3" });
   await expect(last).toHaveClass(/dialog--drawer/);
@@ -202,4 +206,32 @@ test("US-2005: adding a node picks where its data comes from; the flow keeps its
   await expect(page.getByRole("status").filter({ hasText: "1 node isn't connected." })).toBeVisible();
   await expect(card(page, 4)).toHaveAttribute("data-unconnected", "true");
   await expect(hops(page).first()).toContainText("1 / 2");
+});
+
+test("US-2005: with the diagram folded, every node's drawer is still one pick away", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { flow } = await seedLinearFlow(page);
+  await page.goto(`/flows/${flow.id}`);
+  await page.getByRole("button", { name: "Hide diagram" }).click();
+  await page.getByRole("combobox", { name: "Edit a node" }).selectOption({ index: 2 });
+  const drawer = page.getByRole("dialog", { name: "Node 2" });
+  await expect(drawer.getByRole("heading", { name: "Connections" })).toBeVisible();
+  await expect(drawer.getByRole("list", { name: "Receives data from" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("combobox", { name: "Edit a node" })).toHaveValue("");
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Show diagram" }).click();
+});
+
+test("US-2005: two unconnected nodes sit in a tray that is fully inside the diagram", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { flow } = await seedLinearFlow(page);
+  await apiCall(page, "PUT", `/flows/${flow.id}/edges?confirm=1`, { edges: [] });
+  await page.goto(`/flows/${flow.id}`);
+  await expect(page.getByRole("status").filter({ hasText: "3 nodes aren't connected." })).toBeVisible();
+  const tray = page.locator(".flow-canvas__tray");
+  const plane = page.locator(".flow-canvas__plane");
+  const t = (await tray.boundingBox())!;
+  const p = (await plane.boundingBox())!;
+  expect(t.y).toBeGreaterThanOrEqual(p.y);
+  await expect(tray.getByText("Not connected")).toBeVisible();
 });
