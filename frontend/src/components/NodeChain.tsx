@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Database, FileText, Monitor, Pencil, Waypoints, Webhook, type LucideIcon } from "lucide-react";
+import { Check, Database, FileText, Monitor, Pencil, Webhook, type LucideIcon } from "lucide-react";
 import { hopComplete, wouldLoop } from "../api/flows";
 import type { FlowEdge, FlowHop, FlowNode, NodeType } from "../api/types";
 
@@ -17,13 +17,10 @@ export function ChainPreview({ types }: { types: NodeType[] }) {
 }
 
 interface Edit {
-  onEdit: (node: FlowNode) => void;
-  /** Move a node one step earlier (-1) or later (+1). */
-  onMove: (node: FlowNode, by: -1 | 1) => void;
-  /** US-1601: connect two nodes (drag on the canvas). */
-  onConnect?: (sourceNodeId: string, targetNodeId: string) => void;
-  /** US-1601: open the node's "Sends data to" list. */
-  onConnections?: (node: FlowNode) => void;
+  /** US-2005: open the node's drawer (details and connections). */
+  onOpen: (node: FlowNode, focus?: "connections") => void;
+  /** Connect two nodes (drag on the diagram). */
+  onConnect: (sourceNodeId: string, targetNodeId: string) => void;
   busy: boolean;
 }
 
@@ -31,24 +28,26 @@ interface Hops {
   counts: FlowHop[];
   /** Target node id of the hop whose grid is open. */
   selected: string | undefined;
-  /** Optional source node id when multiple incoming edges target the same node (N:1). */
+  /** Source node id of that hop (a target can have several sources). */
   selectedSource?: string | undefined;
   onOpen: (targetNodeId: string, sourceNodeId?: string) => void;
 }
 
 function nodeShortLabel(n: FlowNode): string {
-  return n.dataset ? `${n.dataset.system_name} › ${n.dataset.name}` : n.label || `${n.position}. ${n.node_type}`;
+  return n.dataset ? `${n.dataset.system_name} › ${n.dataset.name}` : n.label || n.node_type;
 }
 
 const CARD_W = 240;
-const CARD_H = 92;
+const CARD_H = 72;
 const COL_GAP = 170;
 const ROW_GAP = 28;
-const PAD = 16;
+const PAD = 8;
 const DIP = 110;
 const DIP_STEP = 70;
+/** How close (px) to the diagram box's edge a drag starts scrolling it. */
+const EDGE = 48;
 
-/** Depth of each node in a branching DAG flow (longest path from a start node), US-1601. */
+/** Depth of each node (longest path from a start node). */
 function dagDepths(nodes: FlowNode[], edges: FlowEdge[]): Map<string, number> {
   const depth = new Map<string, number>(nodes.map((n) => [n.id, 0]));
   for (let pass = 0; pass < nodes.length; pass++) {
@@ -76,15 +75,14 @@ interface Layout {
 }
 
 /** Columns by depth, nodes in position order inside each; unconnected nodes in a tray below. */
-function layout(nodes: FlowNode[], edges: FlowEdge[]): Layout {
+function layout(nodes: FlowNode[], edges: FlowEdge[], unconnectedIds: Set<string>): Layout {
   const depth = dagDepths(nodes, edges);
-  const linked = new Set(edges.flatMap((e) => [e.source_node_id, e.target_node_id]));
   const rows = new Map<number, number>();
   const pos = new Map<string, { x: number; y: number }>();
   let maxDepth = 0;
   let maxRows = 0;
   for (const n of nodes) {
-    if (!linked.has(n.id)) continue;
+    if (unconnectedIds.has(n.id)) continue;
     const d = depth.get(n.id) ?? 0;
     const r = rows.get(d) ?? 0;
     pos.set(n.id, { x: PAD + d * (CARD_W + COL_GAP), y: PAD + r * (CARD_H + ROW_GAP) });
@@ -100,11 +98,11 @@ function layout(nodes: FlowNode[], edges: FlowEdge[]): Layout {
   }
   const deepest = skipped > 0 ? DIP + DIP_STEP * (skipped - 1) : 0;
   const graphH = PAD + maxRows * (CARD_H + ROW_GAP) - ROW_GAP + deepest * 0.75 + (skipped > 0 ? 24 : 0) + PAD;
-  const unconnected = nodes.filter((n) => !linked.has(n.id));
+  const unconnected = nodes.filter((n) => unconnectedIds.has(n.id));
   const trayY = graphH;
   unconnected.forEach((n, i) => pos.set(n.id, { x: PAD + 16 + i * (CARD_W + 16), y: trayY + 40 }));
   const width = Math.max(
-    PAD * 2 + maxDepth * (CARD_W + COL_GAP) + CARD_W,
+    maxRows > 0 ? PAD * 2 + maxDepth * (CARD_W + COL_GAP) + CARD_W : 0,
     PAD * 2 + 32 + unconnected.length * (CARD_W + 16),
   );
   const height = unconnected.length > 0 ? trayY + 40 + CARD_H + 16 + PAD : graphH;
@@ -118,6 +116,49 @@ interface Drag {
   over: string | null;
 }
 
+interface Chip {
+  edge: FlowEdge;
+  source: FlowNode;
+  target: FlowNode;
+  x: number;
+  y: number;
+  /** Half the chip's height, for spacing. */
+  half: number;
+}
+
+/**
+ * Each wire's chip sits at the wire's middle. Wires that share a column gap (two sources into
+ * one target, say) would put their chips on top of each other, so those are pushed apart.
+ */
+function placeChips(edges: FlowEdge[], byId: Map<string, FlowNode>, pos: Map<string, { x: number; y: number }>, dips: Map<string, number>): Chip[] {
+  const chips: Chip[] = [];
+  for (const e of edges) {
+    const source = byId.get(e.source_node_id);
+    const target = byId.get(e.target_node_id);
+    const a = pos.get(e.source_node_id);
+    const b = pos.get(e.target_node_id);
+    if (!source || !target || !a || !b) continue;
+    // A cubic's midpoint sits 3/4 of the way to its control points' bend.
+    const dip = (dips.get(e.id) ?? 0) * 0.75;
+    chips.push({ edge: e, source, target, x: (a.x + CARD_W + b.x) / 2, y: (a.y + b.y + CARD_H) / 2 + dip, half: e.edge_label ? 42 : 30 });
+  }
+  const byGap = new Map<number, Chip[]>();
+  for (const c of chips) {
+    const key = Math.round(c.x / 60);
+    byGap.set(key, [...(byGap.get(key) ?? []), c]);
+  }
+  for (const group of byGap.values()) {
+    group.sort((p, q) => p.y - q.y);
+    for (let i = 1; i < group.length; i++) {
+      const prev = group[i - 1]!;
+      const c = group[i]!;
+      const min = prev.y + prev.half + c.half + 6;
+      if (c.y < min) c.y = min;
+    }
+  }
+  return chips;
+}
+
 /** The node card under a viewport point, by its `data-node-id`. */
 function nodeAt(clientX: number, clientY: number): string | null {
   const el = document.elementFromPoint(clientX, clientY);
@@ -125,46 +166,95 @@ function nodeAt(clientX: number, clientY: number): string | null {
 }
 
 /**
- * US-1601: a branching flow as a canvas. Wires are drawn between node cards; each wire's chip
- * opens that hop's grid. Writers drag from a card's handle onto another card to connect them.
+ * US-1601/2005: every flow as one diagram. Wires are drawn between node cards; each wire's chip
+ * opens that hop's grid. Writers drag from a card's dot onto another card to connect them; a
+ * card that would close a loop never lights up as a drop target.
  */
-function FlowCanvas({ nodes, edges, edit, hops }: { nodes: FlowNode[]; edges: FlowEdge[]; edit?: Edit; hops?: Hops }) {
+export function NodeChain({
+  nodes,
+  edges,
+  unconnected: unconnectedIds,
+  edit,
+  hops,
+  openNodeId,
+}: {
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  /** Nodes to show in the "Not connected" tray. */
+  unconnected: Set<string>;
+  edit?: Edit;
+  hops?: Hops;
+  /** The node whose drawer is open, so its card stays marked. */
+  openNodeId?: string;
+}) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const { pos, dips, unconnected, trayY, width, height } = layout(nodes, edges);
+  const { pos, dips, unconnected, trayY, width, height: graphHeight } = layout(nodes, edges, unconnectedIds);
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const chips = placeChips(edges, byId, pos, dips);
+  // Chips nudged apart may hang below the cards: the diagram grows to keep them inside.
+  const height = Math.max(graphHeight, ...chips.map((c) => c.y + c.half + PAD));
   const pairs = edges.map((e) => [e.source_node_id, e.target_node_id] as [string, string]);
 
   function startDrag(from: string, ev: ReactPointerEvent<HTMLButtonElement>) {
     const canvas = canvasRef.current;
-    if (!canvas || !edit?.onConnect || edit.busy) return;
+    if (!canvas || !edit || edit.busy || ev.button !== 0) return;
     ev.preventDefault();
+    const start = { x: ev.clientX, y: ev.clientY };
+    let moved = false;
     const at = (e: { clientX: number; clientY: number }): Drag => {
       const r = canvas.getBoundingClientRect();
       return { from, x: e.clientX - r.left, y: e.clientY - r.top, over: nodeAt(e.clientX, e.clientY) };
     };
-    const move = (e: PointerEvent) => setDrag(at(e));
-    const up = (e: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-      setDrag(null);
-      const to = nodeAt(e.clientX, e.clientY);
-      if (to && to !== from) edit.onConnect?.(from, to);
+    // Near an edge of the diagram's scroll box, keep scrolling so far-off cards can be reached
+    // (a tablet shows only two or three cards at once).
+    let last = start;
+    let frame = 0;
+    const edgeScroll = () => {
+      const box = canvas.parentElement;
+      if (box) {
+        const r = box.getBoundingClientRect();
+        const step = (d: number) => (d < EDGE ? Math.ceil(((EDGE - d) / EDGE) * 14) : 0);
+        const dx = step(r.right - last.x) - step(last.x - r.left);
+        const dy = step(r.bottom - last.y) - step(last.y - r.top);
+        if (dx || dy) {
+          box.scrollBy(dx, dy);
+          setDrag(at({ clientX: last.x, clientY: last.y }));
+        }
+      }
+      frame = requestAnimationFrame(edgeScroll);
     };
-    const cancel = () => {
+    const stop = () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("pointercancel", stop);
       setDrag(null);
+    };
+    const move = (e: PointerEvent) => {
+      last = { x: e.clientX, y: e.clientY };
+      // A few pixels of wobble on a click is not a drag.
+      if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4) return;
+      if (!moved) frame = requestAnimationFrame(edgeScroll);
+      moved = true;
+      setDrag(at(e));
+    };
+    const up = (e: PointerEvent) => {
+      stop();
+      if (!moved) {
+        const node = byId.get(from);
+        if (node) edit.onOpen(node, "connections");
+        return;
+      }
+      const to = nodeAt(e.clientX, e.clientY);
+      if (to && to !== from && !pairs.some(([s, t]) => s === from && t === to) && !wouldLoop(pairs, from, to)) edit.onConnect(from, to);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
-    setDrag(at(ev));
+    window.addEventListener("pointercancel", stop);
   }
 
-  /** While dragging: why a card can't take the connection, or null when it can. */
+  /** While dragging: why a card can't take the connection, or "ok" when it can. */
   function dropState(n: FlowNode): "source" | "exists" | "loop" | "ok" | null {
     if (!drag) return null;
     if (n.id === drag.from) return "source";
@@ -172,11 +262,11 @@ function FlowCanvas({ nodes, edges, edit, hops }: { nodes: FlowNode[]; edges: Fl
     if (wouldLoop(pairs, drag.from, n.id)) return "loop";
     return "ok";
   }
-  const DROP_HINT = { source: "Connecting from here", exists: "Already connected", loop: "Would loop back", ok: "Drop to connect" } as const;
+  const DROP_HINT = { source: "Connecting from here", exists: "Already connected", loop: "Can't connect: would loop back", ok: "Drop to connect" } as const;
 
   const dragFrom = drag ? pos.get(drag.from) : undefined;
   return (
-    <div className="flow-canvas" aria-label="Branching flow diagram">
+    <div className="flow-canvas" aria-label="Flow diagram" role="group">
       <div ref={canvasRef} className="flow-canvas__plane" data-dragging={drag ? "true" : undefined} style={{ width, height }}>
         <svg className="flow-canvas__wires" width={width} height={height} aria-hidden>
           {edges.map((e) => {
@@ -211,83 +301,81 @@ function FlowCanvas({ nodes, edges, edit, hops }: { nodes: FlowNode[]; edges: Fl
           </div>
         )}
 
-        {nodes.map((n) => {
-          const p = pos.get(n.id)!;
-          const Icon = NODE_ICON[n.node_type];
-          const state = dropState(n);
-          const isUnconnected = unconnected.includes(n);
-          return (
-            <div
-              key={n.id}
-              className="flow-card"
-              data-node-id={n.id}
-              data-drop={state ?? undefined}
-              data-over={drag?.over === n.id && state === "ok" ? "true" : undefined}
-              data-unconnected={isUnconnected ? "true" : undefined}
-              style={{ left: p.x, top: p.y, width: CARD_W, height: CARD_H }}
-            >
-              <div className="flow-card__body">
-                <span className="chain__type">
-                  <Icon aria-hidden size={16} />
-                  {n.node_type}
-                </span>
-                {n.dataset ? (
-                  <span className="flow-card__name" title={`${n.dataset.system_name} › ${n.dataset.name}`}>
-                    <strong>{n.dataset.name}</strong>
-                    <span className="flow-card__system">{n.dataset.system_name}</span>
+        <ol className="flow-canvas__nodes" aria-label="Nodes in order">
+          {nodes.map((n) => {
+            const p = pos.get(n.id)!;
+            const Icon = NODE_ICON[n.node_type];
+            const state = dropState(n);
+            const isUnconnected = unconnectedIds.has(n.id);
+            return (
+              <li
+                key={n.id}
+                className="flow-card"
+                data-node-id={n.id}
+                data-drop={state ?? undefined}
+                data-over={drag?.over === n.id && state === "ok" ? "true" : undefined}
+                data-unconnected={isUnconnected ? "true" : undefined}
+                data-open={openNodeId === n.id ? "true" : undefined}
+                style={{ left: p.x, top: p.y, width: CARD_W, height: CARD_H }}
+              >
+                <div className="flow-card__body">
+                  <span className="chain__type">
+                    <span className="chain__pos">{n.position}</span>
+                    <Icon aria-hidden size={16} />
+                    {n.node_type}
+                    {n.label && <span className="flow-card__label">{n.label}</span>}
                   </span>
-                ) : (
-                  <span className="chain__dataset">No dataset yet</span>
-                )}
-                <span className="flow-card__hint">
-                  {state ? DROP_HINT[state] : isUnconnected ? "Not connected" : n.label}
-                </span>
-              </div>
-              {edit && (
-                <span className="flow-card__tools">
-                  <button type="button" className="btn btn--ghost btn--icon" aria-label={`Edit node ${nodeShortLabel(n)}`} onClick={() => edit.onEdit(n)}>
-                    <Pencil aria-hidden size={16} />
-                  </button>
-                  {edit.onConnections && (
+                  {n.dataset ? (
+                    <strong className="flow-card__name" title={`${n.dataset.system_name} › ${n.dataset.name}`}>
+                      {n.dataset.name}
+                    </strong>
+                  ) : (
+                    <span className="chain__dataset">No dataset yet</span>
+                  )}
+                  {state ? (
+                    <span className="flow-card__hint">{DROP_HINT[state]}</span>
+                  ) : (
+                    n.dataset && <span className="flow-card__system">{n.dataset.system_name}</span>
+                  )}
+                </div>
+                {edit && (
+                  <span className="flow-card__tools">
                     <button
                       type="button"
                       className="btn btn--ghost btn--icon"
-                      aria-label={`Connections of ${nodeShortLabel(n)}`}
-                      onClick={() => edit.onConnections?.(n)}
+                      aria-label={`Edit node ${n.position}`}
+                      title={`Edit node ${n.position}: details and connections`}
+                      onClick={() => edit.onOpen(n)}
                     >
-                      <Waypoints aria-hidden size={16} />
+                      <Pencil aria-hidden size={16} />
                     </button>
-                  )}
-                </span>
-              )}
-              {edit?.onConnect && (
-                <button
-                  type="button"
-                  className="flow-card__handle"
-                  aria-label={`Drag to connect from ${nodeShortLabel(n)}`}
-                  title="Drag onto another node to connect"
-                  disabled={edit.busy}
-                  onPointerDown={(ev) => startDrag(n.id, ev)}
-                  onClick={() => edit.onConnections?.(n)}
-                >
-                  <span aria-hidden className="flow-card__dot" />
-                </button>
-              )}
-            </div>
-          );
-        })}
+                  </span>
+                )}
+                {edit && (
+                  <button
+                    type="button"
+                    className="flow-card__handle"
+                    aria-label={`Connect from node ${n.position}`}
+                    title="Drag onto another node to connect, or click to pick one"
+                    disabled={edit.busy}
+                    onPointerDown={(ev) => startDrag(n.id, ev)}
+                    onKeyDown={(ev) => {
+                      if (ev.key === "Enter" || ev.key === " ") {
+                        ev.preventDefault();
+                        edit.onOpen(n, "connections");
+                      }
+                    }}
+                  >
+                    <span aria-hidden className="flow-card__dot" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
 
         {hops &&
-          edges.map((e) => {
-            const source = byId.get(e.source_node_id);
-            const target = byId.get(e.target_node_id);
-            const a = pos.get(e.source_node_id);
-            const b = pos.get(e.target_node_id);
-            if (!source || !target || !a || !b) return null;
-            // A cubic's midpoint sits 3/4 of the way to its control points' bend.
-            const dip = (dips.get(e.id) ?? 0) * 0.75;
-            const x = (a.x + CARD_W + b.x) / 2;
-            const y = (a.y + b.y + CARD_H) / 2 + dip;
+          chips.map(({ edge: e, source, target, x, y }) => {
             const count = hops.counts.find((h) => h.source_node_id === source.id && h.target_node_id === target.id);
             const selected = hops.selected === target.id && (!hops.selectedSource || hops.selectedSource === source.id);
             return (
@@ -308,7 +396,7 @@ function HopChip({ source, target, count, label, selected, onOpen }: { source: F
   return (
     <button type="button" className="hop hop--chip" data-state={state} aria-pressed={selected} onClick={onOpen}>
       <span className="sr-only">
-        Hop {nodeShortLabel(source)} to {nodeShortLabel(target)}:{" "}
+        Hop {source.position} to {target.position}: {nodeShortLabel(source)} to {nodeShortLabel(target)},{" "}
       </span>
       {label && <span className="badge">{label}</span>}
       {state !== "unlinked" && (
@@ -324,133 +412,10 @@ function HopChip({ source, target, count, label, selected, onOpen }: { source: F
   );
 }
 
-/**
- * US-302/303/304/1601: the flow's nodes, left to right in position order (MVP1 linear), or
- * layered DAG + directed edge hops when explicit edges exist (N:1 / 1:N).
- */
-export function NodeChain({
-  nodes,
-  edges,
-  edit,
-  hops,
-}: {
-  nodes: FlowNode[];
-  edges?: FlowEdge[];
-  edit?: Edit;
-  hops?: Hops;
-}) {
-  if (edges) return <FlowCanvas nodes={nodes} edges={edges} edit={edit} hops={hops} />;
-
-  return (
-    <ol className="chain" aria-label="Nodes in order">
-      {nodes.map((n, i) => {
-        const Icon = NODE_ICON[n.node_type];
-        return (
-          <li key={n.id} className="chain__step">
-            <div className="chain__node">
-              <span className="chain__pos">{n.position}</span>
-              <span className="chain__type">
-                <Icon aria-hidden size={18} />
-                {n.node_type}
-              </span>
-              {n.dataset ? (
-                <span className="chain__label" title={`${n.dataset.system_name} › ${n.dataset.name}`}>
-                  {n.dataset.system_name} › <strong>{n.dataset.name}</strong>
-                </span>
-              ) : (
-                <span className="chain__dataset">No dataset yet</span>
-              )}
-              {n.label && <span className="chain__dataset">{n.label}</span>}
-              {edit && (
-                <span className="chain__tools">
-                  <button type="button" className="btn btn--ghost btn--icon" aria-label={`Edit node ${n.position}`} onClick={() => edit.onEdit(n)}>
-                    <Pencil aria-hidden size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--icon"
-                    aria-label={`Move node ${n.position} earlier`}
-                    disabled={edit.busy || i === 0}
-                    onClick={() => edit.onMove(n, -1)}
-                  >
-                    <ChevronLeft aria-hidden size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--icon"
-                    aria-label={`Move node ${n.position} later`}
-                    disabled={edit.busy || i === nodes.length - 1}
-                    onClick={() => edit.onMove(n, 1)}
-                  >
-                    <ChevronRight aria-hidden size={16} />
-                  </button>
-                </span>
-              )}
-            </div>
-            {i < nodes.length - 1 &&
-              (hops ? (
-                <HopButton
-                  source={n}
-                  target={nodes[i + 1]!}
-                  count={hops.counts.find((h) => h.source_node_id === n.id && h.target_node_id === nodes[i + 1]!.id)}
-                  selected={hops.selected === nodes[i + 1]!.id}
-                  onOpen={hops.onOpen}
-                />
-              ) : (
-                <ArrowRight aria-hidden className="chain__arrow" size={20} />
-              ))}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-interface HopProps {
-  source: FlowNode;
-  target: FlowNode;
-  count: FlowHop | undefined;
-  selected: boolean;
-  onOpen: (targetNodeId: string) => void;
-}
-
 /** "What does this hop still need?" in words, so the state never rests on colour alone. */
 function hopState(source: FlowNode, target: FlowNode, count: FlowHop | undefined) {
   if (!source.dataset || !target.dataset || !count || count.total === null) return { state: "unlinked", label: "Link datasets" } as const;
   if (count.total === 0) return { state: "empty", label: "No target fields" } as const;
   if (hopComplete(count)) return { state: "done", label: "Complete" } as const;
   return { state: "partial", label: `${count.percent ?? 0}% complete` } as const;
-}
-
-/**
- * US-304/403: one hop of the diagram: done (mapped + not needed) / total leaf target fields, and a
- * button that opens its grid.
- */
-function HopButton({ source, target, count, selected, onOpen }: HopProps) {
-  const { state, label } = hopState(source, target, count);
-  const done = count ? count.mapped + count.not_needed : 0;
-  const total = count?.total ?? 0;
-  const share = total === 0 ? 0 : Math.min(1, done / total);
-  return (
-    <button type="button" className="hop" data-state={state} aria-pressed={selected} onClick={() => onOpen(target.id)}>
-      <span className="sr-only">
-        Hop {source.position} to {target.position}:{" "}
-      </span>
-      <ArrowRight aria-hidden className="hop__arrow" size={20} />
-      {state !== "unlinked" && (
-        <span className="hop__count" title={count ? `${count.mapped} mapped, ${count.not_needed} not needed` : undefined}>
-          {done} / {total}
-        </span>
-      )}
-      <span className="hop__label">
-        {state === "done" && <Check aria-hidden size={14} />}
-        {label}
-      </span>
-      {state !== "unlinked" && (
-        <span className="hop__meter" aria-hidden>
-          <span className="hop__fill" style={{ inlineSize: `${share * 100}%` }} />
-        </span>
-      )}
-    </button>
-  );
 }

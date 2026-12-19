@@ -11,6 +11,27 @@ export const scenarioLabel = (scenario: number | null, templates: FlowTemplate[]
 export const flowEdges = (flow: { branching: boolean; edges: FlowEdge[] }): FlowEdge[] | undefined =>
   flow.branching ? flow.edges : undefined;
 
+/** US-2005: id prefix of a linear flow's implicit connections (they have no row of their own). */
+const CHAIN_EDGE = "chain:";
+
+/** US-2005: true for a connection that only exists as two adjacent nodes of a linear flow. */
+export const isChainEdge = (e: FlowEdge) => e.id.startsWith(CHAIN_EDGE);
+
+/**
+ * US-2005: every flow is drawn the same way, so the diagram always gets a list of connections:
+ * a branching flow's edges, or a linear flow's adjacent node pairs as stand-in edges.
+ */
+export function diagramEdges(flow: { branching: boolean; edges: FlowEdge[]; nodes: FlowNode[] }): FlowEdge[] {
+  if (flow.branching) return flow.edges;
+  return flowHops(flow.nodes).map(([s, t]) => ({
+    id: `${CHAIN_EDGE}${s.id}:${t.id}`,
+    source_node_id: s.id,
+    target_node_id: t.id,
+    edge_label: null,
+    condition_expr: null,
+  }));
+}
+
 /** The flow's hops: a branching flow's edges (see {@link flowEdges}), else adjacent nodes in chain order. */
 export function flowHops(nodes: FlowNode[], edges?: FlowEdge[]): [FlowNode, FlowNode][] {
   if (edges) {
@@ -78,9 +99,20 @@ export function wouldLoop(pairs: [string, string][], from: string, to: string): 
   return false;
 }
 
-/** US-1601: nodes of a branching flow that no connection touches (they have no hops to map). */
+/**
+ * US-1601/2005: nodes that no connection touches (they have no hops to map). A lone node isn't
+ * flagged: there is nothing to connect it to yet.
+ */
 export function unconnectedNodes(nodes: FlowNode[], edges?: FlowEdge[]): FlowNode[] {
-  if (!edges) return [];
+  if (!edges || nodes.length < 2) return [];
   const linked = new Set(edges.flatMap((e) => [e.source_node_id, e.target_node_id]));
   return nodes.filter((n) => !linked.has(n.id));
+}
+
+/**
+ * US-2005: the nodes `from` may send data to: not itself, not one it already sends to, and never
+ * one that would loop back. Loops are not offered at all, rather than offered and refused.
+ */
+export function connectableTargets(nodes: FlowNode[], pairs: [string, string][], from: string): FlowNode[] {
+  return nodes.filter((n) => !pairs.some(([s, t]) => s === from && t === n.id) && !wouldLoop(pairs, from, n.id));
 }

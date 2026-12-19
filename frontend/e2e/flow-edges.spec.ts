@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { ADMIN, apiCall, settleAnimations, signIn, unique } from "./helpers";
 
-test("US-1601: N:1 and 1:N branching flows are drawn as a canvas, keep the linear chain and open branch mappings", async ({ page }) => {
+test("US-1601: N:1 and 1:N branching flows are drawn on the one diagram, keep the linear chain and open branch mappings", async ({ page }) => {
   const tok = unique("branch");
   await signIn(page, ADMIN.username, ADMIN.password);
 
@@ -27,31 +27,36 @@ test("US-1601: N:1 and 1:N branching flows are drawn as a canvas, keep the linea
   await apiCall(page, "POST", `/flows/${flow.id}/nodes`, { node_type: "DB", dataset_id: dsAudit.id });
 
   await page.goto(`/flows/${flow.id}`);
-  // MVP1 linear flow: the chain renders as before.
-  await expect(page.getByRole("list", { name: "Nodes in order" })).toBeVisible();
-
-  // Fan out Customers -> AuditLog (1:N) from the Connections dialog's checklist.
-  await page.getByRole("button", { name: "Connect nodes" }).click();
-  const dialog = page.getByRole("dialog", { name: "Connections" });
-  await dialog.getByLabel("Node").selectOption({ label: `1. DB · BranchSys ${tok} › Customers ${tok}` });
-  await expect(dialog.getByRole("checkbox", { name: new RegExp(`Accounts ${tok}`) })).toBeChecked();
-  await dialog.getByRole("checkbox", { name: new RegExp(`AuditLog ${tok}`) }).click();
-  await expect(dialog.getByRole("checkbox", { name: new RegExp(`AuditLog ${tok}`) })).toBeChecked();
-
-  // The rest of the chain was kept, so a loop back to Customers is greyed out.
-  await dialog.getByLabel("Node").selectOption({ label: `4. DB · BranchSys ${tok} › AuditLog ${tok}` });
-  await expect(dialog.getByRole("checkbox", { name: new RegExp(`Customers ${tok}`) })).toBeDisabled();
-  await expect(dialog.getByText("Would loop back to this node").first()).toBeVisible();
-  await dialog.getByRole("button", { name: "Done" }).click();
-
-  // Now drawn as a canvas with four wires: the kept chain plus the fan-out.
-  const canvas = page.getByLabel("Branching flow diagram");
+  // US-2005: a linear flow is drawn like any other: cards, arrows and one chip per hop.
+  const canvas = page.getByRole("group", { name: "Flow diagram" });
   await expect(canvas).toBeVisible();
+  await expect(canvas.getByRole("button", { name: /^Hop / })).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Connect nodes" })).toHaveCount(0);
+
+  // Fan out Customers -> AuditLog (1:N) from Customers' drawer, opened by clicking its dot.
+  await canvas.getByRole("button", { name: "Connect from node 1" }).click();
+  const drawer = page.getByRole("dialog", { name: "Node 1" });
+  await expect(drawer.getByRole("heading", { name: "Connections" })).toBeFocused();
+  await expect(drawer.getByRole("list", { name: "Sends data to" })).toContainText(`Accounts ${tok}`);
+  await drawer.getByLabel("Connect to").selectOption({ label: `4. DB · BranchSys ${tok} › AuditLog ${tok}` });
+  await drawer.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(drawer.getByRole("list", { name: "Sends data to" }).getByRole("listitem")).toHaveCount(2);
+  await drawer.getByRole("button", { name: "Close" }).click();
+
+  // The rest of the chain was kept, so AuditLog can't send back to anything: no loop is offered.
+  await canvas.getByRole("button", { name: "Edit node 4" }).click();
+  const last = page.getByRole("dialog", { name: "Node 4" });
+  await expect(last.getByLabel("Connect to")).toHaveCount(0);
+  await expect(last.getByText("No other node can take data from this one without looping back.")).toBeVisible();
+  await expect(last.getByRole("list", { name: "Receives data from" }).getByRole("listitem")).toHaveCount(2);
+  await last.getByRole("button", { name: "Close" }).click();
+
+  // Four wires: the kept chain plus the fan-out.
   await expect(canvas.getByRole("button", { name: /^Hop / })).toHaveCount(4);
   await expect(page.getByText(/nodes? (isn't|aren't) connected/)).toHaveCount(0);
 
-  // N:1: drag Customers' handle onto DimCustomer, so Customers and Accounts both feed it.
-  const handle = canvas.getByRole("button", { name: new RegExp(`Drag to connect from BranchSys ${tok} › Customers ${tok}`) });
+  // N:1: drag Customers' dot onto DimCustomer, so Customers and Accounts both feed it.
+  const handle = canvas.getByRole("button", { name: "Connect from node 1" });
   const target = canvas.locator("[data-node-id]", { hasText: `DimCustomer ${tok}` });
   await handle.hover();
   await page.mouse.down();
@@ -65,11 +70,11 @@ test("US-1601: N:1 and 1:N branching flows are drawn as a canvas, keep the linea
   await expect(page).toHaveURL(/src=/);
 
   // Clicking the 1:N branch's chip opens that branch's grid.
-  await canvas.getByRole("button", { name: new RegExp(`Hop BranchSys ${tok} › Customers ${tok} to BranchSys ${tok} › AuditLog ${tok}`) }).click();
+  await canvas.getByRole("button", { name: /^Hop 1 to 4:/ }).click();
   await expect(page.getByRole("heading", { name: /Mappings/ })).toContainText(`AuditLog ${tok}`);
 
-  // A new node in a branching flow starts unconnected and is called out.
-  await apiCall(page, "POST", `/flows/${flow.id}/nodes`, { node_type: "DB", dataset_id: dsAudit.id, label: "Archive" });
+  // A node added without connections starts unconnected and is called out.
+  await apiCall(page, "POST", `/flows/${flow.id}/nodes`, { node_type: "DB", dataset_id: dsAudit.id, label: "Archive", receives_from: [] });
   await page.reload();
   await expect(page.getByRole("status").filter({ hasText: "1 node isn't connected." })).toBeVisible();
 

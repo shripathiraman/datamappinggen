@@ -91,11 +91,12 @@ export function NodeForm({
       if (datasetId !== node.dataset_id) body.dataset_id = datasetId;
       ok = await calls.run(nodeApi.update(node.id, body), `Saved node ${node.position}.`);
     } else {
-      const raw = String(f.get("position") ?? "");
-      const position = raw ? Number(raw) : undefined;
+      // US-2005: a new node is connected from exactly the node picked here (or from none).
+      const from = String(f.get("receives_from") ?? "");
+      const source = flow.nodes.find((n) => n.id === from);
       ok = await calls.run(
-        nodeApi.add(flow.id, { node_type, label, dataset_id: datasetId, position }),
-        `Added a ${node_type} node${position ? ` at position ${position}` : ""}.`,
+        nodeApi.add(flow.id, { node_type, label, dataset_id: datasetId, receives_from: source ? [source.id] : [] }),
+        `Added a ${node_type} node${source ? ` after ${source.position}. ${nodeName(source)}` : ""}.`,
       );
     }
     if (ok) onDone();
@@ -116,13 +117,19 @@ export function NodeForm({
         ))}
       </SelectField>
       {!node && flow.nodes.length > 0 && (
-        <SelectField label="Position" name="position" defaultValue="">
-          <option value="">At the end</option>
+        <SelectField
+          label="Receives data from"
+          name="receives_from"
+          defaultValue={flow.nodes[flow.nodes.length - 1]?.id}
+          hint="Draws an arrow from that node to the new one. Change connections later in the node's panel or by dragging on the diagram."
+        >
           {flow.nodes.map((n) => (
-            <option key={n.id} value={n.position}>
-              Before {n.position}. {nodeName(n)}
+            <option key={n.id} value={n.id}>
+              {n.position}. {nodeName(n)}
+              {n.label ? ` (${n.label})` : ""}
             </option>
           ))}
+          <option value="">Nothing yet (not connected)</option>
         </SelectField>
       )}
       <TextField
@@ -360,7 +367,7 @@ export function RemoveNode({ node, calls, onDone }: { node: FlowNode; calls: Nod
     <section className="danger" aria-label="Remove node">
       {confirming ? (
         <>
-          <p>Remove node {node.position} from this flow? The dataset stays in the catalogue.</p>
+          <p>Remove node {node.position} from this flow? Its connections go with it; other connections stay as they are. The dataset stays in the catalogue.</p>
           <div className="actions">
             <button type="button" className="btn btn--secondary" disabled={calls.busy} onClick={() => setConfirming(false)}>
               Cancel

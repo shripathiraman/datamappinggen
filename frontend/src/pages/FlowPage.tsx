@@ -32,11 +32,13 @@ import { MappingSection } from "../components/MappingGrid";
 import { projectUrl } from "../routes";
 import { NodeChain } from "../components/NodeChain";
 import { OpenQuestions } from "../components/OpenQuestions";
-import { edgeApi, nodeApi, nodeName } from "../api/nodes";
+import { edgeApi, nodeName } from "../api/nodes";
 import { MappingWarning, NodeForm, RemoveNode } from "../components/NodeEditor";
-import { useNodeCalls, type NodeCalls } from "../components/useNodeCalls";
+import { NodeConnections } from "../components/NodeConnections";
+import { useNodeCalls } from "../components/useNodeCalls";
 import {
   completeness,
+  diagramEdges,
   flowEdges,
   hopComplete,
   hopPairs,
@@ -44,7 +46,6 @@ import {
   scenarioLabel,
   selectedHop,
   unconnectedNodes,
-  wouldLoop,
 } from "../api/flows";
 
 /**
@@ -69,40 +70,30 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const [cloning, setCloning] = useState(false);
   // US-2004: the diagram strip can be folded away; the choice is kept per browser.
   const [diagramHidden, setDiagramHidden] = useDiagramHidden();
-  // US-1601: the node whose "Sends data to" list is open ("pick" = choose the node in the dialog).
-  const [connecting, setConnecting] = useState<FlowNode | "pick" | null>(null);
   const navigate = useNavigate();
   const [flow, setFlow] = useState<Flow | null>(null);
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  // US-303: which node dialog is open ("new" = Add node).
+  // US-303/2005: which node drawer is open ("new" = Add node); `focus` jumps to its connections.
   const [nodeDialog, setNodeDialog] = useState<FlowNode | "new" | null>(null);
+  const [nodeFocus, setNodeFocus] = useState<"connections" | undefined>(undefined);
   const onFlow = (f: Flow, message: string) => {
     setFlow(f);
     setNotice(message);
   };
-  // Moves run from the chain itself; the dialog has its own calls so its warning shows inside it.
+  // Drags run from the diagram itself; the drawer has its own calls so its warnings show inside it.
   const moves = useNodeCalls(onFlow);
   const dialogCalls = useNodeCalls(onFlow);
   const connectCalls = useNodeCalls(onFlow);
 
-  function move(node: FlowNode, by: -1 | 1) {
-    if (!flow) return;
-    const ids = flow.nodes.map((n) => n.id);
-    const i = ids.indexOf(node.id);
-    ids.splice(i, 1);
-    ids.splice(i + by, 0, node.id);
-    void moves.run(
-      nodeApi.reorder(flow.id, ids),
-      `Moved node ${node.position} to position ${node.position + by}.`,
-    );
-  }
-
-  function openNode(target: FlowNode | "new") {
-    dialogCalls.cancel();
-    dialogCalls.clearError();
+  function openNode(target: FlowNode | "new", focus?: "connections") {
+    for (const c of [dialogCalls, connectCalls]) {
+      c.cancel();
+      c.clearError();
+    }
+    setNodeFocus(focus);
     setNodeDialog(target);
   }
   // US-304: a hop in the diagram opens its grid below (the hop is kept in the URL).
@@ -124,7 +115,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
     mappingsHeading.current?.scrollIntoView({ block: "start" });
     mappingsHeading.current?.focus({ preventScroll: true });
   };
-  // US-1601: a drag on the canvas connects two nodes and opens the new hop's grid.
+  // US-1601/2005: a drag on the diagram connects two nodes and opens the new hop's grid.
   const connectNodes = (sourceId: string, targetId: string) => {
     if (!flow) return;
     const name = (id: string) => {
@@ -200,7 +191,8 @@ function FlowDetail({ flowId }: { flowId: string }) {
     };
   }, [flowId, arrival, navigate]);
 
-  const unconnected = flow ? unconnectedNodes(flow.nodes, flowEdges(flow)) : [];
+  const drawn = flow ? diagramEdges(flow) : [];
+  const unconnected = flow ? unconnectedNodes(flow.nodes, drawn) : [];
   const shownHop = flow ? selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src")) : undefined;
   const hopChoices = flow && diagramHidden ? hopOptions(flow) : [];
 
@@ -328,18 +320,8 @@ function FlowDetail({ flowId }: { flowId: string }) {
             </div>
             {canWrite && (
               <div className="actions">
-                {flow.nodes.length >= 2 && (
-                  <button
-                    type="button"
-                    className="btn btn--secondary btn--sm"
-                    onClick={() => {
-                      connectCalls.cancel();
-                      connectCalls.clearError();
-                      setConnecting("pick");
-                    }}
-                  >
-                    Connect nodes
-                  </button>
+                {flow.nodes.length >= 2 && !diagramHidden && (
+                  <span className="muted flow-strip__summary">Drag from a node's dot onto another node to connect.</span>
                 )}
                 <button
                   type="button"
@@ -383,18 +365,14 @@ function FlowDetail({ flowId }: { flowId: string }) {
             <div id="flow-diagram" className="flow-strip__diagram" hidden={diagramHidden}>
               <NodeChain
                 nodes={flow.nodes}
-                edges={flowEdges(flow)}
+                edges={drawn}
+                unconnected={new Set(unconnected.map((n) => n.id))}
+                openNodeId={editingNode?.id}
                 edit={
                   canWrite
                     ? {
-                        onEdit: openNode,
-                        onMove: move,
+                        onOpen: openNode,
                         onConnect: connectNodes,
-                        onConnections: (n) => {
-                          connectCalls.cancel();
-                          connectCalls.clearError();
-                          setConnecting(n);
-                        },
                         busy: moves.busy || moves.pending !== null,
                       }
                     : undefined
@@ -422,21 +400,6 @@ function FlowDetail({ flowId }: { flowId: string }) {
         />
       )}
 
-      {flow && (
-        <Dialog
-          open={connecting !== null}
-          title="Connections"
-          onClose={() => setConnecting(null)}
-        >
-          <ConnectionsForm
-            flow={flow}
-            initial={connecting === "pick" ? null : connecting}
-            calls={connectCalls}
-            onDone={() => setConnecting(null)}
-          />
-        </Dialog>
-      )}
-
       <Dialog
         open={flow !== null && (nodeDialog === "new" || editingNode !== null)}
         variant="drawer"
@@ -457,6 +420,9 @@ function FlowDetail({ flowId }: { flowId: string }) {
               calls={dialogCalls}
               onDone={() => setNodeDialog(null)}
             />
+            {editingNode && flow && (
+              <NodeConnections flow={flow} node={editingNode} calls={connectCalls} focus={nodeFocus === "connections"} />
+            )}
             {editingNode && (
               <RemoveNode
                 node={editingNode}
@@ -800,132 +766,5 @@ function CloneForm({
         </button>
       </div>
     </form>
-  );
-}
-
-/**
- * US-1601: one node's connections as a "Sends data to" checklist: tick to connect, untick to
- * remove (mappings on that hop are listed for confirmation first). Loops are greyed out.
- */
-function ConnectionsForm({
-  flow,
-  initial,
-  calls,
-  onDone,
-}: {
-  flow: Flow;
-  initial: FlowNode | null;
-  calls: NodeCalls;
-  onDone: () => void;
-}) {
-  const [sourceId, setSourceId] = useState(initial?.id ?? flow.nodes[0]?.id ?? "");
-  const [edgeLabel, setEdgeLabel] = useState("");
-  const pairs = hopPairs(flow.nodes, flowEdges(flow));
-  const hopFor = (targetId: string) =>
-    flow.hops.find((h) => h.source_node_id === sourceId && h.target_node_id === targetId);
-  const incoming = flow.nodes.filter((n) => pairs.some(([s, t]) => s === n.id && t === sourceId));
-
-  function toggle(target: FlowNode, on: boolean) {
-    const source = flow.nodes.find((n) => n.id === sourceId);
-    if (!source) return;
-    if (!on) {
-      void calls.run(
-        edgeApi.add(flow.id, {
-          source_node_id: sourceId,
-          target_node_id: target.id,
-          edge_label: edgeLabel.trim() || null,
-        }),
-        `Connected ${nodeName(source)} to ${nodeName(target)}.`,
-      );
-      return;
-    }
-    const edge = flow.branching
-      ? flow.edges.find((e) => e.source_node_id === sourceId && e.target_node_id === target.id)
-      : undefined;
-    const call = edge
-      ? edgeApi.remove(flow.id, edge.id)
-      : // A linear flow's hops are implicit: keep the rest of the chain as explicit edges.
-        edgeApi.replace(
-          flow.id,
-          pairs
-            .filter(([s, t]) => !(s === sourceId && t === target.id))
-            .map(([s, t]) => ({ source_node_id: s, target_node_id: t })),
-        );
-    void calls.run(call, `Removed the connection ${nodeName(source)} to ${nodeName(target)}.`);
-  }
-
-  return (
-    <div className="stack">
-      {calls.error && (
-        <p className="alert alert--error" role="alert">
-          {calls.error}
-        </p>
-      )}
-      {calls.pending && (
-        <MappingWarning
-          detail={calls.pending.detail}
-          busy={calls.busy}
-          onConfirm={() => void calls.confirm()}
-          onCancel={calls.cancel}
-        />
-      )}
-      <SelectField label="Node" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
-        {flow.nodes.map((n) => (
-          <option key={n.id} value={n.id}>
-            {n.position}. {nodeName(n)}
-            {n.label ? ` (${n.label})` : ""}
-          </option>
-        ))}
-      </SelectField>
-      <TextField
-        label="Branch label for new connections (optional)"
-        value={edgeLabel}
-        onChange={(e) => setEdgeLabel(e.target.value)}
-        placeholder="e.g. primary, fallback"
-        maxLength={128}
-      />
-      <fieldset className="connect-list">
-        <legend className="section-title">Sends data to</legend>
-        {flow.nodes
-          .filter((n) => n.id !== sourceId)
-          .map((n) => {
-            const on = pairs.some(([s, t]) => s === sourceId && t === n.id);
-            const loops = !on && wouldLoop(pairs, sourceId, n.id);
-            const hop = on ? hopFor(n.id) : undefined;
-            const done = hop ? hop.mapped + hop.not_needed : 0;
-            const note = loops
-              ? "Would loop back to this node"
-              : done > 0
-                ? `${done} mapped ${done === 1 ? "field" : "fields"}; unticking asks before removing them`
-                : null;
-            return (
-              <label key={n.id} className="connect-list__item">
-                <input
-                  type="checkbox"
-                  checked={on}
-                  disabled={loops || calls.busy || calls.pending !== null}
-                  onChange={() => toggle(n, on)}
-                />
-                <span className="connect-list__text">
-                  <span>
-                    {n.position}. {nodeName(n)}
-                    {n.label ? ` (${n.label})` : ""}
-                  </span>
-                  {note && <span className="connect-list__note">{note}</span>}
-                </span>
-              </label>
-            );
-          })}
-      </fieldset>
-      <p className="connect-list__note">
-        Receives data from:{" "}
-        {incoming.length > 0 ? incoming.map((n) => nodeName(n)).join(", ") : "nothing yet (this node starts the flow)"}
-      </p>
-      <div className="actions">
-        <button type="button" className="btn btn--primary" onClick={onDone}>
-          Done
-        </button>
-      </div>
-    </div>
   );
 }
