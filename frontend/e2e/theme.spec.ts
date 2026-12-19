@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, openUserMenu, signIn, signOut, userMenu, userMenuButton } from "./helpers";
+import { ADMIN, mainMenuButton, openUserMenu, signIn, signOut, userMenu, userMenuButton } from "./helpers";
 
 // US-1202 (#66): Light / Dark / System theme, chosen in the user menu at the bottom of the rail.
 
@@ -180,9 +180,10 @@ test.describe("theme", () => {
     await expect(button).toBeFocused();
   });
 
-  test("below 900px the user menu opens from the top bar by mouse and keyboard", async ({ page }) => {
+  test("below 900px the user menu opens from the folded Menu by mouse and keyboard", async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 700 });
     await page.reload();
+    await mainMenuButton(page).click(); // US-2001: the user menu sits behind the Menu button
     const button = userMenuButton(page);
     await button.click();
     const box = (await userMenu(page).boundingBox())!;
