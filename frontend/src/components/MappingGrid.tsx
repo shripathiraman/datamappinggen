@@ -246,10 +246,11 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   const highlightTarget = highlight ? [...mappings.values()].find((m) => m.id === highlight)?.target_field_id : undefined;
 
   // "Open mapping" links land on their row with its editor open ("adjust state on prop change").
-  const [landedOn, setLandedOn] = useState<string | undefined>(undefined);
-  if (highlightTarget !== landedOn) {
-    setLandedOn(highlightTarget);
-    if (highlightTarget) setSelectedId(highlightTarget);
+  // Once per link: a later rollback or reload that brings the row back must not move the panel.
+  const [landedOn, setLandedOn] = useState<string | null>(null);
+  if (highlight && highlightTarget && highlight !== landedOn) {
+    setLandedOn(highlight);
+    setSelectedId(highlightTarget);
   }
   useEffect(() => {
     highlighted.current?.scrollIntoView({ block: "center" });
@@ -631,6 +632,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
                     ref={(el) => {
                       if (el) rowEls.current.set(i, el);
                       else rowEls.current.delete(i);
+                      if (isHighlighted) highlighted.current = el;
                     }}
                     data-path={f.path}
                     className={classes || undefined}
@@ -701,6 +703,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
             busy={saving.has(selectedRow.field.id)}
             error={rowErrors.get(selectedRow.field.id) ?? null}
             focusRequest={focusRequest}
+            onFocused={() => setFocusRequest(null)}
             onEdit={(patch) => edit(selectedRow.field, patch)}
             onAnnotate={(patch) => annotate(selectedRow.field, patch)}
             onDiscard={() => setDraft(selectedRow.field.id, null)}
@@ -784,6 +787,8 @@ interface PanelProps {
   busy: boolean;
   error: string | null;
   focusRequest: { id: string; n: number } | null;
+  /** The panel has moved focus as asked: the request is spent. */
+  onFocused: () => void;
   onEdit: (patch: Partial<RowValue>) => void;
   onAnnotate: (patch: { note?: string | null; open_question?: boolean }) => void;
   onDiscard: () => void;
@@ -797,7 +802,7 @@ interface PanelProps {
  * US-2003: the selected row's editor. Transformation and rule, sources and note are edited here,
  * so each grid row stays one line. Esc (when nothing is being typed) goes back to the row.
  */
-function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onEdit, onAnnotate, onDiscard, onPaste, onTabNext, onCancel, onClose }: PanelProps) {
+function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onDiscard, onPaste, onTabNext, onCancel, onClose }: PanelProps) {
   const f = row.field;
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
@@ -808,7 +813,8 @@ function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWri
     if (!focusRequest || focusRequest.id !== f.id) return;
     const el = panel.current?.querySelector<HTMLElement>(".source-cell__input") ?? panel.current?.querySelector<HTMLElement>("select, input, button:not(.mapping-panel__close)");
     el?.focus();
-  }, [focusRequest, f.id]);
+    onFocused();
+  }, [focusRequest, f.id, onFocused]);
 
   return (
     <aside
@@ -1147,7 +1153,13 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
         maxLength={4000}
         value={text}
         title={text || undefined}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          cancelled.current = false;
+          setText(e.target.value);
+        }}
+        onFocus={() => {
+          cancelled.current = false;
+        }}
         onBlur={(e) => {
           if (cancelled.current) {
             cancelled.current = false;
@@ -1252,7 +1264,13 @@ function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) 
         maxLength={4000}
         value={text}
         title={text || undefined}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          cancelled.current = false;
+          setText(e.target.value);
+        }}
+        onFocus={() => {
+          cancelled.current = false;
+        }}
         onBlur={() => {
           if (cancelled.current) cancelled.current = false;
           else commit();

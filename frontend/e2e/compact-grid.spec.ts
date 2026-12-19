@@ -161,6 +161,11 @@ test("US-2003 AC3: arrows move between rows, Enter edits, Esc cancels, and an Ex
   await page.keyboard.press("Escape");
   await expect(row(page, TARGETS[2])).toBeFocused();
 
+  // Coming back to a row edited before keeps focus on the row, not in its editor.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await expect(row(page, TARGETS[2])).toBeFocused();
+
   // Esc on a typed rule cancels it: nothing is saved and focus is back on the row.
   await page.keyboard.press("Enter");
   const rule = panel(page).getByRole("textbox", { name: `Rule for ${TARGETS[2]}` });
