@@ -137,7 +137,7 @@ export function HomePage() {
       <p className="muted">
         Seed the five BlueHarbor Retail projects or DataMappingGen&apos;s own UI → API → DB reference project.
       </p>
-      <div className="actions" style={{ justifyContent: "flex-start", flexWrap: "wrap" }}>
+      <div className="actions actions--start">
         <button
           type="button"
           className="btn btn--primary"

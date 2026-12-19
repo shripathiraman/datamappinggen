@@ -81,7 +81,11 @@ a { color: var(--accent); }
 
 .stack { display: grid; gap: var(--space-4); }
 .stack--tight { gap: var(--space-3); }
-.actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
+/* BUG-221: every action bar (Save, Apply, Cancel, Import...) sits on the right. */
+.actions, .dialog__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); justify-content: flex-end; }
+.actions p, .dialog__foot p { margin: 0; }
+/* A row of choices to pick from (not a form's commit bar) reads left to right with its text. */
+.actions--start { justify-content: flex-start; }
 
 /* Roles and statuses: text label always present, colour only reinforces it */
 .role, .status {
@@ -693,8 +697,6 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .import-template th[scope="row"] { font-weight: 400; text-align: start; background: none; color: var(--text); font-size: inherit; }
 .import-upload { display: grid; gap: var(--space-3); max-width: 60ch; }
 .import-upload input[type="file"] { padding: var(--space-2) var(--space-3); }
-.actions--start { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
-.actions--start p { margin: 0; }
 .import-summary { margin: 0; font-weight: 500; }
 .import-status { display: inline-block; padding: 1px var(--space-2); font-size: var(--step--1); font-weight: 500; border: 1px solid currentColor; border-radius: var(--radius-sm); white-space: nowrap; }
 .import-status--new { color: var(--accent-strong); background: var(--accent-wash); }
