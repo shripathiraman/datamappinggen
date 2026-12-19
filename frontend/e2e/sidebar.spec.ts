@@ -103,14 +103,15 @@ test.describe("collapsible sidebar", () => {
     await signOut(page);
   });
 
-  test("below 900px the toggle is hidden and the top bar is unchanged", async ({ page }) => {
-    // Even with a collapsed preference stored, narrow screens keep the full top bar.
+  test("below 900px the toggle is hidden and the links fold into the Menu button", async ({ page }) => {
+    // Even with a collapsed preference stored, narrow screens get the top bar, not the 64px rail.
     await page.evaluate(() => localStorage.setItem("dmg.sidebar.collapsed", "1"));
     await page.setViewportSize({ width: 800, height: 700 });
     await page.reload();
     await expect(page.getByRole("button", { name: /sidebar/ })).toBeHidden();
-    for (const name of NAV) await expect(nav(page).getByText(name, { exact: true })).toBeVisible();
     expect(await width(page, "#app-rail")).toBeGreaterThan(700);
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    for (const name of NAV) await expect(nav(page).getByText(name, { exact: true })).toBeVisible();
   });
 
   test("with reduced motion the width change is not animated", async ({ page }) => {

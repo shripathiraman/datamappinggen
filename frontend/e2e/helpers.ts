@@ -20,7 +20,16 @@ export async function submitLogin(page: Page, username: string, password: string
 export const userMenuButton = (page: Page) => page.getByRole("button", { name: /user menu$/ });
 export const userMenu = (page: Page) => page.getByRole("group", { name: "User menu" });
 
+/** US-2001: under 900px the links and user menu sit behind one "Menu" button in the top bar. */
+export const mainMenuButton = (page: Page) => page.getByRole("button", { name: "Menu", exact: true });
+
+export async function openMainMenuIfFolded(page: Page) {
+  const menu = mainMenuButton(page);
+  if ((await menu.isVisible()) && (await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
+}
+
 export async function openUserMenu(page: Page) {
+  await openMainMenuIfFolded(page);
   const button = userMenuButton(page);
   if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
   await expect(userMenu(page)).toBeVisible();

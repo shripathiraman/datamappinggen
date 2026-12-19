@@ -114,6 +114,9 @@ a { color: var(--accent); }
 .rail__brand-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail__toggle { flex: none; color: var(--rail-text-2); }
 .rail__toggle:hover { color: var(--rail-strong); }
+/* US-2001: the "Menu" button only exists below 900px; on wide screens the panel is the rail's body. */
+.rail__menu-btn { display: none; }
+.rail__panel { display: flex; flex-direction: column; gap: var(--space-5); flex: 1; min-height: 0; }
 .mark { width: 28px; height: 28px; fill: var(--wire); stroke: var(--wire); }
 .mark path { fill: none; stroke-width: 2; stroke-linecap: round; }
 .rail__nav { display: grid; gap: var(--space-1); }
@@ -442,20 +445,33 @@ a { color: var(--accent); }
   .login { grid-template-columns: 1fr; }
   .login__story { padding: var(--space-6) var(--space-5); }
   .login__headline { font-size: var(--step-3); }
-  .shell { grid-template-columns: minmax(0, 1fr); }
-  .rail { border-right: 0; border-bottom: 1px solid var(--rail-border); }
-  .rail { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: var(--space-3); gap: var(--space-3); }
-  .rail__nav { display: flex; }
-  .rail__me { margin: 0 0 0 auto; border: 0; padding: 0; }
-  .rail__me-btn { width: 44px; justify-content: center; padding: 0; }
-  .rail__chev { display: none; }
-  .rail__who {
-    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
-    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  /* The top bar is sticky (~61px): keep scrollIntoView / #anchor targets out from under it. */
+  html { scroll-padding-top: 72px; }
+  /* US-2001: one slim top bar (brand + Menu button); links and the user menu fold into a panel
+     that drops over the page, so nothing is ever wider than the screen. */
+  .rail {
+    position: sticky; top: 0; height: auto; flex-direction: row; align-items: center;
+    padding: var(--space-2) var(--space-4); gap: var(--space-3);
+    border-right: 0; border-bottom: 1px solid var(--rail-border);
   }
-  .menu { left: auto; right: 0; bottom: auto; top: calc(100% + var(--space-2)); }
-  .rail__top { display: contents; }
+  .rail__top { flex: 1; min-width: 0; }
   .rail__toggle { display: none; }
+  .rail__menu-btn {
+    display: inline-flex; align-items: center; gap: var(--space-2); flex: none;
+    min-height: 44px; padding: 0 var(--space-3); color: var(--rail-text);
+  }
+  .rail__menu-btn:hover, .rail__menu-btn[aria-expanded="true"] { background: var(--rail-hover); color: var(--rail-strong); }
+  .rail__panel {
+    display: none; position: absolute; top: 100%; left: 0; right: 0;
+    max-height: calc(100dvh - 64px); overflow-y: auto; overscroll-behavior: contain;
+    padding: var(--space-3) var(--space-4) var(--space-4); gap: var(--space-3);
+    background: var(--rail-bg); border-bottom: 1px solid var(--rail-border);
+    box-shadow: 0 12px 32px -8px var(--shadow);
+  }
+  .shell--menu-open .rail__panel { display: flex; }
+  /* Inside the panel the user menu opens in place, below its button, so it can't be clipped. */
+  .rail__panel .menu { position: static; width: auto; margin-top: var(--space-2); }
   .main { padding: var(--space-5) var(--space-4); }
 }
 @media (max-width: 560px) {
