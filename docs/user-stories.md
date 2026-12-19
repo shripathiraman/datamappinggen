@@ -769,3 +769,11 @@ As a **tech lead**, I want to download lineage and see a whole flow end to end s
 - The field lineage page has **Download Excel**: one row per lineage step with flow, hop, source system/dataset/field, transformation, rule and target. [API][UI]
 - The flow page has an **End-to-end** download: one row per final-target leaf field with the chain of sources and rules from first node to last; in branching flows each path is a row; unmapped steps show blank. [API][UI]
 - Rule and note text is always written as text, never as an Excel formula. [API]
+
+### US-2207 Business name on a field — P2
+Issue [#239](https://github.com/shripathiraman/datamappinggen/issues/239). The small, in-app part of a glossary; a full glossary (terms, owners, synonyms, approval) stays out of scope.
+As a **BA**, I want to give a field a business name next to its technical name so that people who know the business term can find and read mappings.
+- A field has an optional **Business name** (up to 256 characters), editable by editors in the field dialog. [API][UI]
+- The field import template and dataset export have a `business_name` column; column absent = keep, empty cell = clear. [API]
+- Global and catalogue search match the business name; the catalogue, mapping grid and side panel show it beside the technical name. [API][UI]
+- Flow, dataset, project, impact and lineage Excel exports have a Business name column. [API]

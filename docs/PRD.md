@@ -105,7 +105,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E19 | Workspace command center & onboarding | MVP2 | US-1901 |
 | E20 | Works on any screen (done 2026-12-19) | MVP2 | US-2001 – US-2006 |
 | E21 | Open questions redesign | MVP2 | US-2101 – US-2105 |
-| E22 | Capture and lineage gaps | MVP2 | US-2201 – US-2206 |
+| E22 | Capture and lineage gaps | MVP2 | US-2201 – US-2207 |
 
 ## Scope
 
@@ -166,9 +166,9 @@ Agreed with Shripathi after the 2026-12-19 review. MVP1 can capture all five sce
 Shripathi's four needs for v1: every data point captured, proper mapping, search and lineage reports, and a discovery phase. The app is a mapping tool, not an OpenMetadata-style platform.
 
 - **Covered:** single shared catalogue, asset discovery (search, catalogue, schema discovery from databases and APIs).
-- **Partly covered, kept small:** lineage (field level, from what people map, never from running pipelines), glossary (descriptions only), roles (admin, editor, viewer).
+- **Partly covered, kept small:** lineage (field level, from what people map, never from running pipelines), glossary (descriptions, plus a business name per field in US-2207), roles (admin, editor, viewer).
 - **Out of scope, stays out:** data quality tests, collaboration tasks and announcements, data-culture insights, governance workflows.
-- **E22 Capture and lineage gaps (`#226`):** sensitive (PII) flag, allowed values, filter and join note on every hop, unused source fields, search inside mapping rules and notes, lineage Excel download with an end-to-end flow view. Built while the first real project is mapped, before E9.
+- **E22 Capture and lineage gaps (`#226`):** sensitive (PII) flag, allowed values, filter and join note on every hop, unused source fields, search inside mapping rules and notes, lineage Excel download with an end-to-end flow view, business name per field (US-2207, `#239`). Built while the first real project is mapped, before E9.
 - **US-1504 (`#233`):** documented backup and restore in the README, needed before real project data goes in.
 - **Discovery phase:** means both getting structures in (schema and API discovery, built) and a **project-start checklist** (interfaces, owners, scope, sign-off). The checklist is planned for MVP3; no issue yet.
 
@@ -414,4 +414,5 @@ Dates are not committed. Order of delivery:
 | 0.7 | 2026-12-17 | Added MVP2 extension: E19 / US-1901 (role- & state-aware Workspace command center & onboarding, FR-40–FR-41) |
 | 0.9 | 2026-12-19 | Re-plan: E16 (rest), E17, E18 deferred to Later; added E20 Works on any screen (#203) and E21 Open questions redesign (#210); phones out of scope; open question = not mapped; order E20 → E9 → E21 → E10 |
 | 1.0 | 2026-12-19 | Scope check against the four core needs: E20 done; added E22 Capture and lineage gaps (#226, US-2201 – US-2206) and US-1504 backup and restore (#233); OpenMetadata-style features out of scope; project-start checklist planned for MVP3; order E20 → E22 → E9 → E21 → E10 |
+| 1.1 | 2026-12-19 | Added US-2207 Business name on a field (#239) to E22, the glossary-lite step from the OpenMetadata comparison |
 | 0.8 | 2026-12-18 | US-1601 review: FR-27 now keeps a linear flow's chain when the first connection is added, and specifies the branching flow canvas, Connections checklist and unconnected-node warning |
