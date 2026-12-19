@@ -556,7 +556,7 @@ async def create_field(db: AsyncSession, dataset_id: uuid.UUID, data: FieldCreat
 async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate) -> Field:
     field = await get_field(db, field_id)
     changes = data.model_dump(exclude_unset=True)
-    for required in ("name", "is_array", "data_type", "nullable", "is_key"):
+    for required in ("name", "is_array", "data_type", "nullable", "is_key", "sensitive"):
         if changes.get(required, ...) is None:  # can't be cleared, only changed
             changes.pop(required)
 
@@ -743,11 +743,13 @@ async def search_catalogue(
     data_type: str | None,
     limit: int,
     offset: int = 0,
+    sensitive_only: bool = False,
 ) -> SearchResult:
     """US-206: systems, datasets and fields whose name, path or description contain ``q``.
 
     Kind filters narrow every level below them: a dataset-kind filter drops systems, a data
-    type filter keeps fields only. Trigram indexes keep ``contains`` fast on large catalogues.
+    type filter (or "sensitive only", US-2201) keeps fields only. Trigram indexes keep
+    ``contains`` fast on large catalogues.
     """
     q = (q or "").strip() or None
     data_type = (data_type or "").strip() or None
@@ -756,8 +758,9 @@ async def search_catalogue(
     null_text = literal(None, type_=String)
     parts = []
 
-    want_systems = "system" in entities and not dataset_kinds and not data_type
-    want_datasets = "dataset" in entities and not data_type
+    fields_only = bool(data_type) or sensitive_only
+    want_systems = "system" in entities and not dataset_kinds and not fields_only
+    want_datasets = "dataset" in entities and not fields_only
     if want_systems:
         s = select(
             literal("system").label("entity"),
@@ -772,6 +775,7 @@ async def search_catalogue(
             null_text.label("path"),
             null_text.label("data_type"),
             System.description.label("description"),
+            literal(False).label("sensitive"),
             _rank(System.name, q).label("rank"),
         )
         if pattern:
@@ -794,6 +798,7 @@ async def search_catalogue(
             null_text.label("path"),
             null_text.label("data_type"),
             Dataset.description.label("description"),
+            literal(False).label("sensitive"),
             _rank(Dataset.name, q).label("rank"),
         ).join(System, System.id == Dataset.system_id)
         if pattern:
@@ -821,6 +826,7 @@ async def search_catalogue(
                 Field.path.label("path"),
                 Field.data_type.label("data_type"),
                 Field.description.label("description"),
+                Field.sensitive.label("sensitive"),
                 _rank(Field.name, q).label("rank"),
             )
             .join(Dataset, Dataset.id == Field.dataset_id)
@@ -838,6 +844,8 @@ async def search_catalogue(
             # Prefix, so "varchar" finds VARCHAR(255) and VARCHAR(40).
             prefix = _escape_like(data_type.lower()) + "%"
             f = f.where(func.lower(Field.data_type).like(prefix, escape="\\"))
+        if sensitive_only:
+            f = f.where(Field.sensitive)
         parts.append(f)
 
     if not parts:
@@ -890,13 +898,19 @@ async def get_catalogue_tree(
     system_kinds: set[SystemKind],
     dataset_kinds: set[DatasetKind],
     data_type: str | None,
+    sensitive_only: bool = False,
 ) -> CatalogueTreeResult:
     """US-207: return the System -> Dataset -> Field hierarchy, pruned to matching branches."""
     q = (q or "").strip() or None
     data_type = (data_type or "").strip() or None
     all_entities = {"system", "dataset", "field"}
     filtered = bool(
-        q or system_kinds or dataset_kinds or data_type or (entities and entities != all_entities)
+        q
+        or system_kinds
+        or dataset_kinds
+        or data_type
+        or sensitive_only
+        or (entities and entities != all_entities)
     )
 
     sys_stmt = select(System).order_by(func.lower(System.name), System.id)
@@ -933,8 +947,9 @@ async def get_catalogue_tree(
         for f in fields:
             fields_by_ds.setdefault(f.dataset_id, []).append(f)
 
-    want_systems = "system" in entities and not dataset_kinds and not data_type
-    want_datasets = "dataset" in entities and not data_type
+    fields_only = bool(data_type) or sensitive_only
+    want_systems = "system" in entities and not dataset_kinds and not fields_only
+    want_datasets = "dataset" in entities and not fields_only
     want_fields = "field" in entities
     q_lower = q.lower() if q else None
     dt_lower = data_type.lower() if data_type else None
@@ -968,6 +983,7 @@ async def get_catalogue_tree(
                         scale=f.scale,
                         nullable=f.nullable,
                         is_key=f.is_key,
+                        sensitive=f.sensitive,
                         description=f.description,
                         example=f.example,
                         missing_in_source=f.missing_in_source,
@@ -998,6 +1014,8 @@ async def get_catalogue_tree(
             if want_fields:
                 for f in ds_fields:
                     if dt_lower and not f.data_type.lower().startswith(dt_lower):
+                        continue
+                    if sensitive_only and not f.sensitive:
                         continue
                     if q_lower and not _text_matches(q_lower, f.name, f.path, f.description):
                         continue
@@ -1033,6 +1051,7 @@ async def get_catalogue_tree(
                     scale=f.scale,
                     nullable=f.nullable,
                     is_key=f.is_key,
+                    sensitive=f.sensitive,
                     description=f.description,
                     example=f.example,
                     missing_in_source=f.missing_in_source,

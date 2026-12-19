@@ -10,7 +10,7 @@ from src.imports.templates import MAPPINGS
 from tests.conftest import LoginAs
 from tests.mapping_fixtures import chain, save
 
-EXPECTED_HEADER = tuple(c.name for c in MAPPINGS.columns)
+EXPECTED_HEADER = (*(c.name for c in MAPPINGS.columns), *MAPPINGS.export_only)
 
 
 def _extract_sheet_xlsx(source_wb, sheet_name: str) -> bytes:

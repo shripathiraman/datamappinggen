@@ -20,6 +20,7 @@ import { FieldLineage } from "../components/FieldLineage";
 import { ImpactReport } from "../components/ImpactReport";
 import { DiscoverDialog } from "../components/DiscoverDialog";
 import { SchemaImportDialog } from "../components/SchemaImportDialog";
+import { SensitiveBadge } from "../components/SensitiveBadge";
 import { DatasetKindBadge } from "./SystemDetailPage";
 
 /** Common types across databases, APIs and files. Free text: any type a system uses is fine. */
@@ -316,6 +317,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                             </span>
                           )}
                           {f.is_key && <span className="tag">Key</span>}
+                          {f.sensitive && <SensitiveBadge />}
                           {f.missing_in_source && <span className="tag tag--warn">Missing in source</span>}
                         </span>
                       </td>
@@ -504,6 +506,7 @@ interface FieldBody {
   scale: number | null;
   nullable: boolean;
   is_key: boolean;
+  sensitive: boolean;
   description: string | null;
   example: string | null;
 }
@@ -587,6 +590,7 @@ function FieldForm({
           scale: num("scale"),
           nullable: f.get("nullable") === "on",
           is_key: f.get("is_key") === "on",
+          sensitive: f.get("sensitive") === "on",
           description: text("description"),
           example: text("example"),
         }),
@@ -701,14 +705,22 @@ function FieldForm({
         <CheckboxField label="Nullable" name="nullable" defaultChecked={field?.nullable ?? true} />
         <CheckboxField label="Key" name="is_key" defaultChecked={field?.is_key ?? false} hint="Part of the primary or business key." />
       </div>
-      <CheckboxField
-        label="Array"
-        name="is_array"
-        checked={effectiveArray}
-        disabled={pathMode}
-        onChange={(e) => setIsArray(e.target.checked)}
-        hint={pathMode ? "Set by the path: end it with [] for a list." : "A JSON list; shown as name[] in paths."}
-      />
+      <div className="row-2">
+        <CheckboxField
+          label="Array"
+          name="is_array"
+          checked={effectiveArray}
+          disabled={pathMode}
+          onChange={(e) => setIsArray(e.target.checked)}
+          hint={pathMode ? "Set by the path: end it with [] for a list." : "A JSON list; shown as name[] in paths."}
+        />
+        <CheckboxField
+          label="Sensitive (PII)"
+          name="sensitive"
+          defaultChecked={field?.sensitive ?? false}
+          hint="Holds personal or sensitive data, such as a name, email or ID number."
+        />
+      </div>
       <TextArea label="Description" name="description" maxLength={4000} defaultValue={field?.description ?? ""} />
       <TextField label="Example" name="example" maxLength={1000} defaultValue={field?.example ?? ""} placeholder="e.g. 129.95" autoComplete="off" />
       <div className="actions">
@@ -725,6 +737,7 @@ function FieldDetails({ field }: { field: CatalogueField }) {
     ["Type", <code key="t">{typeLabel(field)}</code>],
     ["Nullable", field.nullable ? "Yes" : "No"],
     ["Key", field.is_key ? "Yes" : "No"],
+    ["Sensitive (PII)", field.sensitive ? "Yes" : "No"],
     ["Array", field.is_array ? "Yes" : "No"],
     ["Description", field.description ?? "None"],
     ["Example", field.example ? <code key="e">{field.example}</code> : "None"],

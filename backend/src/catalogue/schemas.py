@@ -92,6 +92,7 @@ class FieldCreate(CustomModel):
     scale: Size | None = None
     nullable: bool = True
     is_key: bool = False
+    sensitive: bool = False
     description: OptionalText = Field(default=None, max_length=4000)
     example: OptionalText = Field(default=None, max_length=1000)
 
@@ -122,6 +123,7 @@ class FieldUpdate(CustomModel):
     scale: Size | None = None
     nullable: bool | None = None
     is_key: bool | None = None
+    sensitive: bool | None = None
     description: OptionalText = Field(default=None, max_length=4000)
     example: OptionalText = Field(default=None, max_length=1000)
 
@@ -139,6 +141,7 @@ class FieldOut(CustomModel):
     scale: int | None
     nullable: bool
     is_key: bool
+    sensitive: bool = False
     description: str | None
     example: str | None
     missing_in_source: bool = False
@@ -208,6 +211,8 @@ class SearchHit(CustomModel):
     path: str | None
     data_type: str | None
     description: str | None
+    # Fields only (US-2201): holds personal or sensitive data.
+    sensitive: bool = False
 
 
 class SearchResult(CustomModel):
@@ -231,6 +236,7 @@ class TreeField(CustomModel):
     scale: int | None
     nullable: bool
     is_key: bool
+    sensitive: bool = False
     description: str | None
     example: str | None
     missing_in_source: bool = False

@@ -23,6 +23,7 @@ class FieldSpec:
     scale: int | None = None
     nullable: bool = True
     is_key: bool = False
+    sensitive: bool = False
     description: str | None = None
     example: str | None = None
 
@@ -78,7 +79,7 @@ SAMPLES = [
                 [
                     _F("customer.firstName", "string", length=50, nullable=False),
                     _F("customer.lastName", "string", length=50, nullable=False),
-                    _F("customer.email", "string", length=254, nullable=False),
+                    _F("customer.email", "string", length=254, nullable=False, sensitive=True),
                     _F("customer.address.postcode", "string", length=16),
                     _F("customer.marketingOptIn", "boolean", nullable=False),
                     _F("customer.channel", "string", length=16, nullable=False, example="WEB"),
@@ -98,7 +99,14 @@ SAMPLES = [
                         is_key=True,
                         description="Primary customer surrogate key",
                     ),
-                    _F("full_name", "string", length=120, nullable=False, example="Priya Nair"),
+                    _F(
+                        "full_name",
+                        "string",
+                        length=120,
+                        nullable=False,
+                        sensitive=True,
+                        example="Priya Nair",
+                    ),
                     _F(
                         "email",
                         "string",
@@ -126,7 +134,9 @@ SAMPLES = [
                 "GET /orders/{id}",
                 [
                     _F("order.id", "string", length=36, nullable=False, is_key=True),
-                    _F("order.customer.email", "string", length=254, nullable=False),
+                    _F(
+                        "order.customer.email", "string", length=254, nullable=False, sensitive=True
+                    ),
                     _F("order.createdAt", "timestamp", nullable=False),
                     _F("order.items[].sku", "string", length=32, nullable=False),
                     _F("order.items[].quantity", "integer", nullable=False, example="2"),
@@ -449,8 +459,8 @@ DRAFT_FEED_DATASETS = [
         "mart.v_customer_export",
         [
             _F("customer_id", "uuid", nullable=False, is_key=True),
-            _F("full_name", "string", length=120, nullable=False),
-            _F("email", "string", length=254, nullable=False),
+            _F("full_name", "string", length=120, nullable=False, sensitive=True),
+            _F("email", "string", length=254, nullable=False, sensitive=True),
             _F("postcode", "string", length=16),
         ],
     ),
@@ -462,8 +472,8 @@ DRAFT_FEED_DATASETS = [
         "outbound/customers.csv",
         [
             _F("customer_id", "uuid", nullable=False, is_key=True),
-            _F("full_name", "string", length=120, nullable=False),
-            _F("email", "string", length=254, nullable=False),
+            _F("full_name", "string", length=120, nullable=False, sensitive=True),
+            _F("email", "string", length=254, nullable=False, sensitive=True),
         ],
     ),
 ]
@@ -531,6 +541,7 @@ async def _ensure_dataset_and_fields(
                     scale=spec.scale if is_leaf else None,
                     nullable=spec.nullable if is_leaf else True,
                     is_key=spec.is_key if is_leaf else False,
+                    sensitive=spec.sensitive if is_leaf else False,
                     description=spec.description if is_leaf else None,
                     example=spec.example if is_leaf else None,
                     is_sample=True,

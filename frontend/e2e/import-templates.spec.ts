@@ -6,7 +6,7 @@ import { readXlsx } from "./xlsx";
 
 // US-501: download import templates.
 
-const FIELD_COLUMNS = ["system", "system_kind", "dataset", "dataset_kind", "path", "data_type", "length", "precision", "scale", "nullable", "is_key", "description", "example"];
+const FIELD_COLUMNS = ["system", "system_kind", "dataset", "dataset_kind", "path", "data_type", "length", "precision", "scale", "nullable", "is_key", "sensitive", "description", "example"];
 const MAPPING_COLUMNS = ["source_paths", "target_path", "transform_type", "rule", "note", "open_question"];
 
 async function download(page: Page, link: string) {

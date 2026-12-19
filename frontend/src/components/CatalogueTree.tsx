@@ -10,6 +10,7 @@ import {
 } from "../api/types";
 import { DATASET_KIND_ICON } from "../pages/SystemDetailPage";
 import { SYSTEM_KIND_ICON } from "../pages/SystemsPage";
+import { SensitiveBadge } from "./SensitiveBadge";
 
 export type SelectedNode =
   | { kind: "system"; key: string; system: TreeSystem }
@@ -370,6 +371,7 @@ export function CatalogueTree({
               {node.kind === "field" && (
                 <>
                   <code className="cat-row__type">{formatFieldType(node.field)}</code>
+                  {node.field.sensitive && <SensitiveBadge compact />}
                   {fieldConstraintsText(node.field).map((c) => (
                     <span key={c} className={c === "Missing" ? "cat-row__warn" : undefined}>
                       <span aria-hidden> · </span>

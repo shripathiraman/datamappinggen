@@ -28,6 +28,8 @@ class HopField(CustomModel):
     precision: int | None
     scale: int | None
     missing_in_source: bool = False
+    # US-2201: holds personal or sensitive data.
+    sensitive: bool = False
 
 
 class MappingWarning(CustomModel):

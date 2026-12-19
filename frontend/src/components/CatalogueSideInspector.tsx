@@ -11,6 +11,7 @@ import {
 } from "../api/types";
 import { fieldLineageUrl, mappingUrl } from "../routes";
 import { fieldConstraintsText, formatFieldType, type SelectedNode } from "./CatalogueTree";
+import { SensitiveBadge } from "./SensitiveBadge";
 
 export function CatalogueSideInspector({
   selected,
@@ -205,6 +206,7 @@ export function CatalogueSideInspector({
               <dd>
                 {field.nullable ? "Nullable" : "Required (not null)"}
                 {field.is_key ? " · Primary key" : ""}
+                {field.sensitive ? <SensitiveBadge /> : null}
                 {field.missing_in_source ? (
                   <span className="badge badge--warn cat-inspector__badge">Missing in source</span>
                 ) : null}

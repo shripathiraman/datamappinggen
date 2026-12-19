@@ -13,6 +13,8 @@ export interface HopField {
   precision: number | null;
   scale: number | null;
   missing_in_source?: boolean;
+  /** US-2201: holds personal or sensitive data. */
+  sensitive?: boolean;
 }
 
 /** US-404/US-604: a source that may not fit its target or is missing in source. Never blocks a save. */

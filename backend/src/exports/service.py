@@ -85,7 +85,7 @@ async def export_flow_xlsx(db: AsyncSession, flow_id: uuid.UUID) -> tuple[bytes,
 
     wb = Workbook(write_only=True)
     used_lower = {SUMMARY_SHEET.lower()}
-    columns = [c.name for c in MAPPINGS.columns]
+    columns = [c.name for c in MAPPINGS.columns] + list(MAPPINGS.export_only)
 
     hop_entries = await _append_flow_hops(db, wb, flow, columns, used_lower)
 
@@ -151,7 +151,7 @@ async def export_project_xlsx(db: AsyncSession, project_id: uuid.UUID) -> tuple[
 
     wb = Workbook(write_only=True)
     used_lower = {SUMMARY_SHEET.lower()}
-    columns = [c.name for c in MAPPINGS.columns]
+    columns = [c.name for c in MAPPINGS.columns] + list(MAPPINGS.export_only)
 
     all_hops: list[tuple[FlowOut, int, str, NodeOut, NodeOut, HopSummary]] = []
     for fs in flow_summaries:

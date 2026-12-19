@@ -22,6 +22,7 @@ import { completeness, flowEdges, selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
 import { Dialog } from "./Dialog";
 import { MappingImport } from "./MappingImport";
+import { SensitiveBadge } from "./SensitiveBadge";
 
 /** Short node name for the hop picker: "2. POST /orders", or "2. API" before a dataset is linked. */
 const shortName = (n: FlowNode) => `${n.position}. ${n.dataset?.name ?? n.node_type}`;
@@ -44,6 +45,12 @@ const UNMAPPED: RowValue = { source_field_ids: [], transform_type: "direct", rul
 const valueOf = (m: Mapping | undefined): RowValue => (m ? { source_field_ids: m.source_field_ids, transform_type: m.transform_type, rule: m.rule } : UNMAPPED);
 /** A direct row with no sources is "not mapped": saving it removes the mapping. */
 const isUnmapped = (v: RowValue) => v.transform_type === "direct" && v.source_field_ids.length === 0;
+/**
+ * BUG-219: what a row with no picked sources says. Only a truly unmapped row (direct, no sources)
+ * says "Not mapped"; an expression may need no source and counts as mapped.
+ */
+const noSourceText = (v: RowValue) =>
+  isUnmapped(v) ? "Not mapped" : v.transform_type === "expression" ? "No source: an expression" : "No source picked yet";
 /** US-405: an unmapped row is only kept while it has a note or an open question. */
 const isEmpty = (m: Mapping) => isUnmapped(valueOf(m)) && !m.note && !m.open_question;
 /** A row's change in one save: its value (US-402) and/or its note and flag (US-405). */
@@ -662,6 +669,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
                             []<span className="sr-only"> array</span>
                           </span>
                         )}
+                        {f.sensitive && <SensitiveBadge compact />}
                       </span>
                     </th>
                     <td>
@@ -676,11 +684,14 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
                           {picked.map((s) => (
                             <li key={s.id}>
                               <code>{s.path}</code>
+                              {s.sensitive && <SensitiveBadge compact />}
                             </li>
                           ))}
                         </ul>
                       ) : (
-                        <span className="muted">Not mapped</span>
+                        <span className="muted" title={value.rule ?? undefined}>
+                          {noSourceText(value)}
+                        </span>
                       )}
                     </td>
                     <td className="mapping-grid__status">
@@ -849,6 +860,11 @@ function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWri
           <p className="muted">
             <code>{typeLabel(f)}</code> in {hop.target_node.dataset?.name}
           </p>
+          {f.sensitive && (
+            <p>
+              <SensitiveBadge />
+            </p>
+          )}
         </div>
         <button type="button" className="btn btn--ghost btn--sm mapping-panel__close" aria-label="Close row editor" onClick={onClose}>
           <X aria-hidden size={18} />
@@ -877,6 +893,8 @@ function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWri
             sources={hop.source_fields}
             sourceById={sourceById}
             selected={value.source_field_ids}
+            emptyText={noSourceText(value)}
+            emptyTitle={value.rule}
             readOnly={!canWrite}
             busy={busy}
             error={error}
@@ -923,6 +941,9 @@ interface CellProps {
   sources: HopField[];
   sourceById: Map<string, HopField>;
   selected: string[];
+  /** Read-only text when nothing is picked (BUG-219), with the rule on hover. */
+  emptyText: string;
+  emptyTitle: string | null;
   readOnly: boolean;
   busy: boolean;
   error: string | null;
@@ -933,7 +954,7 @@ interface CellProps {
 }
 
 /** AC2: chips for the picked source fields and a type-ahead combobox to add more. */
-function SourceCell({ row, sources, sourceById, selected, readOnly, busy, error, onChange, onPaste, onTabNext }: CellProps) {
+function SourceCell({ row, sources, sourceById, selected, emptyText, emptyTitle, readOnly, busy, error, onChange, onPaste, onTabNext }: CellProps) {
   const target = row.field;
   const id = useId();
   const [query, setQuery] = useState("");
@@ -956,13 +977,16 @@ function SourceCell({ row, sources, sourceById, selected, readOnly, busy, error,
     return picked.length ? (
       <span className="chips">
         {picked.map((f) => (
-          <code key={f.id} className="chip">
-            {f.path}
-          </code>
+          <span key={f.id} className="chip">
+            <code>{f.path}</code>
+            {f.sensitive && <SensitiveBadge compact />}
+          </span>
         ))}
       </span>
     ) : (
-      <span className="muted">Not mapped</span>
+      <span className="muted" title={emptyTitle ?? undefined}>
+        {emptyText}
+      </span>
     );
   }
 
@@ -1028,6 +1052,7 @@ function SourceCell({ row, sources, sourceById, selected, readOnly, busy, error,
           {picked.map((f) => (
             <li key={f.id} className="chip">
               <code>{f.path}</code>
+              {f.sensitive && <SensitiveBadge compact />}
               <button
                 type="button"
                 className="chip__remove"

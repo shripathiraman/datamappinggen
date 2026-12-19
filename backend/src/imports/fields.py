@@ -14,7 +14,7 @@ Rules per row:
   are created as "object" fields, as when typing a full path by hand.
 - a path that already exists in the dataset updates that field. A column the file leaves out
   keeps the stored value; an empty cell in a column that is present clears it (or, for
-  nullable/is_key, sets the template's default).
+  nullable/is_key/sensitive, sets the template's default).
 - the same field twice in one file is an error on the second row.
 """
 
@@ -56,10 +56,11 @@ _FIELD_COLUMNS = (
     "scale",
     "nullable",
     "is_key",
+    "sensitive",
     "description",
     "example",
 )
-_DEFAULTS = {"nullable": True, "is_key": False}
+_DEFAULTS = {"nullable": True, "is_key": False, "sensitive": False}
 _TEXT_MAX = {
     "system": 128,
     "dataset": 128,
@@ -97,14 +98,16 @@ class RowError(Exception):
 def check_header(table: Table, template: Template = FIELDS) -> None:
     """The header must use the template's column names, each once, with the required ones.
     An ``error`` column is allowed and ignored: the error report (US-504) adds it, and people
-    fix the rows in that file and upload it again."""
+    fix the rows in that file and upload it again. So are the template's export-only columns,
+    so an export imports back as it is."""
     columns = [c.name for c in template.columns]
     required = [c.name for c in template.columns if c.required]
     seen: set[str] = set()
     dupes = sorted({h for h in table.header if h and (h in seen or seen.add(h))})
     if dupes:
         raise ImportFileInvalid(f"The header names these columns twice: {', '.join(dupes)}.")
-    unknown = [h for h in table.header if h not in columns and h != ERROR_COLUMN]
+    ignored = {ERROR_COLUMN, *template.export_only}
+    unknown = [h for h in table.header if h not in columns and h not in ignored]
     if unknown:
         shown = ", ".join(f'"{h}"' if h else "(empty)" for h in unknown)
         raise ImportFileInvalid(
@@ -213,7 +216,7 @@ def _parse_row(header: list[str], line: Row) -> tuple[dict[str, str], _Parsed | 
     for column in ("length", "precision", "scale"):
         if column in raw:
             values[column] = attempt(_size, raw[column], column) if raw[column] else None
-    for column in ("nullable", "is_key"):
+    for column in ("nullable", "is_key", "sensitive"):
         if column in raw:
             values[column] = (
                 attempt(flag, raw[column], column) if raw[column] else _DEFAULTS[column]

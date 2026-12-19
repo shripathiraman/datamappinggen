@@ -90,6 +90,9 @@ class Field(AuditMixin, Base):
     scale: Mapped[int | None] = mapped_column(Integer)
     nullable: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     is_key: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # US-2201: holds personal or sensitive data (PII). Set by people only; imports from a
+    # database or API schema start as no.
+    sensitive: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     description: Mapped[str | None] = mapped_column(Text)
     example: Mapped[str | None] = mapped_column(Text)
     missing_in_source: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

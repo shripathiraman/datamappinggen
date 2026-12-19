@@ -165,6 +165,9 @@ async def search_catalogue(
     data_type: Annotated[
         str | None, Query(max_length=64, description="Starts with, any case")
     ] = None,
+    sensitive: Annotated[
+        bool, Query(description="US-2201: only fields flagged as sensitive (PII)")
+    ] = False,
     limit: Annotated[int, Query(ge=1, le=service.SEARCH_LIMIT_MAX)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> SearchResult:
@@ -178,6 +181,7 @@ async def search_catalogue(
         data_type=data_type,
         limit=limit,
         offset=offset,
+        sensitive_only=sensitive,
     )
 
 
@@ -200,6 +204,9 @@ async def catalogue_tree(
     data_type: Annotated[
         str | None, Query(max_length=64, description="Starts with, any case")
     ] = None,
+    sensitive: Annotated[
+        bool, Query(description="US-2201: only fields flagged as sensitive (PII)")
+    ] = False,
 ) -> CatalogueTreeResult:
     """US-207: full or filtered System -> Dataset -> Field hierarchy with match flags."""
     return await service.get_catalogue_tree(
@@ -209,4 +216,5 @@ async def catalogue_tree(
         system_kinds=set(system_kind or ()),
         dataset_kinds=set(dataset_kind or ()),
         data_type=data_type,
+        sensitive_only=sensitive,
     )
