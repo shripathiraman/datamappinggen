@@ -12,7 +12,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router";
-import { Download } from "lucide-react";
+import { ChevronDown, ChevronUp, Download } from "lucide-react";
 import { api, errorText } from "../api/client";
 import {
   FLOW_STATUS_LABEL,
@@ -38,6 +38,7 @@ import { useNodeCalls, type NodeCalls } from "../components/useNodeCalls";
 import {
   completeness,
   flowEdges,
+  hopComplete,
   hopPairs,
   incompleteHops,
   scenarioLabel,
@@ -66,6 +67,8 @@ function FlowDetail({ flowId }: { flowId: string }) {
       null,
   );
   const [cloning, setCloning] = useState(false);
+  // US-2004: the diagram strip can be folded away; the choice is kept per browser.
+  const [diagramHidden, setDiagramHidden] = useDiagramHidden();
   // US-1601: the node whose "Sends data to" list is open ("pick" = choose the node in the dialog).
   const [connecting, setConnecting] = useState<FlowNode | "pick" | null>(null);
   const navigate = useNavigate();
@@ -199,9 +202,10 @@ function FlowDetail({ flowId }: { flowId: string }) {
 
   const unconnected = flow ? unconnectedNodes(flow.nodes, flowEdges(flow)) : [];
   const shownHop = flow ? selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src")) : undefined;
+  const hopChoices = flow && diagramHidden ? hopOptions(flow) : [];
 
   return (
-    <div className="page page--wide">
+    <div className="page page--wide page--flow">
       <BackToImpact />
       <nav aria-label="Breadcrumb" className="crumbs">
         <Link to="/projects">Projects</Link>
@@ -222,25 +226,36 @@ function FlowDetail({ flowId }: { flowId: string }) {
       )}
 
       {flow && (
-        <header className="page__head page__head--row">
-          <div>
+        <header className="page__head page__head--row flow-head">
+          <div className="flow-head__text">
             <h1>{flow.name}</h1>
-            <p className="page__meta">
+            <div className="page__meta">
               <span>Scenario: {scenarioLabel(flow.scenario, templates)}</span>
               <span className="tag">{FLOW_STATUS_LABEL[flow.status]}</span>
-            </p>
+              {flow.nodes.length > 1 && (
+                <OpenQuestions
+                  flowId={flow.id}
+                  nodes={flow.nodes}
+                  // Node moves, relinks and removals can delete mappings too.
+                  refresh={`${mappingSaves}:${flow.nodes.map((n) => `${n.id}@${n.dataset_id}`).join()}`}
+                />
+              )}
+            </div>
             {flow.description && (
-              <p className="page__lede">{flow.description}</p>
+              // US-2004: one line here; the full text is in "Edit flow" / "Flow details".
+              <p className="page__lede flow-head__lede" title={flow.description}>
+                {flow.description}
+              </p>
             )}
           </div>
           <div className="actions">
-            <Link to={`/flows/${flow.id}/impact`} className="btn btn--secondary">
+            <Link to={`/flows/${flow.id}/impact`} className="btn btn--secondary btn--sm">
               Impact report
             </Link>
             <a
               href={`/api/flows/${flow.id}/export.xlsx`}
               download
-              className="btn btn--secondary"
+              className="btn btn--secondary btn--sm"
             >
               <Download aria-hidden size={18} />
               Export .xlsx
@@ -248,7 +263,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
             {canWrite && (
               <button
                 type="button"
-                className="btn btn--secondary"
+                className="btn btn--secondary btn--sm"
                 onClick={() => setCloning(true)}
               >
                 Clone flow
@@ -256,7 +271,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
             )}
             <button
               type="button"
-              className="btn btn--secondary"
+              className="btn btn--secondary btn--sm"
               onClick={() => setEditing(true)}
             >
               {canWrite ? "Edit flow" : "Flow details"}
@@ -270,17 +285,53 @@ function FlowDetail({ flowId }: { flowId: string }) {
       </div>
 
       {flow && (
-        <section aria-labelledby="nodes-heading" className="stack stack--tight">
+        <section aria-labelledby="nodes-heading" className="stack stack--tight flow-strip">
           <div className="section-head">
-            <h2 id="nodes-heading" className="section-title">
-              Nodes
-            </h2>
+            <div className="flow-strip__title">
+              <h2 id="nodes-heading" className="section-title">
+                Nodes
+              </h2>
+              {flow.nodes.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  aria-expanded={!diagramHidden}
+                  aria-controls="flow-diagram"
+                  onClick={() => setDiagramHidden(!diagramHidden)}
+                >
+                  {diagramHidden ? <ChevronDown aria-hidden size={16} /> : <ChevronUp aria-hidden size={16} />}
+                  {diagramHidden ? "Show diagram" : "Hide diagram"}
+                </button>
+              )}
+              {diagramHidden && flow.nodes.length > 0 && (
+                <span className="muted flow-strip__summary">{diagramSummary(flow)}</span>
+              )}
+              {diagramHidden && hopChoices.length > 1 && (
+                // The folded diagram's hop buttons are gone: this keeps every hop one pick away.
+                <label className="flow-strip__hop">
+                  <span>Hop</span>
+                  <select
+                    value={shownHop ? `${shownHop[0].id}>${shownHop[1].id}` : ""}
+                    onChange={(e) => {
+                      const [src, dst] = e.target.value.split(">");
+                      if (src && dst) openHop(dst, src);
+                    }}
+                  >
+                    {hopChoices.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
             {canWrite && (
               <div className="actions">
                 {flow.nodes.length >= 2 && (
                   <button
                     type="button"
-                    className="btn btn--secondary"
+                    className="btn btn--secondary btn--sm"
                     onClick={() => {
                       connectCalls.cancel();
                       connectCalls.clearError();
@@ -292,7 +343,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
                 )}
                 <button
                   type="button"
-                  className="btn btn--primary"
+                  className="btn btn--primary btn--sm"
                   onClick={() => openNode("new")}
                 >
                   Add node
@@ -329,43 +380,36 @@ function FlowDetail({ flowId }: { flowId: string }) {
               <p>This flow has no nodes yet.</p>
             </div>
           ) : (
-            <NodeChain
-              nodes={flow.nodes}
-              edges={flowEdges(flow)}
-              edit={
-                canWrite
-                  ? {
-                      onEdit: openNode,
-                      onMove: move,
-                      onConnect: connectNodes,
-                      onConnections: (n) => {
-                        connectCalls.cancel();
-                        connectCalls.clearError();
-                        setConnecting(n);
-                      },
-                      busy: moves.busy || moves.pending !== null,
-                    }
-                  : undefined
-              }
-              hops={{
-                counts: flow.hops,
-                // The hop whose grid is open, so a missing or stale `src` never highlights another.
-                selected: shownHop?.[1].id,
-                selectedSource: shownHop?.[0].id,
-                onOpen: openHop,
-              }}
-            />
+            <div id="flow-diagram" className="flow-strip__diagram" hidden={diagramHidden}>
+              <NodeChain
+                nodes={flow.nodes}
+                edges={flowEdges(flow)}
+                edit={
+                  canWrite
+                    ? {
+                        onEdit: openNode,
+                        onMove: move,
+                        onConnect: connectNodes,
+                        onConnections: (n) => {
+                          connectCalls.cancel();
+                          connectCalls.clearError();
+                          setConnecting(n);
+                        },
+                        busy: moves.busy || moves.pending !== null,
+                      }
+                    : undefined
+                }
+                hops={{
+                  counts: flow.hops,
+                  // The hop whose grid is open, so a missing or stale `src` never highlights another.
+                  selected: shownHop?.[1].id,
+                  selectedSource: shownHop?.[0].id,
+                  onOpen: openHop,
+                }}
+              />
+            </div>
           )}
         </section>
-      )}
-
-      {flow && flow.nodes.length > 1 && (
-        <OpenQuestions
-          flowId={flow.id}
-          nodes={flow.nodes}
-          // Node moves, relinks and removals can delete mappings too.
-          refresh={`${mappingSaves}:${flow.nodes.map((n) => `${n.id}@${n.dataset_id}`).join()}`}
-        />
       )}
 
       {flow && (
@@ -492,6 +536,56 @@ function FlowDetail({ flowId }: { flowId: string }) {
       </Dialog>
     </div>
   );
+}
+
+const DIAGRAM_KEY = "dmg.flow.diagramHidden";
+
+/** US-2004: whether the flow diagram strip is folded, remembered in localStorage. */
+function useDiagramHidden(): [boolean, (hidden: boolean) => void] {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(DIAGRAM_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const set = (h: boolean) => {
+    setHidden(h);
+    try {
+      if (h) localStorage.setItem(DIAGRAM_KEY, "true");
+      else localStorage.removeItem(DIAGRAM_KEY);
+    } catch {
+      // Storage blocked: the choice lasts until the page closes.
+    }
+  };
+  return [hidden, set];
+}
+
+/** US-2004: what the folded diagram would have shown, in one line. */
+function diagramSummary(flow: Flow): string {
+  const nodes = `${flow.nodes.length} ${flow.nodes.length === 1 ? "node" : "nodes"}`;
+  const pairs = hopPairs(flow.nodes, flowEdges(flow));
+  if (pairs.length === 0) return `${nodes}, no hops yet.`;
+  const done = pairs.filter(([s, t]) => {
+    const h = flow.hops.find((x) => x.source_node_id === s && x.target_node_id === t);
+    return h !== undefined && hopComplete(h);
+  }).length;
+  return `${nodes}, ${done} of ${pairs.length} ${pairs.length === 1 ? "hop" : "hops"} complete.`;
+}
+
+/** US-2004: each hop as a picker entry, "1. A → 2. B (3 of 7 done)", for the folded diagram. */
+function hopOptions(flow: Flow): { value: string; label: string }[] {
+  const byId = new Map(flow.nodes.map((n) => [n.id, n]));
+  return hopPairs(flow.nodes, flowEdges(flow)).flatMap(([s, t]) => {
+    const a = byId.get(s);
+    const b = byId.get(t);
+    if (!a || !b) return [];
+    const h = flow.hops.find((x) => x.source_node_id === s && x.target_node_id === t);
+    const state =
+      !h || h.total === null ? "no dataset linked" : h.total === 0 ? "no target fields" : `${h.mapped + h.not_needed} of ${h.total} done`;
+    const name = (n: FlowNode) => `${n.position}. ${n.dataset?.name ?? (n.label || n.node_type)}`;
+    return [{ value: `${s}>${t}`, label: `${name(a)} → ${name(b)} (${state})` }];
+  });
 }
 
 type OpenHops = ReturnType<typeof incompleteHops>;
