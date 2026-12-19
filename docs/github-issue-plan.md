@@ -152,3 +152,5 @@
 | [#185](https://github.com/shripathiraman/datamappinggen/issues/185) | [BUG-214] - Impact - High-impact functional & trust bugs: .hop CSS collision, picker hides flows/drops fields, missing subject header, hidden notes/open questions | E7 | P0 | MVP2 | Open |
 | [#187](https://github.com/shripathiraman/datamappinggen/issues/187) | [BUG-215] - Impact - Medium-impact layout & workflow issues: flow impact semantics, collapsible picker, report filtering & duplicate-side count, redundant full-report link & breadcrumb | E7 | P1 | MVP2 | Open |
 | [#186](https://github.com/shripathiraman/datamappinggen/issues/186) | [BUG-216] - Impact - Minor polish & visual details: arrow spacing/wrapping, tabular-nums & loading skeleton, directional Source/Target badges | E7 | P2 | MVP2 | Open |
+| [#222](https://github.com/shripathiraman/datamappinggen/issues/222) | BUG-217: Dataset detail shows Import schema (API modal) for non-API kinds | E15 | P1 | MVP2 | Open |
+| [#223](https://github.com/shripathiraman/datamappinggen/issues/223) | BUG-218: Global search bar is right-aligned instead of centered | E15 | P2 | MVP2 | Open |
