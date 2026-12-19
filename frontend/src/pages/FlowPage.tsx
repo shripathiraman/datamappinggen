@@ -201,7 +201,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const shownHop = flow ? selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src")) : undefined;
 
   return (
-    <div className="page">
+    <div className="page page--wide">
       <BackToImpact />
       <nav aria-label="Breadcrumb" className="crumbs">
         <Link to="/projects">Projects</Link>
