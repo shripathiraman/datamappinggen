@@ -23,6 +23,17 @@ export const nodeApi = {
   remove: (nodeId: string): NodeCall => (c) => api<Flow>(withConfirm(`/nodes/${nodeId}`, c), { method: "DELETE" }),
 };
 
+type EdgeBody = { source_node_id: string; target_node_id: string; edge_label?: string | null };
+
+/** US-1601: connection (edge) calls; removals may come back 409 like node calls. */
+export const edgeApi = {
+  add: (flowId: string, body: EdgeBody): NodeCall => () => api<Flow>(`/flows/${flowId}/edges`, { method: "POST", body }),
+  remove: (flowId: string, edgeId: string): NodeCall => (c) =>
+    api<Flow>(withConfirm(`/flows/${flowId}/edges/${edgeId}`, c), { method: "DELETE" }),
+  replace: (flowId: string, edges: EdgeBody[]): NodeCall => (c) =>
+    api<Flow>(withConfirm(`/flows/${flowId}/edges`, c), { method: "PUT", body: { edges } }),
+};
+
 /** "DB · Shop › orders", or just the type when the node has no dataset. */
 export const nodeName = (n: FlowNode) => (n.dataset ? `${n.node_type} · ${n.dataset.system_name} › ${n.dataset.name}` : n.node_type);
 

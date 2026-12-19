@@ -191,7 +191,8 @@ test("US-401: a three-node flow switches hops, and Used in opens the mapping on 
   // The source dataset's "Used in" now lists the real mapping and links back to it.
   await page.goto(`/datasets/${source.id}`);
   await page.getByRole("link", { name: /^Open mapping in Customers/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/flows/${flow.id}\\?hop=${flow.nodes[1]?.id}&mapping=`));
+  // US-1601: the link also names the hop's source node, so N:1 hops open the right branch.
+  await expect(page).toHaveURL(new RegExp(`/flows/${flow.id}\\?hop=${flow.nodes[1]?.id}&src=${flow.nodes[0]?.id}&mapping=`));
   await expect(grid(page).locator("tr.is-highlighted")).toContainText("email");
   await expect(hops.first()).toHaveAttribute("aria-pressed", "true");
 });

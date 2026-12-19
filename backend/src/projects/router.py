@@ -5,8 +5,10 @@ from fastapi import APIRouter, HTTPException, Query, Response
 
 from src.auth.dependencies import Admin, CurrentUser, DbSession, Writer
 from src.config import settings
-from src.projects import flows, nodes, sample_data, service, workspace
+from src.projects import edges, flows, nodes, sample_data, service, workspace
 from src.projects.schemas import (
+    EdgeCreate,
+    EdgeList,
     FlowClone,
     FlowCreate,
     FlowOut,
@@ -208,4 +210,36 @@ async def delete_node(
 ) -> FlowOut:
     """Removes a node (and its mappings) and returns the renumbered flow."""
     flow_id = await nodes.delete_node(db, node_id, confirm=confirm)
+    return await flows.flow_out(db, await flows.get_flow(db, flow_id))
+
+
+# --- Edges (US-1601) ------------------------------------------------------------------------
+
+
+@flows_router.post("/flows/{flow_id}/edges", response_model=FlowOut, status_code=201)
+async def add_edge(flow_id: uuid.UUID, body: EdgeCreate, _: Writer, db: DbSession) -> FlowOut:
+    """US-1601: add a directed edge between two nodes of a flow; rejects cycles with 422."""
+    await edges.add_edge(db, flow_id, body)
+    return await flows.flow_out(db, await flows.get_flow(db, flow_id))
+
+
+@flows_router.put("/flows/{flow_id}/edges", response_model=FlowOut, responses=_DROPS)
+async def set_edges(
+    flow_id: uuid.UUID, body: EdgeList, _: Writer, db: DbSession, confirm: ConfirmMappings = None
+) -> FlowOut:
+    """US-1601: replace the flow's directed edges; rejects cycles with 422."""
+    await edges.set_edges(db, flow_id, body.edges, confirm=confirm)
+    return await flows.flow_out(db, await flows.get_flow(db, flow_id))
+
+
+@flows_router.delete("/flows/{flow_id}/edges/{edge_id}", response_model=FlowOut, responses=_DROPS)
+async def delete_edge(
+    flow_id: uuid.UUID,
+    edge_id: uuid.UUID,
+    _: Writer,
+    db: DbSession,
+    confirm: ConfirmMappings = None,
+) -> FlowOut:
+    """US-1601: remove a directed edge (and its mappings if confirmed)."""
+    await edges.delete_edge(db, flow_id, edge_id, confirm=confirm)
     return await flows.flow_out(db, await flows.get_flow(db, flow_id))

@@ -363,10 +363,21 @@ export interface FlowHop {
   percent: number | null;
 }
 
+export interface FlowEdge {
+  id: string;
+  source_node_id: string;
+  target_node_id: string;
+  edge_label: string | null;
+  condition_expr: string | null;
+}
+
 export interface Flow extends FlowSummary {
   project_name: string;
   nodes: FlowNode[];
-  /** One per adjacent node pair, in chain order. */
+  /** US-1601: true once the flow uses explicit edges; its hops are then exactly `edges`. */
+  branching: boolean;
+  edges: FlowEdge[];
+  /** One per directed hop (explicit edges or linear chain). */
   hops: FlowHop[];
 }
 

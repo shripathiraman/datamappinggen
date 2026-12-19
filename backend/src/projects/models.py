@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -56,6 +57,9 @@ class Flow(AuditMixin, Base):
     status: Mapped[str] = mapped_column(
         String(16), default=FlowStatus.DRAFT.value, server_default=FlowStatus.DRAFT.value
     )
+    # US-1601: False = MVP1 linear flow (hops are adjacent positions); True = branching flow
+    # (hops are exactly its FlowEdge rows, possibly none). Set by the first edge write.
+    branching: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     __table_args__ = (
         Index("flow_project_name_lower_key", project_id, func.lower(name), unique=True),
@@ -105,4 +109,31 @@ class FlowNode(AuditMixin, Base):
         ),
         CheckConstraint("position >= 1", name="position"),
         CheckConstraint(f"node_type IN ({_NODE_TYPES})", name="node_type"),
+    )
+
+
+class FlowEdge(AuditMixin, Base):
+    """US-1601: directed edge between two nodes of a flow (N:1, 1:N, DAG topologies).
+
+    MVP1 linear flows have zero rows here and use implicit ``position`` adjacency.
+    Once a flow has explicit edges, hops are defined by these rows instead.
+    """
+
+    __tablename__ = "flow_edge"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    flow_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("flow.id", ondelete="CASCADE"))
+    source_node_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("flow_node.id", ondelete="CASCADE")
+    )
+    target_node_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("flow_node.id", ondelete="CASCADE")
+    )
+    edge_label: Mapped[str | None] = mapped_column(String(128))
+    condition_expr: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        UniqueConstraint("flow_id", "source_node_id", "target_node_id", name="flow_edge_pair_key"),
+        Index("flow_edge_flow_id_idx", flow_id),
+        CheckConstraint("source_node_id <> target_node_id", name="flow_edge_distinct_nodes"),
     )

@@ -3,7 +3,6 @@
 import io
 import re
 import uuid
-from itertools import pairwise
 
 from openpyxl import Workbook
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,9 +56,11 @@ async def _append_flow_hops(
     flow_prefix: str = "",
 ) -> list[tuple[int, str, NodeOut, NodeOut, HopSummary]]:
     entries: list[tuple[int, str, NodeOut, NodeOut, HopSummary]] = []
-    for idx, ((src, tgt), hop_summary) in enumerate(
-        zip(pairwise(flow.nodes), flow.hops, strict=True), start=1
-    ):
+    # US-1601: one sheet per hop, from the flow's hops (its edges when branching).
+    by_id = {n.id: n for n in flow.nodes}
+    for idx, hop_summary in enumerate(flow.hops, start=1):
+        src = by_id[hop_summary.source_node_id]
+        tgt = by_id[hop_summary.target_node_id]
         src_label = _clean_sheet_part(_node_label(src))
         tgt_label = _clean_sheet_part(_node_label(tgt))
         base = (

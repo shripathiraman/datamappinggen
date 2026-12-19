@@ -78,7 +78,7 @@ test("US-205: a field's Used in tab lists each flow, node pair and mapping, with
   const used = served.find((u) => u.flow.id === toDwh.id);
   await expect(dwh.getByRole("link", { name: /^Open mapping in Orders to DWH/ })).toHaveAttribute(
     "href",
-    `/flows/${toDwh.id}?hop=${used?.target_node.id}&mapping=${used?.mapping_id}`,
+    `/flows/${toDwh.id}?hop=${used?.target_node.id}&src=${used?.source_node.id}&mapping=${used?.mapping_id}`,
   );
   await expect(rows.filter({ hasText: "Billing feed" })).toContainText("Target");
 

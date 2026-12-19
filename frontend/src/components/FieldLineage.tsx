@@ -83,7 +83,7 @@ function LineageTable({
               <td className="table__action">
                 <Link
                   className="btn btn--secondary btn--sm"
-                  to={mappingUrl(e.flow.id, e.target_node.id, e.mapping_id)}
+                  to={mappingUrl(e.flow.id, e.target_node.id, e.mapping_id, null, e.source_node.id)}
                 >
                   Open mapping
                 </Link>
