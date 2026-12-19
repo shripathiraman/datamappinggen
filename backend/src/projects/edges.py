@@ -18,7 +18,7 @@ from src.projects.exceptions import (
     NodeChangeDropsMappings,
 )
 from src.projects.models import Flow, FlowEdge, FlowNode
-from src.projects.schemas import EdgeCreate, EdgeOut
+from src.projects.schemas import EdgeCreate, EdgeOut, EdgeUpdate
 
 Pair = tuple[uuid.UUID, uuid.UUID]
 
@@ -91,6 +91,17 @@ async def _flow_node_ids(db: AsyncSession, flow_id: uuid.UUID) -> list[uuid.UUID
             select(FlowNode.id).where(FlowNode.flow_id == flow_id).order_by(FlowNode.position)
         )
     )
+
+
+def materialise_chain(db: AsyncSession, flow: Flow, order: list[uuid.UUID]) -> None:
+    """US-2005: turn a linear flow's implicit hops (adjacent nodes in ``order``) into explicit
+    edges, so later node changes only touch the connections they name. Hops and their mappings
+    stay exactly as they were; a branching flow is left alone."""
+    if flow.branching:
+        return
+    for s, t in pairwise(order):
+        db.add(FlowEdge(flow_id=flow.id, source_node_id=s, target_node_id=t))
+    flow.branching = True
 
 
 async def _guard_pairs(db: AsyncSession, pairs: set[Pair], confirm: int | None) -> None:
@@ -196,4 +207,16 @@ async def delete_edge(
         raise EdgeNotFound()
     await _guard_pairs(db, {(edge.source_node_id, edge.target_node_id)}, confirm)
     await db.delete(edge)
+    await db.commit()
+
+
+async def update_edge(
+    db: AsyncSession, flow_id: uuid.UUID, edge_id: uuid.UUID, data: EdgeUpdate
+) -> None:
+    """US-2005: set a connection's branch label."""
+    await _lock_flow(db, flow_id)
+    edge = await db.get(FlowEdge, edge_id)
+    if edge is None or edge.flow_id != flow_id:
+        raise EdgeNotFound()
+    edge.edge_label = data.edge_label
     await db.commit()

@@ -1,5 +1,6 @@
 import { api, ApiError } from "./client";
-import type { Flow, FlowNode, MappingDropDetail } from "./types";
+import { diagramEdges, hopPairs, isChainEdge } from "./flows";
+import type { Flow, FlowEdge, FlowNode, MappingDropDetail } from "./types";
 
 /** US-303: node calls of the flow screen. */
 
@@ -13,14 +14,16 @@ export function mappingDrop(err: unknown): MappingDropDetail | null {
   return null;
 }
 
-const withConfirm = (path: string, confirm?: number) => (confirm === undefined ? path : `${path}?confirm=${confirm}`);
+const withConfirm = (path: string, confirm?: number) =>
+  confirm === undefined ? path : `${path}${path.includes("?") ? "&" : "?"}confirm=${confirm}`;
 
 export const nodeApi = {
   add: (flowId: string, body: object): NodeCall => (c) => api<Flow>(withConfirm(`/flows/${flowId}/nodes`, c), { method: "POST", body }),
   update: (nodeId: string, body: object): NodeCall => (c) => api<Flow>(withConfirm(`/nodes/${nodeId}`, c), { method: "PATCH", body }),
   reorder: (flowId: string, nodeIds: string[]): NodeCall => (c) =>
     api<Flow>(withConfirm(`/flows/${flowId}/node-order`, c), { method: "PUT", body: { node_ids: nodeIds } }),
-  remove: (nodeId: string): NodeCall => (c) => api<Flow>(withConfirm(`/nodes/${nodeId}`, c), { method: "DELETE" }),
+  /** US-2005: only the node's own connections go; its neighbours are never joined behind the user's back. */
+  remove: (nodeId: string): NodeCall => (c) => api<Flow>(withConfirm(`/nodes/${nodeId}?detach=true`, c), { method: "DELETE" }),
 };
 
 type EdgeBody = { source_node_id: string; target_node_id: string; edge_label?: string | null };
@@ -32,6 +35,36 @@ export const edgeApi = {
     api<Flow>(withConfirm(`/flows/${flowId}/edges/${edgeId}`, c), { method: "DELETE" }),
   replace: (flowId: string, edges: EdgeBody[]): NodeCall => (c) =>
     api<Flow>(withConfirm(`/flows/${flowId}/edges`, c), { method: "PUT", body: { edges } }),
+  relabel: (flowId: string, edgeId: string, label: string | null): NodeCall => () =>
+    api<Flow>(`/flows/${flowId}/edges/${edgeId}`, { method: "PATCH", body: { edge_label: label } }),
+};
+
+/**
+ * US-2005: connection changes that work the same on every flow. A linear flow's connections
+ * have no rows yet (see {@link diagramEdges}), so removing or labelling one rewrites the flow's
+ * connections as explicit edges, keeping every other hop.
+ */
+export const connectionApi = {
+  remove: (flow: Flow, edge: FlowEdge): NodeCall =>
+    isChainEdge(edge)
+      ? edgeApi.replace(
+          flow.id,
+          hopPairs(flow.nodes)
+            .filter(([s, t]) => !(s === edge.source_node_id && t === edge.target_node_id))
+            .map(([s, t]) => ({ source_node_id: s, target_node_id: t })),
+        )
+      : edgeApi.remove(flow.id, edge.id),
+  relabel: (flow: Flow, edge: FlowEdge, label: string | null): NodeCall =>
+    isChainEdge(edge)
+      ? edgeApi.replace(
+          flow.id,
+          diagramEdges(flow).map((e) => ({
+            source_node_id: e.source_node_id,
+            target_node_id: e.target_node_id,
+            edge_label: e.id === edge.id ? label : null,
+          })),
+        )
+      : edgeApi.relabel(flow.id, edge.id, label),
 };
 
 /** "DB · Shop › orders", or just the type when the node has no dataset. */

@@ -99,6 +99,14 @@ class NodeCreate(CustomModel):
     position: int | None = Field(
         default=None, ge=1, description="Where to insert (1..n+1); omitted adds it at the end"
     )
+    receives_from: list[uuid.UUID] | None = Field(
+        default=None,
+        max_length=50,
+        description="US-2005: nodes that send data to the new node. When given (an empty list "
+        "too), the flow uses explicit connections: a linear flow keeps its hops as connections, "
+        "the node is added at the end and connected from exactly these nodes. Can't be combined "
+        "with position.",
+    )
 
 
 class NodeUpdate(CustomModel):
@@ -122,6 +130,12 @@ class EdgeCreate(CustomModel):
     target_node_id: uuid.UUID
     edge_label: OptionalText = Field(default=None, max_length=128)
     condition_expr: OptionalText = Field(default=None, max_length=2000)
+
+
+class EdgeUpdate(CustomModel):
+    """US-2005: change a connection's branch label (null or blank clears it)."""
+
+    edge_label: OptionalText = Field(default=None, max_length=128)
 
 
 class EdgeList(CustomModel):

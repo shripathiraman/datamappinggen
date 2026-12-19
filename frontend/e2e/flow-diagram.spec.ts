@@ -57,16 +57,16 @@ test("US-304 AC1+AC2: nodes render left to right with type, system and dataset; 
   const nodes = flowNodes(page);
   await expect(nodes).toHaveCount(3);
   const expected = [
-    ["1", "UI", `${systems[0]} › Checkout form`],
-    ["2", "API", `${systems[1]} › POST /orders`],
-    ["3", "DB", `${systems[2]} › orders`],
+    ["1", "UI", "Checkout form", systems[0]!],
+    ["2", "API", "POST /orders", systems[1]!],
+    ["3", "DB", "orders", systems[2]!],
   ];
   for (const [i, texts] of expected.entries()) {
     for (const t of texts) await expect(nodes.nth(i)).toContainText(t);
     await expect(nodes.nth(i).locator(".chain__type svg")).toBeVisible();
   }
   // Left to right: each node starts further right than the one before (desktop width).
-  const xs = await nodes.locator(".chain__node").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+  const xs = await nodes.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
   expect(xs).toEqual([...xs].sort((a, b) => a - b));
 
   // AC2: leaf target fields only: POST /orders has 3 under the `order` parent; orders has 2.

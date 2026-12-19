@@ -9,6 +9,7 @@ from src.projects import edges, flows, nodes, sample_data, service, workspace
 from src.projects.schemas import (
     EdgeCreate,
     EdgeList,
+    EdgeUpdate,
     FlowClone,
     FlowCreate,
     FlowOut,
@@ -206,10 +207,20 @@ async def reorder_nodes(
 
 @flows_router.delete("/nodes/{node_id}", response_model=FlowOut, responses=_DROPS)
 async def delete_node(
-    node_id: uuid.UUID, _: Writer, db: DbSession, confirm: ConfirmMappings = None
+    node_id: uuid.UUID,
+    _: Writer,
+    db: DbSession,
+    confirm: ConfirmMappings = None,
+    detach: Annotated[
+        bool,
+        Query(
+            description="US-2005: remove only this node's connections. In a linear flow the "
+            "other hops are kept as connections instead of joining the node's neighbours."
+        ),
+    ] = False,
 ) -> FlowOut:
     """Removes a node (and its mappings) and returns the renumbered flow."""
-    flow_id = await nodes.delete_node(db, node_id, confirm=confirm)
+    flow_id = await nodes.delete_node(db, node_id, confirm=confirm, detach=detach)
     return await flows.flow_out(db, await flows.get_flow(db, flow_id))
 
 
@@ -229,6 +240,15 @@ async def set_edges(
 ) -> FlowOut:
     """US-1601: replace the flow's directed edges; rejects cycles with 422."""
     await edges.set_edges(db, flow_id, body.edges, confirm=confirm)
+    return await flows.flow_out(db, await flows.get_flow(db, flow_id))
+
+
+@flows_router.patch("/flows/{flow_id}/edges/{edge_id}", response_model=FlowOut)
+async def update_edge(
+    flow_id: uuid.UUID, edge_id: uuid.UUID, body: EdgeUpdate, _: Writer, db: DbSession
+) -> FlowOut:
+    """US-2005: change a connection's branch label."""
+    await edges.update_edge(db, flow_id, edge_id, body)
     return await flows.flow_out(db, await flows.get_flow(db, flow_id))
 
 

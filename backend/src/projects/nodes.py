@@ -23,6 +23,7 @@ from src.catalogue.exceptions import DatasetNotFound
 from src.catalogue.models import Dataset, System
 from src.catalogue.schemas import MappingRef
 from src.mappings import queries
+from src.projects.edges import materialise_chain
 from src.projects.exceptions import (
     FlowNotFound,
     InvalidNodeChange,
@@ -164,10 +165,12 @@ async def _commit(db: AsyncSession) -> None:
 async def add_node(
     db: AsyncSession, flow_id: uuid.UUID, data: NodeCreate, *, confirm: int | None
 ) -> uuid.UUID:
-    await _lock_flow(db, flow_id)
+    flow = await _lock_flow(db, flow_id)
     chain = await _chain(db, flow_id)
     if len(chain) >= MAX_NODES:
         raise InvalidNodeChange(f"A flow can have at most {MAX_NODES} nodes.")
+    if data.receives_from is not None:
+        return await _add_connected_node(db, flow, chain, data)
     position = data.position or len(chain) + 1
     if position > len(chain) + 1:
         raise InvalidNodeChange(f"Position must be between 1 and {len(chain) + 1}.")
@@ -188,6 +191,36 @@ async def add_node(
     _renumber(chain)
     await _commit(db)
     return flow_id
+
+
+async def _add_connected_node(
+    db: AsyncSession, flow: Flow, chain: list[FlowNode], data: NodeCreate
+) -> uuid.UUID:
+    """US-2005: add a node at the end, connected from exactly ``data.receives_from``. A new
+    node has no outgoing edges, so these connections can never close a loop, and no existing
+    hop changes, so no mapping is touched."""
+    if data.position is not None:
+        raise InvalidNodeChange("Give either position or receives_from, not both.")
+    sources = list(dict.fromkeys(data.receives_from or []))
+    known = {n.id for n in chain}
+    if any(s not in known for s in sources):
+        raise InvalidNodeChange("Every node in receives_from must belong to this flow.")
+    await _check_dataset(db, data.dataset_id)
+    node = FlowNode(
+        id=uuid.uuid4(),
+        flow_id=flow.id,
+        position=len(chain) + 1,
+        node_type=data.node_type.value,
+        dataset_id=data.dataset_id,
+        label=data.label,
+    )
+    materialise_chain(db, flow, [n.id for n in chain])
+    db.add(node)
+    await db.flush()
+    for s in sources:
+        db.add(FlowEdge(flow_id=flow.id, source_node_id=s, target_node_id=node.id))
+    await _commit(db)
+    return flow.id
 
 
 async def update_node(
@@ -234,15 +267,23 @@ async def reorder_nodes(
     return flow_id
 
 
-async def delete_node(db: AsyncSession, node_id: uuid.UUID, *, confirm: int | None) -> uuid.UUID:
+async def delete_node(
+    db: AsyncSession, node_id: uuid.UUID, *, confirm: int | None, detach: bool = False
+) -> uuid.UUID:
+    """Removes a node. In a linear flow its neighbours become adjacent (a new hop), unless
+    ``detach`` (US-2005): then the flow keeps its other hops as connections and only the
+    node's own connections go, the same as in a branching flow."""
     flow_id = await _flow_of_node(db, node_id)
-    await _lock_flow(db, flow_id)
+    flow = await _lock_flow(db, flow_id)
     chain = await _chain(db, flow_id)
     node = next((n for n in chain if n.id == node_id), None)
     if node is None:
         raise NodeNotFound()
     before = [n.id for n in chain]
     chain.remove(node)
+    if detach and not flow.branching:
+        materialise_chain(db, flow, before)
+        await db.flush()
     explicit = await _explicit_edge_pairs(db, flow_id)
     gone = (
         {p for p in explicit if node.id in p}

@@ -15,7 +15,9 @@ import {
   unique,
 } from "./helpers";
 
-// US-303 (#19): add, move, remove nodes of a flow and link them to catalogue datasets.
+// US-303 (#19): add and remove nodes of a flow and link them to catalogue datasets.
+// US-2005 (#208): a new node says which node it receives data from; nodes are not reordered by
+// hand any more (the diagram lays them out by their connections).
 
 /** A system with one dataset, made through the catalogue screens. */
 async function catalogueDataset(page: Page, dataset: string) {
@@ -44,7 +46,9 @@ test("US-303 AC1: add a node, choose its type and search-select an existing data
   await page.getByRole("button", { name: "Add node" }).click();
   const dialog = page.getByRole("dialog", { name: "Add node" });
   await dialog.getByLabel("Type").selectOption("File");
-  await dialog.getByLabel("Position").selectOption({ label: "Before 3. DB" });
+  // Defaults to the last node; pick the API node instead.
+  await expect(dialog.getByLabel("Receives data from")).toHaveValue(/.+/);
+  await dialog.getByLabel("Receives data from").selectOption({ label: "2. API" });
   await dialog.getByLabel("Label (optional)").fill("Nightly export");
   await dialog.getByLabel("Search datasets").fill(dataset);
   // Enter in the search box searches; it must not submit the node form.
@@ -55,15 +59,17 @@ test("US-303 AC1: add a node, choose its type and search-select an existing data
   await expect(dialog.getByText(`Linked to ${system} › ${dataset}`)).toBeVisible();
   await dialog.getByRole("button", { name: "Add node" }).click();
 
-  await expect(page.getByRole("status").getByText("Added a File node at position 3.")).toBeVisible();
+  await expect(page.getByRole("status").getByText("Added a File node after 2. API.")).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(nodes(page)).toHaveCount(4);
-  await expect(nodes(page).nth(2)).toContainText("File");
-  await expect(nodes(page).nth(2)).toContainText(`${system} › ${dataset}`);
-  await expect(nodes(page).nth(2)).toContainText("Nightly export");
+  await expect(nodes(page).nth(3)).toContainText("File");
+  await expect(nodes(page).nth(3)).toContainText(dataset);
+  await expect(nodes(page).nth(3)).toContainText(system);
+  await expect(nodes(page).nth(3)).toContainText("Nightly export");
   expect(await positions(page)).toEqual([1, 2, 3, 4]);
+  // API now feeds both DB and the new file; the old chain is kept.
   await page.reload();
-  await expect(nodes(page).nth(3)).toContainText("DB");
+  await expect(page.getByRole("button", { name: /^Hop / })).toHaveText([/^Hop 1 to 2:/, /^Hop 2 to 3:/, /^Hop 2 to 4:/]);
 });
 
 test("US-303 AC1: create a dataset inline and link it to an existing node", async ({ page }) => {
@@ -82,7 +88,8 @@ test("US-303 AC1: create a dataset inline and link it to an existing node", asyn
   await expect(dialog.getByText(`Linked to ${system} › fact_orders`)).toBeVisible();
   await dialog.getByRole("button", { name: "Save node" }).click();
   await expect(page.getByRole("status").getByText("Saved node 3.")).toBeVisible();
-  await expect(nodes(page).nth(2)).toContainText(`${system} › fact_orders`);
+  await expect(nodes(page).nth(2)).toContainText("fact_orders");
+  await expect(nodes(page).nth(2)).toContainText(system);
 
   // The dataset is now used by the flow, so the catalogue refuses to delete it.
   await openSystem(page, system);
@@ -94,25 +101,24 @@ test("US-303 AC1: create a dataset inline and link it to an existing node", asyn
   await expect(ds.getByRole("list", { name: "Flows using this dataset" })).toContainText("Checkout");
 });
 
-test("US-303 AC3: moving and removing nodes keeps positions 1..n", async ({ page }) => {
+test("US-303 AC3 + US-2005: removing a node keeps positions 1..n and joins nothing behind your back", async ({ page }) => {
   await openFlow(page);
-  await page.getByRole("button", { name: "Move node 3 earlier" }).click();
-  await expect(page.getByRole("status").getByText("Moved node 3 to position 2.")).toBeVisible();
-  await expect(nodes(page).nth(1)).toContainText("DB");
-  await expect(nodes(page).nth(2)).toContainText("API");
-  await expect(page.getByRole("button", { name: "Move node 1 earlier" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Move node 3 later" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^Move node/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Edit node 2" }).click();
   const dialog = page.getByRole("dialog", { name: "Node 2" });
   await dialog.getByRole("button", { name: "Remove node" }).click();
+  await expect(dialog).toContainText("Its connections go with it");
   await expect(dialog).toContainText("The dataset stays in the catalogue.");
   await dialog.getByRole("button", { name: "Yes, remove node" }).click();
   await expect(page.getByRole("status").getByText("Removed node 2.")).toBeVisible();
   await expect(nodes(page)).toHaveCount(2);
   expect(await positions(page)).toEqual([1, 2]);
   await expect(nodes(page).nth(0)).toContainText("UI");
-  await expect(nodes(page).nth(1)).toContainText("API");
+  await expect(nodes(page).nth(1)).toContainText("DB");
+  // UI and DB were never connected to each other, so the diagram says so instead of inventing a hop.
+  await expect(page.getByRole("button", { name: /^Hop / })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "2 nodes aren't connected." })).toBeVisible();
 });
 
 /**
@@ -171,17 +177,19 @@ test("US-303 AC2: removing a node with mappings lists them and needs a confirm",
   expect(calls.at(-1)).toContain("confirm=2");
 });
 
-test("US-303 AC2: moving a node with mappings lists them and needs a confirm", async ({ page }) => {
+test("US-2005: removing a connection with mappings lists them and needs a confirm", async ({ page }) => {
   await openFlow(page);
-  await fakeMappings(page, "**/api/flows/*/node-order*");
-  await page.getByRole("button", { name: "Move node 1 later" }).click();
-  const warning = page.getByRole("alert").filter({ hasText: "deletes 2 mappings" });
+  const calls = await fakeMappings(page, "**/api/flows/*/edges*");
+  await page.getByRole("button", { name: "Edit node 1" }).click();
+  const dialog = page.getByRole("dialog", { name: "Node 1" });
+  await dialog.getByRole("list", { name: "Sends data to" }).getByRole("button", { name: "Remove connection with 2. API" }).click();
+  const warning = dialog.getByRole("alert").filter({ hasText: "deletes 2 mappings" });
   await expect(warning).toBeVisible();
-  await expect(nodes(page).nth(0)).toContainText("UI"); // nothing moved yet
+  await expect(page.getByRole("button", { name: /^Hop / })).toHaveCount(2); // nothing removed yet
   await warning.getByRole("button", { name: "Yes, delete 2 mappings" }).click();
-  await expect(page.getByRole("status").getByText("Moved node 1 to position 2.")).toBeVisible();
-  await expect(nodes(page).nth(0)).toContainText("API");
-  await expect(nodes(page).nth(1)).toContainText("UI");
+  await expect(page.getByRole("status").getByText("Removed the connection UI to API.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Hop / })).toHaveText([/^Hop 2 to 3:/]);
+  expect(calls.at(-1)).toContain("confirm=2");
 });
 
 test("US-303: a viewer sees nodes but can't change them", async ({ page }) => {
@@ -195,7 +203,9 @@ test("US-303: a viewer sees nodes but can't change them", async ({ page }) => {
   await page.goto(url);
   await expect(nodes(page)).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Add node" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Edit node|^Move node/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Edit node|^Move node|^Connect from node/ })).toHaveCount(0);
+  // Hops still open their grids for reading.
+  await expect(page.getByRole("button", { name: /^Hop / })).toHaveCount(2);
 });
 
 test("US-303: flow page and node dialogs have no axe violations", async ({ page }) => {
@@ -208,6 +218,12 @@ test("US-303: flow page and node dialogs have no axe violations", async ({ page 
   await catalogueDataset(page, unique("orders"));
   await openFlow(page, { signedIn: true });
   await check("flow with node tools");
+  await page.getByRole("button", { name: "Edit node 2" }).click();
+  const nodeDrawer = page.getByRole("dialog", { name: "Node 2" });
+  await expect(nodeDrawer.getByRole("heading", { name: "Connections" })).toBeVisible();
+  await check("node drawer with connections");
+  await nodeDrawer.getByRole("button", { name: "Close" }).click();
+  await expect(nodeDrawer).toBeHidden();
   await page.getByRole("button", { name: "Add node" }).click();
   const dialog = page.getByRole("dialog", { name: "Add node" });
   await expect(dialog.getByRole("list", { name: "Matching datasets" })).toBeVisible();
