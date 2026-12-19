@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, apiCall, settleAnimations, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, settleAnimations, signIn, unique, editRow } from "./helpers";
 
 // US-401 (#23): map the fields of two adjacent nodes in a grid. Setup goes through the API;
 // the grid itself is driven like a user would, keyboard first.
@@ -42,6 +42,7 @@ const chips = (page: Page, target: string) => page.getByRole("list", { name: `So
 
 /** Pastes `text` into the focused element the way a browser does for Ctrl+V. */
 async function pasteInto(page: Page, target: string, text: string) {
+  await editRow(page, target);
   await cell(page, target).focus();
   await cell(page, target).evaluate((el, value) => {
     const data = new DataTransfer();
@@ -59,7 +60,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   // AC1: every field of node 2's dataset is a row, nested ones under their parent.
   const rows = grid(page).getByRole("rowheader");
   await expect(rows).toHaveText(["customer", "id", "name", "email", "status"]);
-  await expect(grid(page).getByRole("row", { name: /^id/ }).locator("code[title]")).toHaveAttribute("title", "customer.id");
+  await expect(grid(page).getByRole("row", { name: /^id/ }).locator("th code[title]")).toHaveAttribute("title", "customer.id");
   await expect(page.getByText("0 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
 
   // AC2: typing suggests node 1's fields; pick two. Saves are slowed down so the second pick
@@ -68,6 +69,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
     await new Promise((r) => setTimeout(r, 400));
     await route.continue();
   });
+  await editRow(page, "customer.name");
   await cell(page, "customer.name").fill("name");
   const options = page.getByRole("listbox", { name: "Source fields for customer.name" }).getByRole("option");
   await expect(options).toHaveText([/^first_name/, /^last_name/]);
@@ -80,6 +82,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   await expect(page.getByText("1 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
   await page.unroute(/\/mappings$/);
   // US-402: two sources make the row a concat, which waits for its rule before saving.
+  await editRow(page, "customer.name");
   await expect(transform(page, "customer.name")).toHaveValue("concat");
   await expect(page.getByText("Not saved: a concat mapping needs a rule.")).toBeVisible();
   await rule(page, "customer.name").fill("first_name + ' ' + last_name");
@@ -91,6 +94,7 @@ test("US-401 AC1+AC2: target fields are listed as a tree and each row picks one 
   await expect(chips(page, "customer.name")).toHaveText(["first_name", "last_name"]);
 
   // Back to direct: two sources don't fit, so it waits; Backspace drops one and it saves.
+  await editRow(page, "customer.name");
   await expect(rule(page, "customer.name")).toHaveValue("first_name + ' ' + last_name");
   await transform(page, "customer.name").selectOption("direct");
   await expect(page.getByText(/Not saved: a direct mapping takes one source field, not 2: use concat or expression/)).toBeVisible();
@@ -113,6 +117,7 @@ test("US-406 AC1+AC2: accept normalized-name suggestions only for unmapped rows"
   const apply = page.getByRole("button", { name: "Apply all 2 suggestions" });
   await expect(apply).toBeVisible();
   // Keep the existing email match; applying the remaining suggestion must not rewrite this row.
+  await editRow(page, "customer.email");
   await cell(page, "customer.email").fill("email");
   await cell(page, "customer.email").press("Enter");
   await expect(chips(page, "customer.email")).toHaveText(["email"]);
@@ -132,6 +137,7 @@ test("US-401 AC4: Tab moves down the grid and a pasted Excel column fills row by
   await expect(grid(page)).toBeVisible();
 
   // Type, Tab: the best match is taken and focus moves to the next row's source cell.
+  await editRow(page, "customer.id");
   await cell(page, "customer.id").fill("cust");
   await page.keyboard.press("Tab");
   await expect(cell(page, "customer.name")).toBeFocused();
@@ -152,6 +158,7 @@ test("US-401 AC4: Tab moves down the grid and a pasted Excel column fills row by
   // US-402: a two-field cell becomes a concat waiting for its rule, and the paste says so.
   await expect(page.getByRole("alert")).toContainText("customer.name: a concat mapping needs a rule. Finish it in its row to save it.");
   await expect(page.getByText("2 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
+  await editRow(page, "customer.name");
   await rule(page, "customer.name").fill("first + last");
   await rule(page, "customer.name").blur();
   await expect(page.getByText("3 of 4 target fields mapped (parent objects aren't counted).")).toBeVisible();
@@ -178,12 +185,14 @@ test("US-401: a three-node flow switches hops, and Used in opens the mapping on 
   await hops.nth(1).click();
   await expect(page).toHaveURL(new RegExp(`hop=${flow.nodes[2]?.id}`));
   await expect(grid(page).getByRole("rowheader")).toHaveText(["customer_key", "full_name"]);
+  await editRow(page, "full_name");
   await cell(page, "full_name").fill("customer.name");
   await cell(page, "full_name").press("Enter");
   await expect(chips(page, "full_name")).toHaveText(["customer.name"]);
 
   // Back on hop 1, map email so the source dataset has a usage.
   await hops.first().click();
+  await editRow(page, "customer.email");
   await cell(page, "customer.email").fill("email");
   await cell(page, "customer.email").press("Enter");
   await expect(chips(page, "customer.email")).toHaveText(["email"]);
@@ -201,6 +210,7 @@ test("US-401: the grid passes an axe scan and a node without a dataset says what
   await signIn(page, ADMIN.username, ADMIN.password);
   const { flow } = await seedFlow(page);
   await page.goto(`/flows/${flow.id}`);
+  await editRow(page, "customer.name");
   await cell(page, "customer.name").fill("name");
   await expect(page.getByRole("listbox", { name: "Source fields for customer.name" })).toBeVisible();
   await settleAnimations(page);
@@ -221,6 +231,7 @@ test("US-402 AC1: each mapping picks direct, concat, lookup, constant or express
   await page.goto(`/flows/${flow.id}`);
   await expect(grid(page)).toBeVisible();
 
+  await editRow(page, "customer.id");
   await expect(transform(page, "customer.id").getByRole("option")).toHaveText(["Direct", "Concat", "Lookup", "Constant", "Expression", "Not needed"]);
   await expect(transform(page, "customer.id")).toHaveValue("direct");
 
@@ -236,12 +247,14 @@ test("US-402 AC1: each mapping picks direct, concat, lookup, constant or express
   await expect(page.getByRole("status").getByText("Saved customer.id as lookup.")).toBeVisible();
 
   // Constant: no source at all; the source cell says so.
+  await editRow(page, "status");
   await rule(page, "status").fill("'ACTIVE'");
   await transform(page, "status").selectOption("constant");
   await expect(page.getByRole("status").getByText("Saved status as constant.")).toBeVisible();
   await expect(grid(page).getByRole("row", { name: /^status/ })).toContainText("No source: a constant");
 
   // Expression with a source.
+  await editRow(page, "customer.email");
   await cell(page, "customer.email").fill("email");
   await cell(page, "customer.email").press("Enter");
   await transform(page, "customer.email").selectOption("expression");
@@ -263,17 +276,23 @@ test("US-402 AC1: each mapping picks direct, concat, lookup, constant or express
 
   // Saved: a reload shows every type and rule.
   await page.reload();
+  await editRow(page, "customer.id");
   await expect(transform(page, "customer.id")).toHaveValue("lookup");
   await expect(rule(page, "customer.id")).toHaveValue("ref.customer_keys by customer_id");
+  await editRow(page, "status");
   await expect(transform(page, "status")).toHaveValue("constant");
   await expect(rule(page, "status")).toHaveValue("'ACTIVE'");
+  await editRow(page, "customer.email");
   await expect(transform(page, "customer.email")).toHaveValue("expression");
 
   // A server refusal shows on the row, and the grid goes back to what was saved.
   await page.route(/\/mappings$/, (route) => route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "status: a constant mapping needs a rule." }) }));
+  await editRow(page, "status");
   await rule(page, "status").fill("'X'");
   await rule(page, "status").press("Enter");
-  await expect(grid(page).getByRole("row", { name: /^status/ })).toContainText("status: a constant mapping needs a rule.");
+  // US-2003: the message is in the row's side panel; the row's status says the save failed.
+  await expect(page.getByRole("complementary", { name: "Edit mapping for status" })).toContainText("status: a constant mapping needs a rule.");
+  await expect(grid(page).getByRole("row", { name: /^status/ })).toContainText("Save failed");
   await expect(rule(page, "status")).toHaveValue("'ACTIVE'");
   await page.unroute(/\/mappings$/);
 
@@ -296,7 +315,9 @@ test("US-402: a direct mapping saved with two sources before types existed is fl
   });
   await page.goto(`/flows/${flow.id}`);
   await expect(chips(page, "customer.name")).toHaveText(["first_name", "last_name"]);
-  await expect(grid(page).getByRole("row", { name: /^name/ })).toContainText("Saved before types existed: a direct mapping takes one source.");
+  await editRow(page, "customer.name");
+  await expect(page.getByRole("complementary", { name: "Edit mapping for customer.name" })).toContainText("Saved before types existed: a direct mapping takes one source.");
+  await editRow(page, "customer.name");
   await transform(page, "customer.name").selectOption("concat");
   await expect(page.getByText("Not saved: a concat mapping needs a rule.")).toBeVisible();
 });
@@ -308,6 +329,7 @@ test("Review fixes: clearing, not needed, paste and Undo don't lose or save the 
   await expect(grid(page)).toBeVisible();
 
   // Removing the only source of a lookup clears the row, as on a direct row.
+  await editRow(page, "customer.id");
   await cell(page, "customer.id").fill("customer_id");
   await cell(page, "customer.id").press("Enter");
   await transform(page, "customer.id").selectOption("lookup");
@@ -316,9 +338,11 @@ test("Review fixes: clearing, not needed, paste and Undo don't lose or save the 
   await expect(page.getByRole("status").getByText("Saved customer.id as lookup.")).toBeVisible();
   await page.getByRole("button", { name: "Remove customer_id from customer.id" }).click();
   await expect(page.getByRole("status").getByText("Cleared customer.id.")).toBeVisible();
+  await editRow(page, "customer.id");
   await expect(transform(page, "customer.id")).toHaveValue("direct");
 
   // "Not needed" on a row with a rule asks for a reason instead of reusing the rule.
+  await editRow(page, "customer.email");
   await cell(page, "customer.email").fill("email");
   await cell(page, "customer.email").press("Enter");
   await transform(page, "customer.email").selectOption("expression");
@@ -334,10 +358,12 @@ test("Review fixes: clearing, not needed, paste and Undo don't lose or save the 
   await expect(transform(page, "customer.email")).toHaveValue("expression");
   await expect(rule(page, "customer.email")).toHaveValue("lower(email)");
   await page.reload();
+  await editRow(page, "customer.email");
   await expect(transform(page, "customer.email")).toHaveValue("expression");
   await expect(chips(page, "customer.email")).toHaveText(["email"]);
 
   // A pasted cell of separators only is blank (the mapping stays); a constant row is skipped and said.
+  await editRow(page, "status");
   await rule(page, "status").fill("'ACTIVE'");
   await transform(page, "status").selectOption("constant");
   await expect(page.getByRole("status").getByText("Saved status as constant.")).toBeVisible();
@@ -345,5 +371,6 @@ test("Review fixes: clearing, not needed, paste and Undo don't lose or save the 
   await expect(page.getByText("status: a constant takes no source fields, so this row was skipped")).toBeVisible();
   await page.reload();
   await expect(chips(page, "customer.email")).toHaveText(["email"]);
+  await editRow(page, "status");
   await expect(transform(page, "status")).toHaveValue("constant");
 });

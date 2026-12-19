@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, apiCall, settleAnimations, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, settleAnimations, signIn, unique, editRow } from "./helpers";
 
 // US-404 (#26): type and length warnings on a mapping. Setup goes through the API; the
 // mapping is picked in the grid like a user would.
@@ -43,6 +43,7 @@ const warnings = (page: Page, target: string) => page.getByRole("list", { name: 
 const chips = (page: Page, target: string) => page.getByRole("list", { name: `Sources of ${target}`, exact: true }).getByRole("listitem");
 
 async function pick(page: Page, target: string, source: string) {
+  await editRow(page, target);
   await cell(page, target).fill(source);
   await page.getByRole("option", { name: new RegExp(`^${source}`) }).click();
   await expect(page.getByRole("status").getByText(`Mapped ${target}.`)).toBeVisible();
@@ -68,6 +69,9 @@ test("US-404 AC1: varchar(50) into varchar(20) shows a length warning, and the m
   await expect(page.getByText("2 rows have a type or length warning.")).toBeVisible();
   await page.reload();
   await expect(chips(page, "email")).toHaveText(["email"]);
+  // US-2003: the row marks the warning; its text is in the row's side panel.
+  await expect(page.locator('tr[data-path="email"] .row-status')).toContainText("warning");
+  await editRow(page, "email");
   await expect(warnings(page, "email")).toHaveCount(1);
   await expect(page.getByText("3 of 3 target fields mapped.")).toBeVisible();
 
@@ -87,7 +91,7 @@ test("US-404: warnings pass an accessibility scan in light and dark themes", asy
   for (const theme of ["light", "dark"]) {
     await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
     await settleAnimations(page);
-    const results = await new AxeBuilder({ page }).include(".mapping-grid").include(".mapping-warnings__summary").analyze();
+    const results = await new AxeBuilder({ page }).include(".mapping-grid").include(".mapping-panel").include(".mapping-warnings__summary").analyze();
     expect(results.violations, theme).toEqual([]);
   }
 });
