@@ -721,6 +721,27 @@ As **any user**, I want one page listing every question so that I can work throu
 - A Questions page lists questions filterable by project, flow, system, owner and status; the home page count links to it. [API][UI]
 - Viewers can read questions; editors and admins can ask, answer and close them. [API]
 
+### US-2106 Update Excel/CSV import for question records — P1
+Issue [#242](https://github.com/shripathiraman/datamappinggen/issues/242).
+As a **BA**, I want bulk Excel/CSV mapping imports to respect question records so that re-importing a spreadsheet never wipes out question history.
+- Importing a row with `open_question = true` creates an `Open` question record (using the row's `note` as text, or a default fallback if blank) without duplicating an identical open question. [API]
+- Re-importing a row with `open_question = false` or blank never deletes or closes existing questions or history. [API]
+- Import template help text explains that `open_question` only adds a new open question and does not close existing ones. [API]
+
+### US-2107 Update Impact Report, sample data and flow cloning for question records — P1
+Issue [#243](https://github.com/shripathiraman/datamappinggen/issues/243).
+As a **BA**, I want Impact Report, sample data and flow cloning to work with the new question records so that every screen and workflow stays consistent.
+- Impact Report reads and filters open questions from the `question` table instead of `mapping.open_question`. [API][UI]
+- Sample data loader seeds real `Open` question records instead of boolean flags and cleans them up on sample removal. [API]
+- Cloning a flow explicitly defines and applies question handling (start the cloned flow with no copied questions, so review questions belong to their original flow). [API]
+
+### US-2108 Remove legacy mapping.open_question flag and write path — P1
+Issue [#244](https://github.com/shripathiraman/datamappinggen/issues/244).
+As a **maintainer**, I want to remove the deprecated `mapping.open_question` column and compatibility shim once Epic E21 is complete (Option B cleanup after Option A rollout) so that there is only one source of truth for open questions.
+- Remove the deprecated `mapping.open_question` database column via Alembic migration after all readers use the `question` table. [API]
+- Remove the writable `MappingRow.open_question` input field and any temporary derived compatibility shim in API responses. [API][UI]
+- Verify Impact Report, Home/Workspace, Flow page, Mapping grid, Import, Sample data and Global Search (US-2205) all read directly from `question`. [API][UI]
+
 ---
 
 ## E22 — Capture and lineage gaps (MVP2)

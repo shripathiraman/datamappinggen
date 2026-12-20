@@ -84,12 +84,12 @@ export function OpenQuestions({ flowId, nodes, refresh }: Props) {
             </p>
           )}
           {items && items.length === 0 && (
-            <p className="muted">No open questions. Flag a mapping row with "Open question" to track it here.</p>
+            <p className="muted">No open questions. Open a mapping row to ask a question and track it here.</p>
           )}
           {items && items.length > 0 && (
             <ul className="open-questions" aria-label="Open questions in this flow">
               {items.map((q) => (
-                <li key={q.mapping_id} className="open-questions__item">
+                <li key={q.question_id ?? q.mapping_id} className="open-questions__item">
                   <span>
                     <CircleHelp aria-hidden size={14} />{" "}
                     <Link
@@ -104,9 +104,10 @@ export function OpenQuestions({ flowId, nodes, refresh }: Props) {
                     <span className="muted">
                       {name(q.source_node_id)} to {name(q.target_node_id)}
                       {!q.mapped && " · not mapped yet"}
+                      {q.asked_by ? ` · ${q.asked_by.username}` : ""}
                     </span>
                   </span>
-                  {q.note && <p className="open-questions__note">{q.note}</p>}
+                  {(q.text ?? q.note) && <p className="open-questions__note">{q.text ?? q.note}</p>}
                 </li>
               ))}
             </ul>

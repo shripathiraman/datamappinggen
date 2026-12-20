@@ -6,7 +6,8 @@ import src.auth.models
 import src.catalogue.models
 import src.connections.models
 import src.mappings.models
-import src.projects.models  # noqa: F401
+import src.projects.models
+import src.questions.models  # noqa: F401
 from alembic import context
 from src.config import settings
 from src.database import Base

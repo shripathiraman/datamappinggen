@@ -1,5 +1,6 @@
 import { api } from "./client";
-import type { AuditInfo, FlowNode } from "./types";
+import type { QuestionStatus } from "./questions";
+import type { AuditActor, AuditInfo, FlowNode } from "./types";
 
 /** US-401: a field of a hop's source or target dataset. */
 export interface HopField {
@@ -75,8 +76,12 @@ export interface Mapping {
   rule: string | null;
   /** US-405: a free-text note on the row. */
   note: string | null;
-  /** US-405: flagged as an open question (listed under the flow's Open questions). */
+  /** US-405/US-2101: derived read-only flag; true when at least one Open question exists. */
   open_question: boolean;
+  /** US-2101: number of Open questions on this row. */
+  open_question_count?: number;
+  /** US-2101: total questions (open + history) on this row. */
+  question_count?: number;
   /** False for a row that only holds a note or an open question: its target is still unmapped. */
   mapped: boolean;
   /** US-404: computed by the API on every read and save. */
@@ -116,7 +121,7 @@ export interface MappingRow {
   open_question?: boolean;
 }
 
-/** US-405: a row of the flow flagged as an open question. */
+/** US-405/US-2101: an open question on a mapping row. */
 export interface OpenQuestion {
   mapping_id: string;
   source_node_id: string;
@@ -128,6 +133,12 @@ export interface OpenQuestion {
   note: string | null;
   mapped: boolean;
   updated_at: string;
+  question_id?: string | null;
+  text?: string | null;
+  status?: QuestionStatus | null;
+  answer?: string | null;
+  asked_by?: AuditActor | null;
+  asked_at?: string | null;
 }
 
 const hopPath = (flowId: string, sourceId: string, targetId: string) => `/flows/${flowId}/hops/${sourceId}/${targetId}`;

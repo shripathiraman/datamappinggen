@@ -22,6 +22,7 @@ import { completeness, flowEdges, selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
 import { Dialog } from "./Dialog";
 import { MappingImport } from "./MappingImport";
+import { RowQuestions } from "./RowQuestions";
 import { SensitiveBadge } from "./SensitiveBadge";
 
 /** Short node name for the hop picker: "2. POST /orders", or "2. API" before a dataset is linked. */
@@ -51,8 +52,8 @@ const isUnmapped = (v: RowValue) => v.transform_type === "direct" && v.source_fi
  */
 const noSourceText = (v: RowValue) =>
   isUnmapped(v) ? "Not mapped" : v.transform_type === "expression" ? "No source: an expression" : "No source picked yet";
-/** US-405: an unmapped row is only kept while it has a note or an open question. */
-const isEmpty = (m: Mapping) => isUnmapped(valueOf(m)) && !m.note && !m.open_question;
+/** US-405/US-2101: an unmapped row is only kept while it has a note, an open question, or question history. */
+const isEmpty = (m: Mapping) => isUnmapped(valueOf(m)) && !m.note && !m.open_question && (m.question_count ?? 0) === 0;
 /** A row's change in one save: its value (US-402) and/or its note and flag (US-405). */
 type RowChange = Partial<RowValue> & { note?: string | null; open_question?: boolean };
 const sameValue = (a: RowValue, b: RowValue) =>
@@ -210,6 +211,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   /** US-402: rows edited into a state that can't be saved yet (a concat with no rule). */
   const [drafts, setDrafts] = useState<Map<string, RowValue>>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [questionReload, setQuestionReload] = useState(0);
   const [saving, setSaving] = useState<Set<string>>(new Set());
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
   const [notice, setNotice] = useState<string | null>(null);
@@ -246,7 +248,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
     return () => {
       current = false;
     };
-  }, [canWrite, flowId, source.id, target.id, reload]);
+  }, [canWrite, flowId, source.id, target.id, reload, questionReload]);
 
   const rows = useMemo(() => (hop ? treeRows(hop.target_fields) : []), [hop]);
   const sourceById = useMemo(() => new Map((hop?.source_fields ?? []).map((f) => [f.id, f])), [hop]);
@@ -729,6 +731,10 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
             onFocused={() => setFocusRequest(null)}
             onEdit={(patch) => edit(selectedRow.field, patch)}
             onAnnotate={(patch) => annotate(selectedRow.field, patch)}
+            onQuestionChanged={() => {
+              setQuestionReload((n) => n + 1);
+              onSaved?.();
+            }}
             onDiscard={() => setDraft(selectedRow.field.id, null)}
             onPaste={(cells) => paste(selectedIndex, cells)}
             onTabNext={() => tabNext(selectedIndex)}
@@ -814,6 +820,7 @@ interface PanelProps {
   onFocused: () => void;
   onEdit: (patch: Partial<RowValue>) => void;
   onAnnotate: (patch: { note?: string | null; open_question?: boolean }) => void;
+  onQuestionChanged: () => void;
   onDiscard: () => void;
   onPaste: (cells: string[]) => void;
   onTabNext: () => boolean;
@@ -825,7 +832,7 @@ interface PanelProps {
  * US-2003: the selected row's editor. Transformation and rule, sources and note are edited here,
  * so each grid row stays one line. Esc (when nothing is being typed) goes back to the row.
  */
-function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onDiscard, onPaste, onTabNext, onCancel, onClose }: PanelProps) {
+function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose }: PanelProps) {
   const f = row.field;
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
@@ -909,6 +916,21 @@ function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWri
       <div className="mapping-panel__group">
         <p className="mapping-panel__label">Notes</p>
         <NoteCell field={f} note={mapping?.note ?? null} openQuestion={mapping?.open_question ?? false} readOnly={!canWrite} onChange={onAnnotate} />
+      </div>
+      <div className="mapping-panel__group">
+        <p className="mapping-panel__label">
+          Questions
+          {mapping && (mapping.question_count ?? 0) > 0 && (
+            <span className="muted" style={{ fontWeight: 400, marginLeft: "0.4rem" }}>
+              ({mapping.open_question_count ?? 0} open · {mapping.question_count} total)
+            </span>
+          )}
+        </p>
+        <RowQuestions
+          mappingId={mapping && !mapping.id.startsWith("draft:") ? mapping.id : null}
+          readOnly={!canWrite}
+          onChanged={onQuestionChanged}
+        />
       </div>
     </aside>
   );
@@ -1282,17 +1304,11 @@ function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) 
   };
   return (
     <div className="note-cell">
-      <button
-        type="button"
-        className="btn btn--ghost btn--sm note-cell__flag"
-        aria-pressed={openQuestion}
-        aria-label={`Open question on ${field.path}`}
-        title={openQuestion ? "Open question: press again once it is answered" : "Flag as an open question"}
-        onClick={() => onChange({ open_question: !openQuestion })}
-      >
-        <CircleHelp aria-hidden size={16} />
-        <span aria-hidden>Open question</span>
-      </button>
+      {openQuestion && (
+        <span className="tag tag--question" title="Close questions in the Questions section below to keep history">
+          <CircleHelp aria-hidden size={14} /> Open question
+        </span>
+      )}
       <input
         type="text"
         className="note-cell__input"
