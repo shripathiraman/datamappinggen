@@ -10,6 +10,16 @@ class QuestionStatus(StrEnum):
     WONT_FIX = "wont_fix"
 
 
+class QuestionTargetType(StrEnum):
+    """What record a question is attached to (US-2102)."""
+
+    MAPPING = "mapping"
+    HOP = "hop"
+    FLOW = "flow"
+    FIELD = "field"
+    DATASET = "dataset"
+
+
 RESOLVED_STATUSES = frozenset(
     {QuestionStatus.ANSWERED, QuestionStatus.CLOSED, QuestionStatus.WONT_FIX}
 )

@@ -228,6 +228,8 @@ function FlowDetail({ flowId }: { flowId: string }) {
                 <OpenQuestions
                   flowId={flow.id}
                   nodes={flow.nodes}
+                  edges={flow.edges}
+                  canWrite={canWrite}
                   // Node moves, relinks and removals can delete mappings too.
                   refresh={`${mappingSaves}:${flow.nodes.map((n) => `${n.id}@${n.dataset_id}`).join()}`}
                 />

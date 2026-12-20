@@ -1,5 +1,5 @@
 import { api } from "./client";
-import type { QuestionStatus } from "./questions";
+import type { QuestionStatus, QuestionTargetType } from "./questions";
 import type { AuditActor, AuditInfo, FlowNode } from "./types";
 
 /** US-401: a field of a hop's source or target dataset. */
@@ -121,15 +121,19 @@ export interface MappingRow {
   open_question?: boolean;
 }
 
-/** US-405/US-2101: an open question on a mapping row. */
+/** US-405/US-2101/US-2102: an open question visible in a flow (row, hop, flow, field, or dataset). */
 export interface OpenQuestion {
-  mapping_id: string;
-  source_node_id: string;
-  target_node_id: string;
+  target_type?: QuestionTargetType;
+  mapping_id: string | null;
+  source_node_id: string | null;
+  target_node_id: string | null;
   /** Position of the hop's target node. */
   target_position: number;
-  target_field_id: string;
+  target_field_id: string | null;
   target_path: string;
+  field_id?: string | null;
+  dataset_id?: string | null;
+  target_label?: string | null;
   note: string | null;
   mapped: boolean;
   updated_at: string;

@@ -12,7 +12,7 @@ from src.mappings.constants import (
 )
 from src.mappings.fit import WarningKind
 from src.projects.schemas import NodeOut
-from src.questions.constants import QuestionStatus
+from src.questions.constants import QuestionStatus, QuestionTargetType
 from src.schemas import CustomModel
 
 
@@ -130,16 +130,21 @@ class HopSave(CustomModel):
 
 
 class OpenQuestion(CustomModel):
-    """US-405/US-2101: an open question on a mapping row, for the flow's Open questions list."""
+    """US-405/US-2101/US-2102: an open question visible in a flow (row, hop, flow, field,
+    or dataset)."""
 
-    mapping_id: uuid.UUID
-    source_node_id: uuid.UUID
-    target_node_id: uuid.UUID
-    target_position: int = Field(description="Position of the hop's target node")
-    target_field_id: uuid.UUID
-    target_path: str
+    target_type: QuestionTargetType = QuestionTargetType.MAPPING
+    mapping_id: uuid.UUID | None = None
+    source_node_id: uuid.UUID | None = None
+    target_node_id: uuid.UUID | None = None
+    target_position: int = Field(default=0, description="Position of the hop's target node")
+    target_field_id: uuid.UUID | None = None
+    target_path: str = ""
+    field_id: uuid.UUID | None = None
+    dataset_id: uuid.UUID | None = None
+    target_label: str | None = None
     note: str | None
-    mapped: bool
+    mapped: bool = False
     updated_at: datetime
     # US-2101 fields populated from the `question` table
     question_id: uuid.UUID | None = None

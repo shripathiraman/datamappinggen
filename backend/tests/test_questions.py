@@ -156,3 +156,105 @@ async def test_question_permissions_and_validation(admin: AsyncClient, login_as:
     assert (
         await viewer.patch(f"/api/questions/{q['id']}", json={"status": "closed"})
     ).status_code == 403
+
+
+async def test_questions_on_flow_hop_field_and_dataset(
+    admin: AsyncClient, login_as: LoginAs
+) -> None:
+    """US-2102 AC1 & AC2: questions attach to flow, hop, field, or dataset; field and dataset
+    questions appear in every flow that uses them."""
+    c1 = await chain(admin, name="Flow One")
+    c2 = await chain(admin, name="Flow Two")
+    # Link c1's API dataset into c2's node 1 so both flows share c1's API dataset & fields.
+    shared_ds = c1.datasets[1]
+    shared_field_id = c1.fields[1]["order.email"]
+    r = await admin.patch(f"/api/nodes/{c2.nodes[1]}", json={"dataset_id": shared_ds["id"]})
+    assert r.status_code == 200, r.text
+
+    # Unrelated flow (does NOT use shared_ds)
+    c3 = await chain(admin, name="Flow Three")
+
+    # 1. Flow-level question on c1
+    r = await admin.post(
+        f"/api/flows/{c1.flow['id']}/questions",
+        json={"text": "Is this flow real-time or batch?"},
+    )
+    assert r.status_code == 201, r.text
+    q_flow = r.json()
+    assert q_flow["target_type"] == "flow"
+    assert q_flow["flow_id"] == c1.flow["id"]
+
+    # 2. Hop-level question on c1 hop 0
+    r = await admin.post(
+        f"{c1.hop(0)}/questions",
+        json={"text": "Filter out soft-deleted records on this hop?"},
+    )
+    assert r.status_code == 201, r.text
+    q_hop = r.json()
+    assert q_hop["target_type"] == "hop"
+    assert q_hop["source_node_id"] == c1.nodes[0]
+    assert q_hop["target_node_id"] == c1.nodes[1]
+
+    # 3. Dataset-level question on shared_ds
+    r = await admin.post(
+        f"/api/datasets/{shared_ds['id']}/questions",
+        json={"text": "Who owns the shared Orders API contract?"},
+    )
+    assert r.status_code == 201, r.text
+    q_ds = r.json()
+    assert q_ds["target_type"] == "dataset"
+    assert q_ds["dataset_id"] == shared_ds["id"]
+
+    # 4. Field-level question on shared_field_id
+    r = await admin.post(
+        f"/api/fields/{shared_field_id}/questions",
+        json={"text": "Can order.email contain uppercase letters?"},
+    )
+    assert r.status_code == 201, r.text
+    q_field = r.json()
+    assert q_field["target_type"] == "field"
+    assert q_field["field_id"] == shared_field_id
+
+    # Listing by target returns each target's own questions
+    assert len((await admin.get(f"/api/flows/{c1.flow['id']}/questions")).json()) == 1
+    assert len((await admin.get(f"{c1.hop(0)}/questions")).json()) == 1
+    assert len((await admin.get(f"/api/datasets/{shared_ds['id']}/questions")).json()) == 1
+    assert len((await admin.get(f"/api/fields/{shared_field_id}/questions")).json()) == 1
+
+    # c1 sees all 4 open questions (hop, flow, field, dataset)
+    oq1 = (await admin.get(f"/api/flows/{c1.flow['id']}/open-questions")).json()
+    assert {q["question_id"] for q in oq1} == {q_flow["id"], q_hop["id"], q_ds["id"], q_field["id"]}
+
+    # c2 ALSO sees the shared field & dataset questions (and NOT c1's flow/hop questions)
+    oq2 = (await admin.get(f"/api/flows/{c2.flow['id']}/open-questions")).json()
+    assert {q["question_id"] for q in oq2} == {q_ds["id"], q_field["id"]}
+
+    # c3 does NOT use shared_ds, so it sees none of them
+    oq3 = (await admin.get(f"/api/flows/{c3.flow['id']}/open-questions")).json()
+    assert oq3 == []
+
+    # Closing the shared dataset question removes it from both flows while keeping history
+    r = await admin.patch(
+        f"/api/questions/{q_ds['id']}",
+        json={"answer": "Checkout platform team.", "status": "closed"},
+    )
+    assert r.status_code == 200
+    oq2_after = (await admin.get(f"/api/flows/{c2.flow['id']}/open-questions")).json()
+    assert {q["question_id"] for q in oq2_after} == {q_field["id"]}
+    ds_history = (await admin.get(f"/api/datasets/{shared_ds['id']}/questions")).json()
+    assert len(ds_history) == 1
+    assert ds_history[0]["status"] == "closed"
+
+    # Viewer can read, cannot create
+    viewer = await login_as("viewer")
+    assert (await viewer.get(f"/api/datasets/{shared_ds['id']}/questions")).status_code == 200
+    assert (
+        await viewer.post(f"/api/datasets/{shared_ds['id']}/questions", json={"text": "No"})
+    ).status_code == 403
+    assert (
+        await viewer.post(f"/api/fields/{shared_field_id}/questions", json={"text": "No"})
+    ).status_code == 403
+    assert (
+        await viewer.post(f"/api/flows/{c1.flow['id']}/questions", json={"text": "No"})
+    ).status_code == 403
+    assert (await viewer.post(f"{c1.hop(0)}/questions", json={"text": "No"})).status_code == 403

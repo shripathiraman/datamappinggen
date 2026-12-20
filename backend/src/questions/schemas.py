@@ -4,7 +4,12 @@ from datetime import datetime
 from pydantic import Field, field_validator
 
 from src.audit import AuditActor, AuditInfo
-from src.questions.constants import MAX_ANSWER_LENGTH, MAX_QUESTION_LENGTH, QuestionStatus
+from src.questions.constants import (
+    MAX_ANSWER_LENGTH,
+    MAX_QUESTION_LENGTH,
+    QuestionStatus,
+    QuestionTargetType,
+)
 from src.schemas import CustomModel
 
 
@@ -38,7 +43,14 @@ class QuestionUpdate(CustomModel):
 
 class QuestionOut(CustomModel):
     id: uuid.UUID
-    mapping_id: uuid.UUID
+    target_type: QuestionTargetType = QuestionTargetType.MAPPING
+    mapping_id: uuid.UUID | None = None
+    flow_id: uuid.UUID | None = None
+    source_node_id: uuid.UUID | None = None
+    target_node_id: uuid.UUID | None = None
+    field_id: uuid.UUID | None = None
+    dataset_id: uuid.UUID | None = None
+    target_label: str | None = None
     text: str
     status: QuestionStatus
     answer: str | None

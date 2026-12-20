@@ -16,7 +16,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from src.audit import AuditActor, load_audit_info
 from src.auth.models import User
-from src.catalogue.models import Field
+from src.catalogue.models import Dataset, Field
 from src.mappings.constants import NEEDS_RULE, NEEDS_SOURCE, NO_SOURCE, TransformType
 from src.mappings.exceptions import InvalidMapping, NotAdjacent
 from src.mappings.fit import FieldType, WarningKind, mapping_warnings, read_type
@@ -34,7 +34,7 @@ from src.mappings.schemas import (
 from src.projects.exceptions import FlowNotFound, NodeNotFound
 from src.projects.models import Flow, FlowEdge, FlowNode
 from src.projects.nodes import node_outs
-from src.questions.constants import QuestionStatus
+from src.questions.constants import QuestionStatus, QuestionTargetType
 from src.questions.models import Question
 from src.questions.service import question_counts_for_mappings
 
@@ -460,12 +460,14 @@ async def write_hop(
 
 
 async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuestion]:
-    """US-405/US-2101: the flow's open questions from the ``question`` table, in chain order.
+    """US-405/US-2101/US-2102: all open questions visible in a flow — mapping rows, hops,
+    the flow itself, plus shared catalogue datasets and fields used by nodes in the flow.
 
     Option A compatibility: rows still using the legacy ``mapping.open_question`` flag with no
     ``question`` records yet are also included until US-2108 removes the flag.
     """
-    if await db.scalar(select(Flow.id).where(Flow.id == flow_id)) is None:
+    flow = await db.get(Flow, flow_id)
+    if flow is None:
         raise FlowNotFound()
     source_count = (
         select(func.count())
@@ -473,7 +475,10 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         .correlate(Mapping)
         .scalar_subquery()
     )
-    rows = await db.execute(
+    items: list[OpenQuestion] = []
+
+    # 1. Mapping-row questions in this flow
+    mapping_rows = await db.execute(
         select(
             Question,
             Mapping,
@@ -487,17 +492,23 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         .join(FlowNode, FlowNode.id == Mapping.target_node_id)
         .join(Field, Field.id == Mapping.target_field_id)
         .outerjoin(User, User.id == Question.asked_by_id)
-        .where(Mapping.flow_id == flow_id, Question.status == QuestionStatus.OPEN.value)
+        .where(
+            Question.target_type == QuestionTargetType.MAPPING.value,
+            Mapping.flow_id == flow_id,
+            Question.status == QuestionStatus.OPEN.value,
+        )
         .order_by(FlowNode.position, Field.path, Question.asked_at, Question.id)
     )
-    items = [
+    items.extend(
         OpenQuestion(
+            target_type=QuestionTargetType.MAPPING,
             mapping_id=m.id,
             source_node_id=m.source_node_id,
             target_node_id=m.target_node_id,
             target_position=position,
             target_field_id=m.target_field_id,
             target_path=path,
+            target_label=path,
             note=q.text,
             mapped=is_mapped(m.transform_type, count),
             updated_at=q.updated_at,
@@ -508,8 +519,10 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
             asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
             asked_at=q.asked_at,
         )
-        for q, m, position, path, count, uid, uname in rows.all()
-    ]
+        for q, m, position, path, count, uid, uname in mapping_rows.all()
+    )
+
+    # 2. Legacy Option A fallback (mapping.open_question=true with no question rows yet)
     has_any_question = (
         select(Question.id).where(Question.mapping_id == Mapping.id).correlate(Mapping).exists()
     )
@@ -522,17 +535,177 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
     )
     items.extend(
         OpenQuestion(
+            target_type=QuestionTargetType.MAPPING,
             mapping_id=m.id,
             source_node_id=m.source_node_id,
             target_node_id=m.target_node_id,
             target_position=position,
             target_field_id=m.target_field_id,
             target_path=path,
+            target_label=path,
             note=m.note,
             mapped=is_mapped(m.transform_type, count),
             updated_at=m.updated_at,
         )
         for m, position, path, count in legacy_rows.all()
     )
-    items.sort(key=lambda oq: (oq.target_position, oq.target_path, str(oq.mapping_id)))
+
+    # 3. Flow-level questions
+    flow_rows = await db.execute(
+        select(Question, User.id, User.username)
+        .outerjoin(User, User.id == Question.asked_by_id)
+        .where(
+            Question.target_type == QuestionTargetType.FLOW.value,
+            Question.flow_id == flow_id,
+            Question.status == QuestionStatus.OPEN.value,
+        )
+        .order_by(Question.asked_at, Question.id)
+    )
+    items.extend(
+        OpenQuestion(
+            target_type=QuestionTargetType.FLOW,
+            target_position=0,
+            target_path="",
+            target_label=flow.name,
+            note=q.text,
+            mapped=False,
+            updated_at=q.updated_at,
+            question_id=q.id,
+            text=q.text,
+            status=QuestionStatus(q.status),
+            answer=q.answer,
+            asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
+            asked_at=q.asked_at,
+        )
+        for q, uid, uname in flow_rows.all()
+    )
+
+    # 4. Hop-level questions
+    hop_rows = await db.execute(
+        select(Question, User.id, User.username)
+        .outerjoin(User, User.id == Question.asked_by_id)
+        .where(
+            Question.target_type == QuestionTargetType.HOP.value,
+            Question.flow_id == flow_id,
+            Question.status == QuestionStatus.OPEN.value,
+        )
+        .order_by(Question.asked_at, Question.id)
+    )
+    hop_data = hop_rows.all()
+    if hop_data:
+        node_pos = {
+            nid: pos
+            for nid, pos in (
+                await db.execute(
+                    select(FlowNode.id, FlowNode.position).where(FlowNode.flow_id == flow_id)
+                )
+            ).all()
+        }
+        items.extend(
+            OpenQuestion(
+                target_type=QuestionTargetType.HOP,
+                source_node_id=q.source_node_id,
+                target_node_id=q.target_node_id,
+                target_position=node_pos.get(q.target_node_id, 0) if q.target_node_id else 0,
+                target_path="",
+                target_label=(
+                    f"Hop {node_pos.get(q.source_node_id, '?')}"
+                    f" → {node_pos.get(q.target_node_id, '?')}"
+                ),
+                note=q.text,
+                mapped=False,
+                updated_at=q.updated_at,
+                question_id=q.id,
+                text=q.text,
+                status=QuestionStatus(q.status),
+                answer=q.answer,
+                asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
+                asked_at=q.asked_at,
+            )
+            for q, uid, uname in hop_data
+        )
+
+    # 5. Shared catalogue datasets & fields linked to any node in this flow
+    flow_dataset_ids = select(FlowNode.dataset_id).where(
+        FlowNode.flow_id == flow_id, FlowNode.dataset_id.is_not(None)
+    )
+    ds_rows = await db.execute(
+        select(Question, Dataset.name, User.id, User.username)
+        .join(Dataset, Dataset.id == Question.dataset_id)
+        .outerjoin(User, User.id == Question.asked_by_id)
+        .where(
+            Question.target_type == QuestionTargetType.DATASET.value,
+            Question.dataset_id.in_(flow_dataset_ids),
+            Question.status == QuestionStatus.OPEN.value,
+        )
+        .order_by(Dataset.name, Question.asked_at, Question.id)
+    )
+    items.extend(
+        OpenQuestion(
+            target_type=QuestionTargetType.DATASET,
+            dataset_id=q.dataset_id,
+            target_position=0,
+            target_path="",
+            target_label=ds_name,
+            note=q.text,
+            mapped=False,
+            updated_at=q.updated_at,
+            question_id=q.id,
+            text=q.text,
+            status=QuestionStatus(q.status),
+            answer=q.answer,
+            asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
+            asked_at=q.asked_at,
+        )
+        for q, ds_name, uid, uname in ds_rows.all()
+    )
+
+    field_rows = await db.execute(
+        select(Question, Field.path, Dataset.name, Dataset.id, User.id, User.username)
+        .join(Field, Field.id == Question.field_id)
+        .join(Dataset, Dataset.id == Field.dataset_id)
+        .outerjoin(User, User.id == Question.asked_by_id)
+        .where(
+            Question.target_type == QuestionTargetType.FIELD.value,
+            Field.dataset_id.in_(flow_dataset_ids),
+            Question.status == QuestionStatus.OPEN.value,
+        )
+        .order_by(Dataset.name, Field.path, Question.asked_at, Question.id)
+    )
+    items.extend(
+        OpenQuestion(
+            target_type=QuestionTargetType.FIELD,
+            field_id=q.field_id,
+            dataset_id=ds_id,
+            target_position=0,
+            target_path=f_path,
+            target_label=f"{ds_name}.{f_path}",
+            note=q.text,
+            mapped=False,
+            updated_at=q.updated_at,
+            question_id=q.id,
+            text=q.text,
+            status=QuestionStatus(q.status),
+            answer=q.answer,
+            asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
+            asked_at=q.asked_at,
+        )
+        for q, f_path, ds_name, ds_id, uid, uname in field_rows.all()
+    )
+
+    order = {
+        QuestionTargetType.MAPPING: 0,
+        QuestionTargetType.HOP: 1,
+        QuestionTargetType.FLOW: 2,
+        QuestionTargetType.FIELD: 3,
+        QuestionTargetType.DATASET: 4,
+    }
+    items.sort(
+        key=lambda oq: (
+            order.get(oq.target_type, 9),
+            oq.target_position,
+            oq.target_path,
+            str(oq.question_id or oq.mapping_id),
+        )
+    )
     return items
