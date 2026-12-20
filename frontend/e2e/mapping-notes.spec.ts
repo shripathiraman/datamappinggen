@@ -86,8 +86,9 @@ test("US-405/US-2101: questions are recorded on rows, shown in the Open question
   await askInput(page).fill("Which team defines segment codes?");
   await askBtn(page).click();
   await expect(rowQuestions(page).getByText("Which team defines segment codes?")).toBeVisible();
-  await expect(page.getByText("1 of 3 target fields mapped. 33% complete.")).toBeVisible();
-  await expect(hop(page)).toContainText("1 / 3");
+  // US-2104: customer_id has an Open question, so it does not count as mapped until resolved.
+  await expect(page.getByText("0 of 3 target fields mapped. 0% complete.")).toBeVisible();
+  await expect(hop(page)).toContainText("0 / 3");
 
   await expect(badge(page)).toHaveAccessibleName("Open questions 2");
   await showQuestions(page);
@@ -106,7 +107,7 @@ test("US-405/US-2101: questions are recorded on rows, shown in the Open question
   await editRow(page, "segment");
   await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
   await expect(rowQuestions(page).getByText("Which team defines segment codes?")).toBeVisible();
-  await expect(hop(page)).toContainText("1 / 3");
+  await expect(hop(page)).toContainText("0 / 3");
   await showQuestions(page);
   await expect(openList(page).getByRole("listitem")).toHaveCount(2);
   await openList(page).getByRole("link", { name: "segment" }).click();

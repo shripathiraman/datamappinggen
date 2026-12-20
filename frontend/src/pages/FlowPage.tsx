@@ -14,6 +14,8 @@ import {
 } from "react-router";
 import { ChevronDown, ChevronUp, Download } from "lucide-react";
 import { api, errorText } from "../api/client";
+import { hopApi, type OpenQuestion } from "../api/mappings";
+import { QUESTION_TARGET_LABELS } from "../api/questions";
 import {
   FLOW_STATUS_LABEL,
   type Flow,
@@ -591,17 +593,26 @@ function openHopText({ source, target, hop }: OpenHops[number]): string {
 function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** US-403 AC3: hops still incomplete when the user asked for done; set = waiting for a confirm. */
+  /** US-403 AC3 / US-2104: hops still incomplete or open questions when asking for done. */
   const [openHops, setOpenHops] = useState<OpenHops | null>(null);
+  const [openQs, setOpenQs] = useState<OpenQuestion[] | null>(null);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const text = (k: string) => String(f.get(k) ?? "").trim() || null;
-    if (f.get("status") === "done" && flow.status !== "done" && openHops === null) {
-      const open = incompleteHops(flow.nodes, flow.hops, flowEdges(flow));
-      if (open.length) {
-        setOpenHops(open);
+    if (f.get("status") === "done" && flow.status !== "done" && openHops === null && openQs === null) {
+      const incomplete = incompleteHops(flow.nodes, flow.hops, flowEdges(flow));
+      let questions: OpenQuestion[];
+      try {
+        questions = await hopApi.openQuestions(flow.id);
+      } catch (err) {
+        setError(errorText(err));
+        return;
+      }
+      if (incomplete.length || questions.length) {
+        setOpenHops(incomplete);
+        setOpenQs(questions);
         return;
       }
     }
@@ -651,7 +662,10 @@ function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
         name="status"
         defaultValue={flow.status}
         hint="Done is a label for the team, not an approval."
-        onChange={() => setOpenHops(null)}
+        onChange={() => {
+          setOpenHops(null);
+          setOpenQs(null);
+        }}
       >
         {(Object.keys(FLOW_STATUS_LABEL) as FlowStatus[]).map((s) => (
           <option key={s} value={s}>
@@ -659,31 +673,61 @@ function FlowForm({ flow, onDone }: { flow: Flow; onDone: (f: Flow) => void }) {
           </option>
         ))}
       </SelectField>
-      {openHops && (
+      {(openHops || openQs) && (
         <div className="alert alert--warn" role="alert">
-          <p>
-            {openHops.length === 1
-              ? "1 hop is not complete"
-              : `${openHops.length} hops are not complete`}
-            . Every target field should be mapped or marked not needed.
-          </p>
-          <ul>
-            {openHops.map((h) => (
-              <li key={h.target.id}>{openHopText(h)}</li>
-            ))}
-          </ul>
+          {openHops && openHops.length > 0 && (
+            <>
+              <p>
+                {openHops.length === 1
+                  ? "1 hop is not complete"
+                  : `${openHops.length} hops are not complete`}
+                . Every target field should be mapped or marked not needed.
+              </p>
+              <ul>
+                {openHops.map((h) => (
+                  <li key={h.target.id}>{openHopText(h)}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {openQs && openQs.length > 0 && (
+            <>
+              <p>
+                {openQs.length === 1
+                  ? "1 open question is still unresolved"
+                  : `${openQs.length} open questions are still unresolved`}
+                :
+              </p>
+              <ul>
+                {openQs.map((q) => {
+                  const kind = q.target_type ?? "mapping";
+                  const key = q.question_id ?? q.mapping_id ?? `${kind}:${q.target_label}`;
+                  return (
+                    <li key={key}>
+                      <strong>{QUESTION_TARGET_LABELS[kind]}</strong>
+                      {q.target_label || q.target_path ? ` (${q.target_label ?? q.target_path})` : ""}:{" "}
+                      {q.text ?? q.note ?? "Open question"}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
           <p>Mark the flow done anyway?</p>
         </div>
       )}
       <div className="actions">
         <button type="submit" className="btn btn--primary" disabled={busy}>
-          {busy ? "Saving…" : openHops ? "Mark done anyway" : "Save changes"}
+          {busy ? "Saving…" : openHops || openQs ? "Mark done anyway" : "Save changes"}
         </button>
-        {openHops && (
+        {(openHops || openQs) && (
           <button
             type="button"
             className="btn btn--secondary"
-            onClick={() => setOpenHops(null)}
+            onClick={() => {
+              setOpenHops(null);
+              setOpenQs(null);
+            }}
           >
             Keep editing
           </button>
