@@ -25,6 +25,88 @@ async def create_mapping_question(
     return await service.create_mapping_question(db, mapping_id, body, user.id)
 
 
+@router.get("/flows/{flow_id}/questions", response_model=list[QuestionOut])
+async def list_flow_questions(
+    flow_id: uuid.UUID, _: CurrentUser, db: DbSession
+) -> list[QuestionOut]:
+    """US-2102: list all flow-level questions."""
+    return await service.list_flow_questions(db, flow_id)
+
+
+@router.post("/flows/{flow_id}/questions", response_model=QuestionOut, status_code=201)
+async def create_flow_question(
+    flow_id: uuid.UUID, body: QuestionCreate, user: Writer, db: DbSession
+) -> QuestionOut:
+    """US-2102: ask a new question about a whole flow."""
+    return await service.create_flow_question(db, flow_id, body, user.id)
+
+
+@router.get(
+    "/flows/{flow_id}/hops/{source_node_id}/{target_node_id}/questions",
+    response_model=list[QuestionOut],
+)
+async def list_hop_questions(
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    _: CurrentUser,
+    db: DbSession,
+) -> list[QuestionOut]:
+    """US-2102: list all questions attached to a hop."""
+    return await service.list_hop_questions(db, flow_id, source_node_id, target_node_id)
+
+
+@router.post(
+    "/flows/{flow_id}/hops/{source_node_id}/{target_node_id}/questions",
+    response_model=QuestionOut,
+    status_code=201,
+)
+async def create_hop_question(
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    body: QuestionCreate,
+    user: Writer,
+    db: DbSession,
+) -> QuestionOut:
+    """US-2102: ask a new question about a hop."""
+    return await service.create_hop_question(
+        db, flow_id, source_node_id, target_node_id, body, user.id
+    )
+
+
+@router.get("/fields/{field_id}/questions", response_model=list[QuestionOut])
+async def list_field_questions(
+    field_id: uuid.UUID, _: CurrentUser, db: DbSession
+) -> list[QuestionOut]:
+    """US-2102: list all questions attached to a catalogue field."""
+    return await service.list_field_questions(db, field_id)
+
+
+@router.post("/fields/{field_id}/questions", response_model=QuestionOut, status_code=201)
+async def create_field_question(
+    field_id: uuid.UUID, body: QuestionCreate, user: Writer, db: DbSession
+) -> QuestionOut:
+    """US-2102: ask a new question about a catalogue field."""
+    return await service.create_field_question(db, field_id, body, user.id)
+
+
+@router.get("/datasets/{dataset_id}/questions", response_model=list[QuestionOut])
+async def list_dataset_questions(
+    dataset_id: uuid.UUID, _: CurrentUser, db: DbSession
+) -> list[QuestionOut]:
+    """US-2102: list all questions attached to a catalogue dataset."""
+    return await service.list_dataset_questions(db, dataset_id)
+
+
+@router.post("/datasets/{dataset_id}/questions", response_model=QuestionOut, status_code=201)
+async def create_dataset_question(
+    dataset_id: uuid.UUID, body: QuestionCreate, user: Writer, db: DbSession
+) -> QuestionOut:
+    """US-2102: ask a new question about a catalogue dataset."""
+    return await service.create_dataset_question(db, dataset_id, body, user.id)
+
+
 @router.patch("/questions/{question_id}", response_model=QuestionOut)
 async def update_question(
     question_id: uuid.UUID, body: QuestionUpdate, user: Writer, db: DbSession

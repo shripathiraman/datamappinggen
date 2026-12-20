@@ -4,11 +4,13 @@ import { errorText } from "../api/client";
 import {
   QUESTION_STATUS_LABELS,
   questionApi,
+  targetKey,
   type Question,
   type QuestionStatus,
+  type QuestionTarget,
 } from "../api/questions";
 
-interface Props {
+interface RowProps {
   mappingId: string | null;
   readOnly: boolean;
   onChanged: () => void;
@@ -25,7 +27,7 @@ function shortDate(iso: string): string {
  * US-2101: first-class questions on a mapping row. Closing or answering keeps the question
  * and its answer visible as history on the row — it is never deleted by un-ticking.
  */
-export function RowQuestions({ mappingId, readOnly, onChanged }: Props) {
+export function RowQuestions({ mappingId, readOnly, onChanged }: RowProps) {
   if (!mappingId) {
     return (
       <p className="muted" style={{ fontSize: "0.85rem", margin: 0 }}>
@@ -33,17 +35,52 @@ export function RowQuestions({ mappingId, readOnly, onChanged }: Props) {
       </p>
     );
   }
-  return <MappingQuestions key={mappingId} mappingId={mappingId} readOnly={readOnly} onChanged={onChanged} />;
+  return (
+    <QuestionsList
+      target={{ type: "mapping", id: mappingId }}
+      readOnly={readOnly}
+      placeholder="Ask a question about this row…"
+      onChanged={onChanged}
+    />
+  );
 }
 
-function MappingQuestions({
-  mappingId,
+/**
+ * US-2102: reusable questions list for any target (mapping row, hop, flow, catalogue field,
+ * or dataset).
+ */
+export function QuestionsList({
+  target,
   readOnly,
+  placeholder = "Ask a question…",
   onChanged,
 }: {
-  mappingId: string;
+  target: QuestionTarget;
   readOnly: boolean;
-  onChanged: () => void;
+  placeholder?: string;
+  onChanged?: () => void;
+}) {
+  return (
+    <TargetQuestions
+      key={targetKey(target)}
+      target={target}
+      readOnly={readOnly}
+      placeholder={placeholder}
+      onChanged={onChanged}
+    />
+  );
+}
+
+function TargetQuestions({
+  target,
+  readOnly,
+  placeholder,
+  onChanged,
+}: {
+  target: QuestionTarget;
+  readOnly: boolean;
+  placeholder: string;
+  onChanged?: () => void;
 }) {
   const [items, setItems] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,7 +90,7 @@ function MappingQuestions({
 
   useEffect(() => {
     let active = true;
-    questionApi.listForMapping(mappingId).then(
+    questionApi.list(target).then(
       (rows) => {
         if (!active) return;
         setItems(rows);
@@ -69,7 +106,9 @@ function MappingQuestions({
     return () => {
       active = false;
     };
-  }, [mappingId]);
+    // Keyed by targetKey(target) in parent wrapper so target identity changes remount cleanly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function ask() {
     const trimmed = newText.trim();
@@ -77,10 +116,10 @@ function MappingQuestions({
     setSaving(true);
     setError(null);
     try {
-      const created = await questionApi.create(mappingId, trimmed);
+      const created = await questionApi.create(target, trimmed);
       setItems((prev) => [created, ...prev]);
       setNewText("");
-      onChanged();
+      onChanged?.();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -93,7 +132,7 @@ function MappingQuestions({
     try {
       const updated = await questionApi.update(question.id, patch);
       setItems((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
-      onChanged();
+      onChanged?.();
     } catch (e) {
       setError(errorText(e));
     }
@@ -112,7 +151,7 @@ function MappingQuestions({
             className="note-cell__input"
             rows={2}
             aria-label="Ask a question"
-            placeholder="Ask a question about this row…"
+            placeholder={placeholder}
             maxLength={4000}
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
@@ -139,7 +178,7 @@ function MappingQuestions({
       {loading && items.length === 0 && <p className="muted">Loading questions…</p>}
       {!loading && items.length === 0 && (
         <p className="muted" style={{ fontSize: "0.85rem", margin: 0 }}>
-          No questions recorded for this row yet.
+          No questions recorded yet.
         </p>
       )}
       {items.length > 0 && (

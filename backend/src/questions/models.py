@@ -1,7 +1,7 @@
-"""Open questions as first-class records (US-2101).
+"""Open questions as first-class records (US-2101, US-2102).
 
-Each question belongs to a mapping row and keeps its text, asker, status and answer as history.
-Closing or marking a question won't fix never deletes it.
+Each question attaches to exactly one target (mapping row, hop, flow, catalogue field, or
+dataset) via typed foreign keys and keeps its text, asker, status and answer as history.
 """
 
 import uuid
@@ -13,17 +13,57 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from src.audit import AuditMixin
 from src.database import Base
-from src.questions.constants import QuestionStatus
+from src.questions.constants import QuestionStatus, QuestionTargetType
 
 _STATUSES = ", ".join(f"'{s.value}'" for s in QuestionStatus)
+_TARGETS = ", ".join(f"'{t.value}'" for t in QuestionTargetType)
+
+_SINGLE_TARGET_CHECK = (
+    "(target_type = 'mapping' AND mapping_id IS NOT NULL AND flow_id IS NULL "
+    "AND source_node_id IS NULL AND target_node_id IS NULL AND field_id IS NULL "
+    "AND dataset_id IS NULL) OR "
+    "(target_type = 'hop' AND mapping_id IS NULL AND flow_id IS NOT NULL "
+    "AND source_node_id IS NOT NULL AND target_node_id IS NOT NULL "
+    "AND source_node_id <> target_node_id AND field_id IS NULL AND dataset_id IS NULL) OR "
+    "(target_type = 'flow' AND mapping_id IS NULL AND flow_id IS NOT NULL "
+    "AND source_node_id IS NULL AND target_node_id IS NULL AND field_id IS NULL "
+    "AND dataset_id IS NULL) OR "
+    "(target_type = 'field' AND mapping_id IS NULL AND flow_id IS NULL "
+    "AND source_node_id IS NULL AND target_node_id IS NULL AND field_id IS NOT NULL "
+    "AND dataset_id IS NULL) OR "
+    "(target_type = 'dataset' AND mapping_id IS NULL AND flow_id IS NULL "
+    "AND source_node_id IS NULL AND target_node_id IS NULL AND field_id IS NULL "
+    "AND dataset_id IS NOT NULL)"
+)
 
 
 class Question(AuditMixin, Base):
     __tablename__ = "question"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    mapping_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("mapping.id", ondelete="CASCADE"), nullable=False
+    target_type: Mapped[str] = mapped_column(
+        String(16),
+        default=QuestionTargetType.MAPPING.value,
+        server_default=QuestionTargetType.MAPPING.value,
+        nullable=False,
+    )
+    mapping_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("mapping.id", ondelete="CASCADE"), nullable=True
+    )
+    flow_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("flow.id", ondelete="CASCADE"), nullable=True
+    )
+    source_node_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("flow_node.id", ondelete="CASCADE"), nullable=True
+    )
+    target_node_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("flow_node.id", ondelete="CASCADE"), nullable=True
+    )
+    field_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("field.id", ondelete="CASCADE"), nullable=True
+    )
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("dataset.id", ondelete="CASCADE"), nullable=True
     )
     text: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(
@@ -51,5 +91,11 @@ class Question(AuditMixin, Base):
             mapping_id,
             postgresql_where=sa_text("status = 'open'"),
         ),
+        Index("question_flow_id_idx", flow_id),
+        Index("question_hop_nodes_idx", source_node_id, target_node_id),
+        Index("question_field_id_idx", field_id),
+        Index("question_dataset_id_idx", dataset_id),
         CheckConstraint(f"status IN ({_STATUSES})", name="question_status"),
+        CheckConstraint(f"target_type IN ({_TARGETS})", name="question_target_type"),
+        CheckConstraint(_SINGLE_TARGET_CHECK, name="question_single_target"),
     )

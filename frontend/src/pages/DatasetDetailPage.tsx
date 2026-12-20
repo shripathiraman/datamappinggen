@@ -18,6 +18,7 @@ import { Tabs } from "../components/Tabs";
 import { UsedIn } from "../components/UsedIn";
 import { FieldLineage } from "../components/FieldLineage";
 import { ImpactReport } from "../components/ImpactReport";
+import { QuestionsList } from "../components/RowQuestions";
 import { DiscoverDialog } from "../components/DiscoverDialog";
 import { SchemaImportDialog } from "../components/SchemaImportDialog";
 import { SensitiveBadge } from "../components/SensitiveBadge";
@@ -360,6 +361,19 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         </section>
       )}
 
+      {dataset && (
+        <section aria-labelledby="dataset-questions-heading" className="stack stack--tight">
+          <h2 id="dataset-questions-heading" className="section-title">
+            Questions
+          </h2>
+          <QuestionsList
+            target={{ type: "dataset", id: datasetId }}
+            readOnly={!canWrite}
+            placeholder={`Ask a question about ${dataset.name}…`}
+          />
+        </section>
+      )}
+
       <SchemaImportDialog
         open={importingSchema}
         datasetId={datasetId}
@@ -486,6 +500,16 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
               {
                 name: "Impact",
                 panel: <ImpactReport kind="field" id={selected.id} showFullPageLink />,
+              },
+              {
+                name: "Questions",
+                panel: (
+                  <QuestionsList
+                    target={{ type: "field", id: selected.id }}
+                    readOnly={!canWrite}
+                    placeholder={`Ask a question about ${selected.path}…`}
+                  />
+                ),
               },
             ]}
           />
