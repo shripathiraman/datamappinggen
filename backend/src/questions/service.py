@@ -9,15 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.audit import AuditActor, load_audit_info
 from src.auth.models import User
 from src.catalogue.exceptions import DatasetNotFound, FieldNotFound
-from src.catalogue.models import Dataset, Field
+from src.catalogue.models import Dataset, Field, System
 from src.mappings.exceptions import MappingNotFound
 from src.mappings.models import Mapping
 from src.projects.exceptions import FlowNotFound
-from src.projects.models import Flow
+from src.projects.models import Flow, FlowNode, Project
 from src.questions.constants import RESOLVED_STATUSES, QuestionStatus, QuestionTargetType
 from src.questions.exceptions import InvalidQuestionOwner, QuestionNotFound
 from src.questions.models import Question
-from src.questions.schemas import QuestionCreate, QuestionOut, QuestionUpdate
+from src.questions.schemas import GlobalQuestionOut, QuestionCreate, QuestionOut, QuestionUpdate
 
 
 def _clean(text: str | None) -> str | None:
@@ -58,6 +58,192 @@ async def list_owner_options(db: AsyncSession) -> list[AuditActor]:
         select(User.id, User.username).where(User.is_active.is_(True)).order_by(User.username)
     )
     return [AuditActor(id=row.id, username=row.username) for row in rows]
+
+
+async def list_all_questions(
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID | None = None,
+    flow_id: uuid.UUID | None = None,
+    system_id: uuid.UUID | None = None,
+    owner: str | None = None,
+    owner_user_id: uuid.UUID | None = None,
+    status: QuestionStatus | None = None,
+) -> list[GlobalQuestionOut]:
+    """US-2105: list questions across the workspace with optional filters."""
+    query = select(Question).order_by(*_order_by_open())
+    if status is not None:
+        query = query.where(Question.status == status.value)
+    if owner_user_id is not None:
+        query = query.where(Question.owner_user_id == owner_user_id)
+    questions = list(await db.scalars(query))
+    if not questions:
+        return []
+
+    base_outs = await _to_outs(db, questions)
+
+    # Batch-load target context for mapping, flow, hop, dataset, and field targets.
+    mapping_ids = {q.mapping_id for q in questions if q.mapping_id}
+    mappings: dict[uuid.UUID, Mapping] = {}
+    if mapping_ids:
+        mappings = {
+            m.id: m for m in (await db.scalars(select(Mapping).where(Mapping.id.in_(mapping_ids))))
+        }
+
+    flow_ids = {q.flow_id for q in questions if q.flow_id} | {m.flow_id for m in mappings.values()}
+    flows: dict[uuid.UUID, Flow] = {}
+    if flow_ids:
+        flows = {f.id: f for f in (await db.scalars(select(Flow).where(Flow.id.in_(flow_ids))))}
+
+    field_ids = {q.field_id for q in questions if q.field_id} | {
+        m.target_field_id for m in mappings.values()
+    }
+    fields: dict[uuid.UUID, Field] = {}
+    if field_ids:
+        fields = {f.id: f for f in (await db.scalars(select(Field).where(Field.id.in_(field_ids))))}
+
+    dataset_ids = {q.dataset_id for q in questions if q.dataset_id} | {
+        f.dataset_id for f in fields.values()
+    }
+    datasets: dict[uuid.UUID, Dataset] = {}
+    if dataset_ids:
+        datasets = {
+            d.id: d for d in (await db.scalars(select(Dataset).where(Dataset.id.in_(dataset_ids))))
+        }
+
+    # Map datasets -> flows that use them (so filtering by project/flow finds shared questions).
+    ds_to_flow_ids: dict[uuid.UUID, set[uuid.UUID]] = {}
+    if dataset_ids:
+        node_rows = await db.execute(
+            select(FlowNode.dataset_id, FlowNode.flow_id).where(
+                FlowNode.dataset_id.in_(dataset_ids)
+            )
+        )
+        for ds_id, fl_id in node_rows.all():
+            if ds_id is not None:
+                ds_to_flow_ids.setdefault(ds_id, set()).add(fl_id)
+                if fl_id not in flows:
+                    flow_obj = await db.get(Flow, fl_id)
+                    if flow_obj is not None:
+                        flows[fl_id] = flow_obj
+
+    project_ids = {f.project_id for f in flows.values()}
+    projects: dict[uuid.UUID, Project] = {}
+    if project_ids:
+        projects = {
+            p.id: p for p in (await db.scalars(select(Project).where(Project.id.in_(project_ids))))
+        }
+
+    system_ids = {d.system_id for d in datasets.values()}
+    systems: dict[uuid.UUID, System] = {}
+    if system_ids:
+        systems = {
+            s.id: s for s in (await db.scalars(select(System).where(System.id.in_(system_ids))))
+        }
+
+    node_ids = {
+        nid for q in questions for nid in (q.source_node_id, q.target_node_id) if nid is not None
+    }
+    node_pos: dict[uuid.UUID, int] = {}
+    if node_ids:
+        node_pos = {
+            nid: pos
+            for nid, pos in (
+                await db.execute(
+                    select(FlowNode.id, FlowNode.position).where(FlowNode.id.in_(node_ids))
+                )
+            ).all()
+        }
+
+    owner_needle = _clean(owner)
+    results: list[GlobalQuestionOut] = []
+    for q, out in zip(questions, base_outs, strict=True):
+        m = mappings.get(q.mapping_id) if q.mapping_id else None
+        fl_id = q.flow_id or (m.flow_id if m else None)
+        fl = flows.get(fl_id) if fl_id else None
+        f_id = q.field_id or (m.target_field_id if m else None)
+        fld = fields.get(f_id) if f_id else None
+        ds_id = q.dataset_id or (fld.dataset_id if fld else None)
+        ds = datasets.get(ds_id) if ds_id else None
+        sys_obj = systems.get(ds.system_id) if ds else None
+        proj = projects.get(fl.project_id) if fl else None
+
+        related_flows: set[uuid.UUID] = set()
+        if fl_id is not None:
+            related_flows.add(fl_id)
+        if ds_id is not None:
+            related_flows |= ds_to_flow_ids.get(ds_id, set())
+
+        if flow_id is not None and flow_id not in related_flows:
+            continue
+        if project_id is not None:
+            related_projects = {flows[fid].project_id for fid in related_flows if fid in flows}
+            if project_id not in related_projects:
+                continue
+        if system_id is not None and (ds is None or ds.system_id != system_id):
+            continue
+        if owner_needle is not None:
+            lower = owner_needle.casefold()
+            if lower == "unassigned":
+                if out.owner_user is not None or out.owner_text is not None:
+                    continue
+            else:
+                owner_name = (
+                    out.owner_user.username if out.owner_user else (out.owner_text or "")
+                ).casefold()
+                if lower not in owner_name:
+                    continue
+
+        label = out.target_label
+        if out.target_type == QuestionTargetType.MAPPING and fld:
+            label = fld.path
+        elif out.target_type == QuestionTargetType.HOP:
+            sp = node_pos.get(q.source_node_id, "?") if q.source_node_id else "?"
+            tp = node_pos.get(q.target_node_id, "?") if q.target_node_id else "?"
+            label = f"Hop {sp} → {tp}"
+        elif out.target_type == QuestionTargetType.FLOW and fl:
+            label = fl.name
+        elif out.target_type == QuestionTargetType.FIELD and fld:
+            label = f"{ds.name}.{fld.path}" if ds else fld.path
+        elif out.target_type == QuestionTargetType.DATASET and ds:
+            label = ds.name
+
+        results.append(
+            GlobalQuestionOut(
+                **out.model_dump(
+                    exclude={
+                        "target_label",
+                        "flow_id",
+                        "source_node_id",
+                        "target_node_id",
+                        "field_id",
+                        "dataset_id",
+                    }
+                ),
+                flow_id=fl_id,
+                source_node_id=q.source_node_id or (m.source_node_id if m else None),
+                target_node_id=q.target_node_id or (m.target_node_id if m else None),
+                field_id=f_id,
+                dataset_id=ds_id,
+                target_label=label,
+                project_id=proj.id if proj else None,
+                project_name=proj.name if proj else None,
+                flow_name=fl.name if fl else None,
+                system_id=sys_obj.id if sys_obj else None,
+                system_name=sys_obj.name if sys_obj else None,
+                dataset_name=ds.name if ds else None,
+                target_path=fld.path if fld else None,
+            )
+        )
+
+    results.sort(
+        key=lambda item: (
+            0 if item.status == QuestionStatus.OPEN else 1,
+            0 if item.overdue else 1,
+            -item.asked_at.timestamp(),
+        )
+    )
+    return results
 
 
 async def _resolve_owner(

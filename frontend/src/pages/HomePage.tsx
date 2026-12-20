@@ -129,7 +129,6 @@ export function HomePage() {
   const showSamplePanel = isAdmin && summary !== null && sampleStatus?.enabled !== false;
   const hasRealProjects = (counts?.non_sample_projects ?? 0) >= 1;
 
-  const firstOpenQuestionFlow = summary?.attention_open_questions[0];
   const firstDriftDataset = summary?.attention_drift_datasets[0];
 
   const sampleControls = (
@@ -262,10 +261,7 @@ export function HomePage() {
           <span className="kpi-card__sub">Across all mapped hops</span>
         </Link>
 
-        <Link
-          to={firstOpenQuestionFlow ? flowUrl(firstOpenQuestionFlow.flow_id) : "/search"}
-          className="kpi-card"
-        >
+        <Link to="/questions?status=open" className="kpi-card">
           <span className="kpi-card__label">Open questions</span>
           <span className="kpi-card__value">{counts ? counts.open_questions : "—"}</span>
           <span className="kpi-card__sub">

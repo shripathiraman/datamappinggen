@@ -5,7 +5,8 @@ from fastapi import APIRouter
 from src.audit import AuditActor
 from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.questions import service
-from src.questions.schemas import QuestionCreate, QuestionOut, QuestionUpdate
+from src.questions.constants import QuestionStatus
+from src.questions.schemas import GlobalQuestionOut, QuestionCreate, QuestionOut, QuestionUpdate
 
 router = APIRouter(tags=["questions"])
 
@@ -106,6 +107,29 @@ async def create_dataset_question(
 ) -> QuestionOut:
     """US-2102: ask a new question about a catalogue dataset."""
     return await service.create_dataset_question(db, dataset_id, body, user.id)
+
+
+@router.get("/questions", response_model=list[GlobalQuestionOut])
+async def list_all_questions(
+    _: CurrentUser,
+    db: DbSession,
+    project_id: uuid.UUID | None = None,
+    flow_id: uuid.UUID | None = None,
+    system_id: uuid.UUID | None = None,
+    owner: str | None = None,
+    owner_user_id: uuid.UUID | None = None,
+    status: QuestionStatus | None = None,
+) -> list[GlobalQuestionOut]:
+    """US-2105: list questions across the workspace with optional filters."""
+    return await service.list_all_questions(
+        db,
+        project_id=project_id,
+        flow_id=flow_id,
+        system_id=system_id,
+        owner=owner,
+        owner_user_id=owner_user_id,
+        status=status,
+    )
 
 
 @router.get("/questions/owners", response_model=list[AuditActor])
