@@ -91,7 +91,39 @@ export function targetKey(target: QuestionTarget): string {
   }
 }
 
+export interface GlobalQuestion extends Question {
+  project_id: string | null;
+  project_name: string | null;
+  flow_name: string | null;
+  system_id: string | null;
+  system_name: string | null;
+  dataset_name: string | null;
+  target_path: string | null;
+}
+
+export interface QuestionFilters {
+  project_id?: string;
+  flow_id?: string;
+  system_id?: string;
+  owner?: string;
+  owner_user_id?: string;
+  status?: QuestionStatus;
+}
+
+function queryString(filters: QuestionFilters): string {
+  const params = new URLSearchParams();
+  if (filters.project_id) params.set("project_id", filters.project_id);
+  if (filters.flow_id) params.set("flow_id", filters.flow_id);
+  if (filters.system_id) params.set("system_id", filters.system_id);
+  if (filters.owner) params.set("owner", filters.owner);
+  if (filters.owner_user_id) params.set("owner_user_id", filters.owner_user_id);
+  if (filters.status) params.set("status", filters.status);
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
 export const questionApi = {
+  listAll: (filters: QuestionFilters = {}) => api<GlobalQuestion[]>(`/questions${queryString(filters)}`),
   list: (target: QuestionTarget) => api<Question[]>(targetPath(target)),
   create: (target: QuestionTarget, body: string | QuestionCreate) =>
     api<Question>(targetPath(target), {

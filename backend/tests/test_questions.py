@@ -327,3 +327,68 @@ async def test_question_owner_due_date_and_overdue(admin: AsyncClient, login_as:
     # Viewer can read owner options
     viewer = await login_as("viewer")
     assert (await viewer.get("/api/questions/owners")).status_code == 200
+
+
+async def test_list_all_questions_filters_and_permissions(
+    admin: AsyncClient, login_as: LoginAs
+) -> None:
+    """US-2105 AC1 & AC2: global /api/questions filters by project, flow, system, owner and
+    status; viewers can read questions."""
+    c1 = await chain(admin, name="Flow Alpha")
+    c2 = await chain(admin, name="Flow Beta")
+
+    # Flow question on c1 with free-text owner
+    q1 = (
+        await admin.post(
+            f"/api/flows/{c1.flow['id']}/questions",
+            json={"text": "Alpha flow question", "owner_text": "Data Team"},
+        )
+    ).json()
+
+    # Field question on c2's API dataset, unassigned, then closed
+    q2 = (
+        await admin.post(
+            f"/api/fields/{c2.fields[1]['order.email']}/questions",
+            json={"text": "Beta email question"},
+        )
+    ).json()
+    await admin.patch(f"/api/questions/{q2['id']}", json={"status": "closed"})
+
+    # All questions
+    all_q = (await admin.get("/api/questions")).json()
+    assert {q["id"] for q in all_q} >= {q1["id"], q2["id"]}
+
+    # Filter by status
+    open_q = (await admin.get("/api/questions", params={"status": "open"})).json()
+    assert q1["id"] in {q["id"] for q in open_q}
+    assert q2["id"] not in {q["id"] for q in open_q}
+
+    closed_q = (await admin.get("/api/questions", params={"status": "closed"})).json()
+    assert q2["id"] in {q["id"] for q in closed_q}
+
+    # Filter by project & flow
+    by_proj = (
+        await admin.get("/api/questions", params={"project_id": c1.flow["project_id"]})
+    ).json()
+    assert {q["id"] for q in by_proj} == {q1["id"]}
+
+    by_flow = (await admin.get("/api/questions", params={"flow_id": c2.flow["id"]})).json()
+    assert {q["id"] for q in by_flow} == {q2["id"]}
+
+    # Filter by system
+    by_sys = (await admin.get("/api/questions", params={"system_id": c2.systems[1]["id"]})).json()
+    assert {q["id"] for q in by_sys} == {q2["id"]}
+
+    # Filter by owner text and unassigned
+    by_owner = (await admin.get("/api/questions", params={"owner": "data team"})).json()
+    assert {q["id"] for q in by_owner} == {q1["id"]}
+
+    unassigned = (await admin.get("/api/questions", params={"owner": "unassigned"})).json()
+    assert q2["id"] in {q["id"] for q in unassigned}
+    assert q1["id"] not in {q["id"] for q in unassigned}
+
+    # Viewer can read global questions list
+    viewer = await login_as("viewer")
+    r = await viewer.get("/api/questions")
+    assert r.status_code == 200
+    assert {q["id"] for q in r.json()} >= {q1["id"], q2["id"]}

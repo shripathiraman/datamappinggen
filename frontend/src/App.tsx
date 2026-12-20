@@ -14,6 +14,7 @@ import { ImportPage } from "./pages/ImportPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { QuestionsPage } from "./pages/QuestionsPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SystemDetailPage } from "./pages/SystemDetailPage";
 import { SystemsPage } from "./pages/SystemsPage";
@@ -46,6 +47,7 @@ export function App() {
             <Route path="fields/:fieldId/impact" element={<ImpactReportPage kind="field" />} />
             <Route path="import" element={<ImportPage />} />
             <Route path="impact" element={<ImpactPage />} />
+            <Route path="questions" element={<QuestionsPage />} />
             <Route path="search" element={<SearchPage />} />
             <Route
               path="users"

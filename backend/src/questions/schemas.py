@@ -85,3 +85,15 @@ class QuestionOut(CustomModel):
     days_open: int = 0
     overdue: bool = False
     audit: AuditInfo
+
+
+class GlobalQuestionOut(QuestionOut):
+    """US-2105: question with project, flow, system and dataset context for the Questions page."""
+
+    project_id: uuid.UUID | None = None
+    project_name: str | None = None
+    flow_name: str | None = None
+    system_id: uuid.UUID | None = None
+    system_name: str | None = None
+    dataset_name: str | None = None
+    target_path: str | None = None
