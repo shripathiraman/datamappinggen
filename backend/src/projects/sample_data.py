@@ -1,5 +1,6 @@
 """US-106 & E14 (US-1401-US-1405): tagged sample projects covering all scenarios and features."""
 
+import uuid
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -12,6 +13,8 @@ from src.config import settings
 from src.mappings.models import Mapping, MappingSource
 from src.projects.constants import SCENARIO_TEMPLATES, NodeType
 from src.projects.models import Flow, FlowNode, Project
+from src.questions.constants import QuestionStatus, QuestionTargetType
+from src.questions.models import Question
 
 
 @dataclass(frozen=True)
@@ -573,7 +576,6 @@ async def _add_mappings(
             transform_type=r.transform,
             rule=r.rule or None,
             note=r.note,
-            open_question=r.open_question,
         )
         db.add(mapping)
         await db.flush()
@@ -581,6 +583,17 @@ async def _add_mappings(
             MappingSource(mapping_id=mapping.id, position=position, field_id=source_fields[path].id)
             for position, path in enumerate(r.source_paths, start=1)
         )
+        if r.open_question:
+            db.add(
+                Question(
+                    id=uuid.uuid4(),
+                    target_type=QuestionTargetType.MAPPING.value,
+                    mapping_id=mapping.id,
+                    text=(r.note or "").strip() or "Open question (sample)",
+                    status=QuestionStatus.OPEN.value,
+                    answer=None,
+                )
+            )
 
 
 async def _has_unreferenced_sample_catalogue(db: AsyncSession) -> bool:

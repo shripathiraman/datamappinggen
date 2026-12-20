@@ -303,20 +303,6 @@ def _order_by_open():
     return (is_open_first, Question.asked_at.desc(), Question.id)
 
 
-async def _sync_mapping_flag(db: AsyncSession, mapping_id: uuid.UUID) -> None:
-    """Option A compatibility mirror: keep ``mapping.open_question`` synced with whether the row
-    has any ``open`` question record until US-2108 removes the column."""
-    mapping = await db.get(Mapping, mapping_id)
-    if mapping is None:
-        return
-    open_count = await db.scalar(
-        select(func.count())
-        .select_from(Question)
-        .where(Question.mapping_id == mapping_id, Question.status == QuestionStatus.OPEN.value)
-    )
-    mapping.open_question = bool(open_count)
-
-
 async def question_counts_for_mappings(
     db: AsyncSession, mapping_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, tuple[int, int]]:
@@ -369,8 +355,6 @@ async def _create_question(
     )
     db.add(question)
     await db.flush()
-    if mapping_id is not None:
-        await _sync_mapping_flag(db, mapping_id)
     await db.commit()
     await db.refresh(question)
     return (await _to_outs(db, [question]))[0]
@@ -594,8 +578,6 @@ async def update_question(
         question.due_date = data.due_date
 
     await db.flush()
-    if question.mapping_id is not None:
-        await _sync_mapping_flag(db, question.mapping_id)
     await db.commit()
     await db.refresh(question)
     return (await _to_outs(db, [question]))[0]

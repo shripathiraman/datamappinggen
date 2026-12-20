@@ -327,7 +327,7 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
                 transform_type=m.transform_type,
                 rule=m.rule,
                 note=m.note,
-                open_question=m.open_question,
+                # US-2107: cloned flows start with no copied review questions.
             )
         )
     if mapping_ids:

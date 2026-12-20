@@ -12,7 +12,7 @@ mappings (``projects.nodes``).
 
 import uuid
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, SmallInteger, String, Text, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.audit import AuditMixin
@@ -38,11 +38,9 @@ class Mapping(AuditMixin, Base):
         String(16), default=TransformType.DIRECT.value, server_default=TransformType.DIRECT.value
     )
     rule: Mapped[str | None] = mapped_column(Text)
-    # US-405: a note for anyone reading the row, and an "open question" flag the flow's
-    # Open questions list shows. A direct row with no sources is kept while it has either one
-    # (a question about an unmapped field); it doesn't count as mapped.
+    # US-405: a free-text note for anyone reading the row. A direct row with no sources is
+    # kept while it has a note or any question record (US-2101/US-2108).
     note: Mapped[str | None] = mapped_column(Text)
-    open_question: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     __table_args__ = (
         # One mapping per target field in a hop; the grid has one row per target field.
@@ -56,7 +54,6 @@ class Mapping(AuditMixin, Base):
         Index("mapping_flow_id_idx", flow_id),
         Index("mapping_target_node_id_idx", target_node_id),
         Index("mapping_target_field_id_idx", target_field_id),
-        Index("mapping_open_question_idx", flow_id, postgresql_where=text("open_question")),
         CheckConstraint(f"transform_type IN ({_TYPES})", name="transform_type"),
         CheckConstraint("source_node_id <> target_node_id", name="distinct_nodes"),
     )

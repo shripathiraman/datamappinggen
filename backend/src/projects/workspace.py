@@ -24,6 +24,8 @@ from src.projects.schemas import (
     WorkspaceScenarioFlow,
     WorkspaceSummary,
 )
+from src.questions.constants import QuestionStatus
+from src.questions.models import Question
 
 
 async def get_workspace_summary(db: AsyncSession, *, is_admin: bool) -> WorkspaceSummary:
@@ -91,16 +93,37 @@ async def get_workspace_summary(db: AsyncSession, *, is_admin: bool) -> Workspac
         (fid, sid, tid): (int(m), int(nn)) for fid, sid, tid, m, nn in hop_rows
     }
 
-    # Open questions per flow.
-    oq_rows = (
+    # Open questions per flow (US-2107/US-2108: read from question table).
+    mapping_oq_rows = (
         await db.execute(
             select(Mapping.flow_id, func.count())
-            .where(Mapping.open_question)
+            .join(Question, Question.mapping_id == Mapping.id)
+            .where(Question.status == QuestionStatus.OPEN.value)
             .group_by(Mapping.flow_id)
         )
     ).all()
-    oq_by_flow: dict[uuid.UUID, int] = {fid: int(cnt) for fid, cnt in oq_rows}
-    total_open_questions = sum(oq_by_flow.values())
+    direct_oq_rows = (
+        await db.execute(
+            select(Question.flow_id, func.count())
+            .where(
+                Question.flow_id.is_not(None),
+                Question.status == QuestionStatus.OPEN.value,
+            )
+            .group_by(Question.flow_id)
+        )
+    ).all()
+    oq_by_flow: dict[uuid.UUID, int] = {}
+    for fid, cnt in (*mapping_oq_rows, *direct_oq_rows):
+        if fid is not None:
+            oq_by_flow[fid] = oq_by_flow.get(fid, 0) + int(cnt)
+    total_open_questions = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(Question)
+            .where(Question.status == QuestionStatus.OPEN.value)
+        )
+        or 0
+    )
 
     # Drift fields (missing_in_source=True) total + top datasets.
     drift_rows = (

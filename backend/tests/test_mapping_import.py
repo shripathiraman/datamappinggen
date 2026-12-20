@@ -156,11 +156,15 @@ async def test_left_out_columns_keep_saved_values_and_empty_cells_clear(
 ) -> None:
     c = await chain(admin)
     api, db = c.fields[1], c.fields[2]
-    await save(admin, c.hop(1), {db["full_name"]: concat(api["order.name"], api["order.email"])})
-    await save(
-        admin, c.hop(1), {db["full_name"]: {"note": "From the web form", "open_question": True}}
+    h = await save(
+        admin, c.hop(1), {db["full_name"]: concat(api["order.name"], api["order.email"])}
     )
-    # Only target + note: sources, type, rule and flag are kept; the note is cleared.
+    m_id = by_target(h)["full_name"]["id"]
+    await save(admin, c.hop(1), {db["full_name"]: {"note": "From the web form"}})
+    assert (
+        await admin.post(f"/api/mappings/{m_id}/questions", json={"text": "From the web form"})
+    ).status_code == 201
+    # Only target + note: sources, type, rule and question are kept; the note is cleared.
     body = csv_file([{"target_path": "full_name"}], header=["target_path", "note"])
     out = (await upload(admin, c, body, commit=True)).json()
     assert out["rows"][0]["status"] == "update", out

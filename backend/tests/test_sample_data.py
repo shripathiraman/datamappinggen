@@ -56,7 +56,13 @@ async def test_sample_data_load_is_idempotent_and_samples_are_complete(
         flow = (await admin.get(f"/api/flows/{primary['id']}")).json()
         assert flow["scenario"] in range(1, 6)
         assert flow["status"] == "done"
-        assert all(hop["percent"] == 100 for hop in flow["hops"])
+        open_qs = (await admin.get(f"/api/flows/{primary['id']}/open-questions")).json()
+        open_targets = {q["target_node_id"] for q in open_qs if q["target_type"] == "mapping"}
+        for hop in flow["hops"]:
+            if hop["target_node_id"] in open_targets:
+                assert hop["percent"] < 100
+            else:
+                assert hop["percent"] == 100
 
 
 @pytest.mark.asyncio
