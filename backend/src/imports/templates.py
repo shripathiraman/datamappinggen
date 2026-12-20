@@ -182,7 +182,8 @@ MAPPINGS = Template(
         Column(
             "open_question",
             False,
-            "Whether the row still has an open question. Empty means no.",
+            "Set to yes to add a new open question on the row (using the note as text). "
+            "Empty or no never closes or deletes existing questions.",
             "no",
             YES_NO,
         ),
