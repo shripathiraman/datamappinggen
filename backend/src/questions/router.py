@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter
 
+from src.audit import AuditActor
 from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.questions import service
 from src.questions.schemas import QuestionCreate, QuestionOut, QuestionUpdate
@@ -105,6 +106,12 @@ async def create_dataset_question(
 ) -> QuestionOut:
     """US-2102: ask a new question about a catalogue dataset."""
     return await service.create_dataset_question(db, dataset_id, body, user.id)
+
+
+@router.get("/questions/owners", response_model=list[AuditActor])
+async def list_owner_options(_: CurrentUser, db: DbSession) -> list[AuditActor]:
+    """US-2103: active users that can be assigned as a question owner."""
+    return await service.list_owner_options(db)
 
 
 @router.patch("/questions/{question_id}", response_model=QuestionOut)

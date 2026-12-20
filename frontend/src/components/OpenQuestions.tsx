@@ -234,6 +234,20 @@ export function OpenQuestions({ flowId, nodes, edges = [], canWrite = false, ref
                       {q.asked_by && <span className="muted"> · {q.asked_by.username}</span>}
                     </span>
                     {(q.text ?? q.note) && <p className="open-questions__note">{q.text ?? q.note}</p>}
+                    {(q.question_id || q.owner_user || q.owner_text || q.due_date) && (
+                      <div className="muted" style={{ fontSize: "0.78rem", display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
+                        {q.overdue && (
+                          <span className="tag" data-overdue="true" style={{ color: "var(--danger, #b42318)", borderColor: "var(--danger, #b42318)" }}>
+                            Overdue
+                          </span>
+                        )}
+                        {q.days_open !== undefined && <span>{q.days_open}d open</span>}
+                        {(q.owner_user || q.owner_text) && (
+                          <span>Owner: {q.owner_user?.username ?? q.owner_text}</span>
+                        )}
+                        {q.due_date && <span>Due: {q.due_date}</span>}
+                      </div>
+                    )}
                   </li>
                 );
               })}

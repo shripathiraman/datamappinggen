@@ -8,7 +8,9 @@ import {
   type Question,
   type QuestionStatus,
   type QuestionTarget,
+  type QuestionUpdate,
 } from "../api/questions";
+import type { AuditActor } from "../api/types";
 
 interface RowProps {
   mappingId: string | null;
@@ -83,9 +85,13 @@ function TargetQuestions({
   onChanged?: () => void;
 }) {
   const [items, setItems] = useState<Question[]>([]);
+  const [owners, setOwners] = useState<AuditActor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newText, setNewText] = useState("");
+  const [newOwnerUserId, setNewOwnerUserId] = useState("");
+  const [newOwnerText, setNewOwnerText] = useState("");
+  const [newDueDate, setNewDueDate] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -103,6 +109,12 @@ function TargetQuestions({
         setLoading(false);
       },
     );
+    if (!readOnly) {
+      questionApi.owners().then(
+        (list) => active && setOwners(list),
+        () => {},
+      );
+    }
     return () => {
       active = false;
     };
@@ -116,9 +128,17 @@ function TargetQuestions({
     setSaving(true);
     setError(null);
     try {
-      const created = await questionApi.create(target, trimmed);
+      const created = await questionApi.create(target, {
+        text: trimmed,
+        owner_user_id: newOwnerUserId || null,
+        owner_text: newOwnerUserId ? null : newOwnerText.trim() || null,
+        due_date: newDueDate || null,
+      });
       setItems((prev) => [created, ...prev]);
       setNewText("");
+      setNewOwnerUserId("");
+      setNewOwnerText("");
+      setNewDueDate("");
       onChanged?.();
     } catch (e) {
       setError(errorText(e));
@@ -127,7 +147,7 @@ function TargetQuestions({
     }
   }
 
-  async function update(question: Question, patch: { status?: QuestionStatus; answer?: string | null }) {
+  async function update(question: Question, patch: QuestionUpdate) {
     setError(null);
     try {
       const updated = await questionApi.update(question.id, patch);
@@ -162,6 +182,42 @@ function TargetQuestions({
               }
             }}
           />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+            <select
+              aria-label="Question owner user"
+              value={newOwnerUserId}
+              onChange={(e) => {
+                setNewOwnerUserId(e.target.value);
+                if (e.target.value) setNewOwnerText("");
+              }}
+              style={{ fontSize: "0.82rem" }}
+            >
+              <option value="">Owner: team / other</option>
+              {owners.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.username}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              aria-label="Due date"
+              value={newDueDate}
+              onChange={(e) => setNewDueDate(e.target.value)}
+              style={{ fontSize: "0.82rem" }}
+            />
+          </div>
+          {!newOwnerUserId && (
+            <input
+              type="text"
+              className="note-cell__input"
+              aria-label="Owner name or team"
+              placeholder="Owner team or person (optional)"
+              maxLength={200}
+              value={newOwnerText}
+              onChange={(e) => setNewOwnerText(e.target.value)}
+            />
+          )}
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
             <button
               type="button"
@@ -188,7 +244,7 @@ function TargetQuestions({
           style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}
         >
           {items.map((q) => (
-            <QuestionItem key={q.id} question={q} readOnly={readOnly} onUpdate={update} />
+            <QuestionItem key={q.id} question={q} owners={owners} readOnly={readOnly} onUpdate={update} />
           ))}
         </ul>
       )}
@@ -198,12 +254,14 @@ function TargetQuestions({
 
 function QuestionItem({
   question,
+  owners,
   readOnly,
   onUpdate,
 }: {
   question: Question;
+  owners: AuditActor[];
   readOnly: boolean;
-  onUpdate: (q: Question, patch: { status?: QuestionStatus; answer?: string | null }) => Promise<void>;
+  onUpdate: (q: Question, patch: QuestionUpdate) => Promise<void>;
 }) {
   const [answerDraft, setAnswerDraft] = useState(question.answer ?? "");
   const [shownAnswer, setShownAnswer] = useState(question.answer);
@@ -240,15 +298,35 @@ function QuestionItem({
         background: question.status === "open" ? "var(--surface-raised, var(--bg))" : "transparent",
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-        <span className={question.status === "open" ? "tag tag--question" : "tag"}>
-          {QUESTION_STATUS_LABELS[question.status]}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+        <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center" }}>
+          <span className={question.status === "open" ? "tag tag--question" : "tag"}>
+            {QUESTION_STATUS_LABELS[question.status]}
+          </span>
+          {question.overdue && (
+            <span className="tag" data-overdue="true" style={{ color: "var(--danger, #b42318)", borderColor: "var(--danger, #b42318)" }}>
+              Overdue
+            </span>
+          )}
+          <span className="muted" style={{ fontSize: "0.75rem" }}>
+            {question.days_open}d open
+          </span>
         </span>
         <span className="muted" style={{ fontSize: "0.78rem" }}>
           {question.asked_by ? `Asked by ${question.asked_by.username}` : "Asked"} · {shortDate(question.asked_at)}
         </span>
       </div>
       <p style={{ margin: 0, fontSize: "0.9rem" }}>{question.text}</p>
+      <div className="muted" style={{ fontSize: "0.78rem", display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+        <span>
+          <strong>Owner:</strong> {question.owner_user?.username ?? question.owner_text ?? "Unassigned"}
+        </span>
+        {question.due_date && (
+          <span>
+            <strong>Due:</strong> {question.due_date}
+          </span>
+        )}
+      </div>
       {readOnly ? (
         question.answer ? (
           <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
@@ -273,6 +351,33 @@ function QuestionItem({
               }
             }}
           />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+            <select
+              aria-label={`Owner for question: ${question.text}`}
+              value={question.owner_user?.id ?? ""}
+              onChange={(e) =>
+                void onUpdate(
+                  question,
+                  e.target.value ? { owner_user_id: e.target.value } : { owner_user_id: null, owner_text: null },
+                )
+              }
+              style={{ fontSize: "0.8rem" }}
+            >
+              <option value="">{question.owner_text ? `Text: ${question.owner_text}` : "Unassigned"}</option>
+              {owners.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.username}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              aria-label={`Due date for question: ${question.text}`}
+              value={question.due_date ?? ""}
+              onChange={(e) => void onUpdate(question, { due_date: e.target.value || null })}
+              style={{ fontSize: "0.8rem" }}
+            />
+          </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
             <select
               aria-label={`Status for question: ${question.text}`}

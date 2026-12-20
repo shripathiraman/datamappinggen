@@ -36,7 +36,7 @@ from src.projects.models import Flow, FlowEdge, FlowNode
 from src.projects.nodes import node_outs
 from src.questions.constants import QuestionStatus, QuestionTargetType
 from src.questions.models import Question
-from src.questions.service import question_counts_for_mappings
+from src.questions.service import compute_days_open, is_overdue, question_counts_for_mappings
 
 
 async def _hop_nodes(
@@ -476,6 +476,35 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         .scalar_subquery()
     )
     items: list[OpenQuestion] = []
+    owner_map: dict[uuid.UUID, AuditActor] = {}
+    owner_user_ids = {
+        uid
+        for uid in (
+            await db.scalars(
+                select(Question.owner_user_id).where(
+                    Question.owner_user_id.is_not(None),
+                    Question.status == QuestionStatus.OPEN.value,
+                )
+            )
+        ).all()
+        if uid is not None
+    }
+    if owner_user_ids:
+        owner_map = {
+            row.id: AuditActor(id=row.id, username=row.username)
+            for row in (
+                await db.execute(select(User.id, User.username).where(User.id.in_(owner_user_ids)))
+            ).all()
+        }
+
+    def _owner_fields(q: Question) -> dict:
+        return {
+            "owner_user": owner_map.get(q.owner_user_id) if q.owner_user_id else None,
+            "owner_text": q.owner_text,
+            "due_date": q.due_date,
+            "days_open": compute_days_open(q.asked_at, q.status, q.answered_at),
+            "overdue": is_overdue(q.status, q.due_date),
+        }
 
     # 1. Mapping-row questions in this flow
     mapping_rows = await db.execute(
@@ -518,6 +547,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
             answer=q.answer,
             asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
             asked_at=q.asked_at,
+            **_owner_fields(q),
         )
         for q, m, position, path, count, uid, uname in mapping_rows.all()
     )
@@ -576,6 +606,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
             answer=q.answer,
             asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
             asked_at=q.asked_at,
+            **_owner_fields(q),
         )
         for q, uid, uname in flow_rows.all()
     )
@@ -621,6 +652,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
                 answer=q.answer,
                 asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
                 asked_at=q.asked_at,
+                **_owner_fields(q),
             )
             for q, uid, uname in hop_data
         )
@@ -656,6 +688,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
             answer=q.answer,
             asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
             asked_at=q.asked_at,
+            **_owner_fields(q),
         )
         for q, ds_name, uid, uname in ds_rows.all()
     )
@@ -689,6 +722,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
             answer=q.answer,
             asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
             asked_at=q.asked_at,
+            **_owner_fields(q),
         )
         for q, f_path, ds_name, ds_id, uid, uname in field_rows.all()
     )

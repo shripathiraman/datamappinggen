@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import Field
 
@@ -153,3 +153,9 @@ class OpenQuestion(CustomModel):
     answer: str | None = None
     asked_by: AuditActor | None = None
     asked_at: datetime | None = None
+    # US-2103 owner, due date, days open and overdue indicator
+    owner_user: AuditActor | None = None
+    owner_text: str | None = None
+    due_date: date | None = None
+    days_open: int = 0
+    overdue: bool = False
