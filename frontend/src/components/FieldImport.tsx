@@ -145,7 +145,7 @@ export function FieldImport() {
             if (result && !result.committed) reset();
           }}
         />
-        <div className="actions actions--start">
+        <div className="actions">
           <button type="submit" className="btn btn--secondary" disabled={!file || busy !== null}>
             {busy === "preview" ? "Checking…" : "Preview"}
           </button>
@@ -224,12 +224,12 @@ export function FieldImport() {
           )}
 
           {!result.committed && (
-            <div className="actions actions--start">
+            <div className="actions">
+              {result.counts.error > 0 && writable > 0 && <p className="muted">Rows with errors are skipped.</p>}
               <button type="button" className="btn btn--primary" disabled={busy !== null || writable === 0} onClick={() => void send(false)}>
                 <Upload aria-hidden size={18} />
                 {busy === "import" ? "Importing…" : writable === 0 ? "Nothing to import" : `Import ${plural(writable, "row")}`}
               </button>
-              {result.counts.error > 0 && writable > 0 && <p className="muted">Rows with errors are skipped.</p>}
             </div>
           )}
         </div>

@@ -164,3 +164,88 @@ export async function editRow(page: Page, path: string) {
   await page.getByRole("table", { name: /^Mappings from/ }).locator(`tr[data-path="${path}"]`).click();
   await expect(panel).toBeVisible();
 }
+
+/** US-2006: one project, flow, two systems with datasets and fields, so every key page has content. */
+interface Created {
+  id: string;
+}
+
+interface FlowOut extends Created {
+  nodes: Created[];
+}
+
+export interface SeededIds {
+  projectId: string;
+  flowId: string;
+  systemId: string;
+  datasetId: string;
+  targetDatasetId: string;
+  fieldId: string;
+}
+
+export async function seedKeyPages(page: Page): Promise<SeededIds> {
+  const project = await apiCall<Created>(page, "POST", "/projects", { name: unique("Layout") });
+  const flow = await apiCall<FlowOut>(page, "POST", `/projects/${project.id}/flows`, {
+    name: "Customer sync",
+    scenario: 4,
+  });
+  const sourceSystem = await apiCall<Created>(page, "POST", "/systems", {
+    name: unique("LayoutSrc"),
+    kind: "database",
+  });
+  const sourceDataset = await apiCall<Created>(page, "POST", `/systems/${sourceSystem.id}/datasets`, {
+    name: "customers",
+    kind: "table",
+  });
+  const sourceField = await apiCall<Created>(page, "POST", `/datasets/${sourceDataset.id}/fields`, {
+    path: "customer_id",
+    data_type: "VARCHAR(64)",
+  });
+
+  const targetSystem = await apiCall<Created>(page, "POST", "/systems", {
+    name: unique("LayoutTgt"),
+    kind: "api",
+  });
+  const targetDataset = await apiCall<Created>(page, "POST", `/systems/${targetSystem.id}/datasets`, {
+    name: "Customer event",
+    kind: "api_endpoint",
+  });
+  await apiCall<Created>(page, "POST", `/datasets/${targetDataset.id}/fields`, {
+    path: "customer.id",
+    data_type: "string",
+  });
+
+  const sourceNode = flow.nodes[0];
+  const targetNode = flow.nodes[1];
+  if (sourceNode && targetNode) {
+    await apiCall(page, "PATCH", `/nodes/${sourceNode.id}`, { dataset_id: sourceDataset.id });
+    await apiCall(page, "PATCH", `/nodes/${targetNode.id}`, { dataset_id: targetDataset.id });
+  }
+
+  return {
+    projectId: project.id,
+    flowId: flow.id,
+    systemId: sourceSystem.id,
+    datasetId: sourceDataset.id,
+    targetDatasetId: targetDataset.id,
+    fieldId: sourceField.id,
+  };
+}
+
+export function keyRoutes(ids: SeededIds): string[] {
+  return [
+    "/",
+    "/projects",
+    `/projects/${ids.projectId}`,
+    `/flows/${ids.flowId}`,
+    "/systems",
+    `/systems/${ids.systemId}`,
+    `/datasets/${ids.datasetId}`,
+    `/fields/${ids.fieldId}/lineage`,
+    "/catalogue",
+    "/import",
+    "/impact",
+    "/search?q=customer",
+    "/users",
+  ];
+}
