@@ -13,6 +13,7 @@ const PAGES = [
   { name: "Catalogue", url: /\/catalogue/ },
   { name: "Import", url: /\/import$/ },
   { name: "Impact", url: /\/impact/ },
+  { name: "Questions", url: /\/questions/ },
   { name: "Users", url: /\/users$/ },
 ];
 
