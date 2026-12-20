@@ -272,7 +272,10 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   const leaves = rows.filter((r) => !r.hasChildren);
   // US-403: "not needed" rows are complete but aren't mappings.
   // US-405: a row that only holds a note or an open question isn't a mapping either.
-  const leafMappings = leaves.map((r) => mappings.get(r.field.id)).filter((m): m is Mapping => m !== undefined && !isUnmapped(valueOf(m)));
+  // US-2104: a row with an Open question record does not count as mapped until resolved.
+  const leafMappings = leaves
+    .map((r) => mappings.get(r.field.id))
+    .filter((m): m is Mapping => m !== undefined && !isUnmapped(valueOf(m)) && (m.open_question_count ?? 0) === 0);
   const notNeededCount = leafMappings.filter((m) => m.transform_type === "not_needed").length;
   const mappedCount = leafMappings.length - notNeededCount;
   useEffect(() => {

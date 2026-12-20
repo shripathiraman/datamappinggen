@@ -327,3 +327,59 @@ async def test_question_owner_due_date_and_overdue(admin: AsyncClient, login_as:
     # Viewer can read owner options
     viewer = await login_as("viewer")
     assert (await viewer.get("/api/questions/owners")).status_code == 200
+
+
+async def test_open_questions_block_completeness(admin: AsyncClient) -> None:
+    """US-2104 AC1: a mapping row (including not_needed) with an Open question does not count
+    as mapped or not_needed in hop and flow completeness until resolved."""
+    c = await chain(admin)
+    ui, api, _ = c.fields
+    hop = await save(
+        admin,
+        c.hop(0),
+        {
+            api["order.email"]: [ui["customer.email"]],
+            api["order.name"]: {"transform_type": "not_needed", "rule": "Set by API"},
+        },
+    )
+    email_mapping = _row(hop, api["order.email"])
+    name_mapping = _row(hop, api["order.name"])
+    assert email_mapping is not None and name_mapping is not None
+
+    flow = (await admin.get(f"/api/flows/{c.flow['id']}")).json()
+    assert flow["hops"][0]["mapped"] == 1
+    assert flow["hops"][0]["not_needed"] == 1
+
+    # Opening a question on the mapped row drops mapped to 0
+    q1 = (
+        await admin.post(
+            f"/api/mappings/{email_mapping['id']}/questions",
+            json={"text": "Confirm trimming rule"},
+        )
+    ).json()
+    flow = (await admin.get(f"/api/flows/{c.flow['id']}")).json()
+    assert flow["hops"][0]["mapped"] == 0
+    assert flow["hops"][0]["not_needed"] == 1
+
+    # Opening a question on the not_needed row drops not_needed to 0
+    q2 = (
+        await admin.post(
+            f"/api/mappings/{name_mapping['id']}/questions",
+            json={"text": "Is this really not needed?"},
+        )
+    ).json()
+    flow = (await admin.get(f"/api/flows/{c.flow['id']}")).json()
+    assert flow["hops"][0]["mapped"] == 0
+    assert flow["hops"][0]["not_needed"] == 0
+    assert flow["hops"][0]["percent"] == 0
+
+    # Resolving both restores completeness
+    assert (
+        await admin.patch(f"/api/questions/{q1['id']}", json={"status": "answered", "answer": "OK"})
+    ).status_code == 200
+    assert (
+        await admin.patch(f"/api/questions/{q2['id']}", json={"status": "closed"})
+    ).status_code == 200
+    flow = (await admin.get(f"/api/flows/{c.flow['id']}")).json()
+    assert flow["hops"][0]["mapped"] == 1
+    assert flow["hops"][0]["not_needed"] == 1

@@ -13,6 +13,8 @@ from src.catalogue.schemas import FieldUsage, FlowRef, MappingRef, NodeRef
 from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
 from src.projects.models import Flow, FlowNode, Project
+from src.questions.constants import QuestionStatus
+from src.questions.models import Question
 
 Pair = tuple[uuid.UUID, uuid.UUID]
 
@@ -59,14 +61,24 @@ def _is_leaf(field: type[Field] = Field) -> ColumnElement[bool]:
 
 
 async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, tuple[int, int]]:
-    """US-304/403: (mapped, not needed) LEAF target fields per (source, target) node pair of
+    """US-304/403/2104: (mapped, not needed) LEAF target fields per (source, target) node pair of
     the flow. One mapping is one target field (unique per hop), whatever its type; a
     ``not_needed`` row counts as not needed, every other type as mapped, except a direct row
-    with no sources (US-405: it only holds a note or an open question)."""
-    not_needed = Mapping.transform_type == TransformType.NOT_NEEDED.value
+    with no sources (US-405) or any row with an Open question record (US-2104)."""
+    has_open_question = (
+        select(Question.id)
+        .where(
+            Question.mapping_id == Mapping.id,
+            Question.status == QuestionStatus.OPEN.value,
+        )
+        .exists()
+    )
+    not_needed = (Mapping.transform_type == TransformType.NOT_NEEDED.value) & ~has_open_question
     has_source = select(MappingSource.mapping_id).where(MappingSource.mapping_id == Mapping.id)
-    mapped = ~not_needed & (
-        (Mapping.transform_type != TransformType.DIRECT.value) | has_source.exists()
+    mapped = (
+        (Mapping.transform_type != TransformType.NOT_NEEDED.value)
+        & ~has_open_question
+        & ((Mapping.transform_type != TransformType.DIRECT.value) | has_source.exists())
     )
     rows = await db.execute(
         select(
