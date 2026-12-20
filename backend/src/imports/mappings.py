@@ -28,6 +28,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audit import current_actor_id
 from src.catalogue.constants import CASE_INSENSITIVE_KINDS, PATH_SEPARATOR
 from src.catalogue.models import Dataset, Field
 from src.catalogue.paths import PathError, Segment, parse_path
@@ -55,6 +56,10 @@ from src.mappings.service import (
     write_hop,
 )
 from src.projects.models import FlowNode
+from src.questions.constants import QuestionStatus, QuestionTargetType
+from src.questions.models import Question
+
+_IMPORTED_QUESTION_FALLBACK = "Open question (imported)"
 
 RowStatus = Literal["new", "update", "unchanged", "skip", "error"]
 
@@ -190,6 +195,8 @@ class MappingImporter:
         self.created: set[uuid.UUID] = set()
         self.fields_created = 0
         self.clock = datetime.now(UTC)
+        # US-2106: (target_field_id, question_text) rows that asked to add an Open question.
+        self.pending_questions: list[tuple[uuid.UUID, str]] = []
 
     def _tick(self) -> datetime:
         self.clock += timedelta(microseconds=1)
@@ -231,7 +238,48 @@ class MappingImporter:
                 self.target_node_id,
                 HopSave(rows=writes[start : start + MAX_ROWS_PER_SAVE]),
             )
+        if self.pending_questions:
+            await self._create_pending_questions(source, target)
         return MappingImportOutcome(results, self.fields_created)
+
+    async def _create_pending_questions(self, source: FlowNode, target: FlowNode) -> None:
+        """US-2106: create Open question records for imported rows with open_question=true,
+        skipping exact duplicates that are already open on the same mapping row."""
+        current = {m.target_field_id: m for m in await _hop_mappings(self.db, source, target)}
+        mapping_ids = [current[tid].id for tid, _ in self.pending_questions if tid in current]
+        existing_open: set[tuple[uuid.UUID, str]] = set()
+        if mapping_ids:
+            rows = await self.db.execute(
+                select(Question.mapping_id, Question.text).where(
+                    Question.mapping_id.in_(mapping_ids),
+                    Question.status == QuestionStatus.OPEN.value,
+                )
+            )
+            existing_open = {(mid, text) for mid, text in rows.all() if mid is not None}
+
+        actor_id = current_actor_id.get()
+        now = datetime.now(UTC)
+        for target_field_id, q_text in self.pending_questions:
+            mapping = current.get(target_field_id)
+            if mapping is None:
+                continue
+            if (mapping.id, q_text) in existing_open:
+                continue
+            self.db.add(
+                Question(
+                    id=uuid.uuid4(),
+                    target_type=QuestionTargetType.MAPPING.value,
+                    mapping_id=mapping.id,
+                    text=q_text,
+                    status=QuestionStatus.OPEN.value,
+                    answer=None,
+                    asked_by_id=actor_id,
+                    asked_at=now,
+                )
+            )
+            mapping.open_question = True
+            existing_open.add((mapping.id, q_text))
+        await self.db.flush()
 
     async def _side(self, node: FlowNode) -> _Side:
         dataset = await self.db.get(Dataset, node.dataset_id)
@@ -473,6 +521,9 @@ class MappingImporter:
         if sources is not None:
             row.source_field_ids = [self._create(r, result).id for r in sources]
         row.target_field_id = target_field.id
+        if open_question is True:
+            q_text = (note or "").strip() or _IMPORTED_QUESTION_FALLBACK
+            self.pending_questions.append((target_field.id, q_text))
         self.seen[target_field.id] = result.row
         self.seen[key] = result.row
         result.status = "new" if mapping is None else "update"

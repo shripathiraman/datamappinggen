@@ -436,3 +436,71 @@ async def test_skipped_row_does_not_block_a_later_row_for_its_target(
     )
     out = (await upload(admin, c, body, commit=True)).json()
     assert [x["status"] for x in out["rows"]] == ["skip", "new"], out
+
+
+async def test_import_creates_questions_and_never_deletes_history(admin: AsyncClient) -> None:
+    """US-2106: importing open_question=yes creates an Open question record (deduped if identical
+    open question already exists); re-importing no/blank never deletes or closes questions."""
+    c = await chain(admin)
+    rows = [
+        {
+            "source_paths": "order.email",
+            "target_path": "email",
+            "note": "Check lowercasing rule",
+            "open_question": "yes",
+        },
+        {
+            "source_paths": "order.name",
+            "target_path": "full_name",
+            "note": "",
+            "open_question": "yes",
+        },
+    ]
+    r = await upload(admin, c, csv_file(rows), commit=True)
+    assert r.status_code == 200, r.text
+
+    hop = (await admin.get(c.hop(1))).json()
+    by_target = {m["target_field_id"]: m for m in hop["mappings"]}
+    email_m = by_target[c.fields[2]["email"]]
+    name_m = by_target[c.fields[2]["full_name"]]
+
+    q_email = (await admin.get(f"/api/mappings/{email_m['id']}/questions")).json()
+    assert len(q_email) == 1
+    assert q_email[0]["status"] == "open"
+    assert q_email[0]["text"] == "Check lowercasing rule"
+
+    q_name = (await admin.get(f"/api/mappings/{name_m['id']}/questions")).json()
+    assert len(q_name) == 1
+    assert q_name[0]["status"] == "open"
+    assert q_name[0]["text"] == "Open question (imported)"
+
+    # Re-importing the exact same row with open_question=yes does NOT duplicate the open question
+    r = await upload(admin, c, csv_file(rows), commit=True)
+    assert r.status_code == 200, r.text
+    assert len((await admin.get(f"/api/mappings/{email_m['id']}/questions")).json()) == 1
+
+    # Re-importing with open_question=no / blank NEVER closes or deletes existing questions
+    rows_clear = [
+        {
+            "source_paths": "order.email",
+            "target_path": "email",
+            "note": "Check lowercasing rule",
+            "open_question": "no",
+        },
+        {
+            "source_paths": "order.name",
+            "target_path": "full_name",
+            "note": "",
+            "open_question": "",
+        },
+    ]
+    r = await upload(admin, c, csv_file(rows_clear), commit=True)
+    assert r.status_code == 200, r.text
+    assert len((await admin.get(f"/api/mappings/{email_m['id']}/questions")).json()) == 1
+    assert (await admin.get(f"/api/mappings/{email_m['id']}/questions")).json()[0][
+        "status"
+    ] == "open"
+
+    # Template help text clarifies open_question only adds and never closes/deletes
+    oq_col = next(col for col in MAPPINGS.columns if col.name == "open_question")
+    assert "never closes or deletes" in oq_col.description.lower()
