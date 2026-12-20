@@ -36,13 +36,28 @@ export interface Question {
   asked_at: string;
   answered_by: AuditActor | null;
   answered_at: string | null;
+  owner_user: AuditActor | null;
+  owner_text: string | null;
+  due_date: string | null;
+  days_open: number;
+  overdue: boolean;
   audit: AuditInfo;
+}
+
+export interface QuestionCreate {
+  text: string;
+  owner_user_id?: string | null;
+  owner_text?: string | null;
+  due_date?: string | null;
 }
 
 export interface QuestionUpdate {
   text?: string;
   status?: QuestionStatus;
   answer?: string | null;
+  owner_user_id?: string | null;
+  owner_text?: string | null;
+  due_date?: string | null;
 }
 
 export type QuestionTarget =
@@ -78,9 +93,13 @@ export function targetKey(target: QuestionTarget): string {
 
 export const questionApi = {
   list: (target: QuestionTarget) => api<Question[]>(targetPath(target)),
-  create: (target: QuestionTarget, text: string) =>
-    api<Question>(targetPath(target), { method: "POST", body: { text } }),
+  create: (target: QuestionTarget, body: string | QuestionCreate) =>
+    api<Question>(targetPath(target), {
+      method: "POST",
+      body: typeof body === "string" ? { text: body } : body,
+    }),
   listForMapping: (mappingId: string) => api<Question[]>(`/mappings/${mappingId}/questions`),
+  owners: () => api<AuditActor[]>("/questions/owners"),
   update: (questionId: string, patch: QuestionUpdate) =>
     api<Question>(`/questions/${questionId}`, { method: "PATCH", body: patch }),
 };

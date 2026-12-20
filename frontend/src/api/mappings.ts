@@ -143,6 +143,11 @@ export interface OpenQuestion {
   answer?: string | null;
   asked_by?: AuditActor | null;
   asked_at?: string | null;
+  owner_user?: AuditActor | null;
+  owner_text?: string | null;
+  due_date?: string | null;
+  days_open?: number;
+  overdue?: boolean;
 }
 
 const hopPath = (flowId: string, sourceId: string, targetId: string) => `/flows/${flowId}/hops/${sourceId}/${targetId}`;

@@ -1,7 +1,7 @@
 """Question record operations (US-2101, US-2102)."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +15,7 @@ from src.mappings.models import Mapping
 from src.projects.exceptions import FlowNotFound
 from src.projects.models import Flow
 from src.questions.constants import RESOLVED_STATUSES, QuestionStatus, QuestionTargetType
-from src.questions.exceptions import QuestionNotFound
+from src.questions.exceptions import InvalidQuestionOwner, QuestionNotFound
 from src.questions.models import Question
 from src.questions.schemas import QuestionCreate, QuestionOut, QuestionUpdate
 
@@ -31,14 +31,59 @@ async def _load_actors(db: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID,
     return {row.id: AuditActor(id=row.id, username=row.username) for row in rows}
 
 
+def compute_days_open(
+    asked_at: datetime,
+    status: str,
+    answered_at: datetime | None,
+    now: datetime | None = None,
+) -> int:
+    """Whole days a question has been open (frozen once resolved)."""
+    ref = now or datetime.now(UTC)
+    end = answered_at if (status != QuestionStatus.OPEN.value and answered_at is not None) else ref
+    asked = asked_at if asked_at.tzinfo is not None else asked_at.replace(tzinfo=UTC)
+    end_aware = end if end.tzinfo is not None else end.replace(tzinfo=UTC)
+    return max(0, (end_aware - asked).days)
+
+
+def is_overdue(status: str, due_date: date | None, today: date | None = None) -> bool:
+    """True when an open question is past its due date."""
+    if status != QuestionStatus.OPEN.value or due_date is None:
+        return False
+    return due_date < (today or datetime.now(UTC).date())
+
+
+async def list_owner_options(db: AsyncSession) -> list[AuditActor]:
+    """Active user accounts eligible to be assigned as a question owner (US-2103)."""
+    rows = await db.execute(
+        select(User.id, User.username).where(User.is_active.is_(True)).order_by(User.username)
+    )
+    return [AuditActor(id=row.id, username=row.username) for row in rows]
+
+
+async def _resolve_owner(
+    db: AsyncSession, owner_user_id: uuid.UUID | None, owner_text: str | None
+) -> tuple[uuid.UUID | None, str | None]:
+    if owner_user_id is not None:
+        exists = await db.scalar(select(User.id).where(User.id == owner_user_id))
+        if exists is None:
+            raise InvalidQuestionOwner()
+        return owner_user_id, None
+    return None, _clean(owner_text)
+
+
 async def _to_outs(db: AsyncSession, questions: list[Question]) -> list[QuestionOut]:
     if not questions:
         return []
     audits = await load_audit_info(db, questions)
     actor_ids = {
-        aid for q in questions for aid in (q.asked_by_id, q.answered_by_id) if aid is not None
+        aid
+        for q in questions
+        for aid in (q.asked_by_id, q.answered_by_id, q.owner_user_id)
+        if aid is not None
     }
     actors = await _load_actors(db, actor_ids)
+    now = datetime.now(UTC)
+    today = now.date()
     return [
         QuestionOut(
             id=q.id,
@@ -56,6 +101,11 @@ async def _to_outs(db: AsyncSession, questions: list[Question]) -> list[Question
             asked_at=q.asked_at,
             answered_by=actors.get(q.answered_by_id) if q.answered_by_id else None,
             answered_at=q.answered_at,
+            owner_user=actors.get(q.owner_user_id) if q.owner_user_id else None,
+            owner_text=q.owner_text,
+            due_date=q.due_date,
+            days_open=compute_days_open(q.asked_at, q.status, q.answered_at, now),
+            overdue=is_overdue(q.status, q.due_date, today),
             audit=audits[id(q)],
         )
         for q in questions
@@ -112,6 +162,7 @@ async def _create_question(
     field_id: uuid.UUID | None = None,
     dataset_id: uuid.UUID | None = None,
 ) -> QuestionOut:
+    owner_user_id, owner_text = await _resolve_owner(db, data.owner_user_id, data.owner_text)
     question = Question(
         id=uuid.uuid4(),
         target_type=target_type.value,
@@ -126,6 +177,9 @@ async def _create_question(
         answer=None,
         asked_by_id=actor_id,
         asked_at=datetime.now(UTC),
+        owner_user_id=owner_user_id,
+        owner_text=owner_text,
+        due_date=data.due_date,
     )
     db.add(question)
     await db.flush()
@@ -338,6 +392,20 @@ async def update_question(
         if data.status in RESOLVED_STATUSES and question.answered_at is None:
             question.answered_by_id = actor_id
             question.answered_at = now
+
+    owner_user_set = "owner_user_id" in data.model_fields_set
+    owner_text_set = "owner_text" in data.model_fields_set
+    if owner_user_set or owner_text_set:
+        next_user = data.owner_user_id if owner_user_set else question.owner_user_id
+        next_text = data.owner_text if owner_text_set else question.owner_text
+        if owner_user_set and data.owner_user_id is not None:
+            next_text = None
+        elif owner_text_set and _clean(data.owner_text) is not None:
+            next_user = None
+        question.owner_user_id, question.owner_text = await _resolve_owner(db, next_user, next_text)
+
+    if "due_date" in data.model_fields_set:
+        question.due_date = data.due_date
 
     await db.flush()
     if question.mapping_id is not None:

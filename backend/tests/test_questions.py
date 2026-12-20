@@ -258,3 +258,72 @@ async def test_questions_on_flow_hop_field_and_dataset(
         await viewer.post(f"/api/flows/{c1.flow['id']}/questions", json={"text": "No"})
     ).status_code == 403
     assert (await viewer.post(f"{c1.hop(0)}/questions", json={"text": "No"})).status_code == 403
+
+
+async def test_question_owner_due_date_and_overdue(admin: AsyncClient, login_as: LoginAs) -> None:
+    """US-2103 AC1 & AC2: owner is a user or free text; days_open and overdue are computed."""
+    from datetime import UTC, datetime, timedelta
+
+    c = await chain(admin)
+    yesterday = (datetime.now(UTC).date() - timedelta(days=1)).isoformat()
+    next_week = (datetime.now(UTC).date() + timedelta(days=7)).isoformat()
+
+    # Owner options endpoint is readable by any logged-in user (including viewer)
+    owners_r = await admin.get("/api/questions/owners")
+    assert owners_r.status_code == 200, owners_r.text
+    owners = owners_r.json()
+    assert len(owners) >= 1
+    admin_id = owners[0]["id"]
+
+    # Create with free-text owner and past due date => overdue=True
+    r = await admin.post(
+        f"/api/flows/{c.flow['id']}/questions",
+        json={
+            "text": "Confirm SLA with platform team",
+            "owner_text": "  Platform Team  ",
+            "due_date": yesterday,
+        },
+    )
+    assert r.status_code == 201, r.text
+    q = r.json()
+    assert q["owner_user"] is None
+    assert q["owner_text"] == "Platform Team"
+    assert q["due_date"] == yesterday
+    assert q["days_open"] >= 0
+    assert q["overdue"] is True
+
+    # Flow open-questions includes owner/due/overdue
+    oq = (await admin.get(f"/api/flows/{c.flow['id']}/open-questions")).json()
+    assert len(oq) == 1
+    assert oq[0]["owner_text"] == "Platform Team"
+    assert oq[0]["due_date"] == yesterday
+    assert oq[0]["overdue"] is True
+
+    # Switch to user owner and future due date => clears owner_text, overdue=False
+    r = await admin.patch(
+        f"/api/questions/{q['id']}",
+        json={"owner_user_id": admin_id, "due_date": next_week},
+    )
+    assert r.status_code == 200, r.text
+    updated = r.json()
+    assert updated["owner_user"]["id"] == admin_id
+    assert updated["owner_text"] is None
+    assert updated["due_date"] == next_week
+    assert updated["overdue"] is False
+
+    # Closing an overdue question clears overdue
+    r = await admin.patch(f"/api/questions/{q['id']}", json={"due_date": yesterday})
+    assert r.status_code == 200 and r.json()["overdue"] is True
+    r = await admin.patch(f"/api/questions/{q['id']}", json={"status": "closed"})
+    assert r.status_code == 200 and r.json()["overdue"] is False
+
+    # Unknown owner user returns 422
+    r = await admin.post(
+        f"/api/flows/{c.flow['id']}/questions",
+        json={"text": "Who owns this?", "owner_user_id": str(uuid.uuid4())},
+    )
+    assert r.status_code == 422
+
+    # Viewer can read owner options
+    viewer = await login_as("viewer")
+    assert (await viewer.get("/api/questions/owners")).status_code == 200

@@ -5,9 +5,9 @@ dataset) via typed foreign keys and keeps its text, asker, status and answer as 
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy import text as sa_text
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -83,6 +83,12 @@ class Question(AuditMixin, Base):
         ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True
     )
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # US-2103: owner is either a user account or free text (e.g., a team name), plus due date.
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True
+    )
+    owner_text: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     __table_args__ = (
         Index("question_mapping_id_idx", mapping_id),
@@ -95,7 +101,12 @@ class Question(AuditMixin, Base):
         Index("question_hop_nodes_idx", source_node_id, target_node_id),
         Index("question_field_id_idx", field_id),
         Index("question_dataset_id_idx", dataset_id),
+        Index("question_owner_user_id_idx", owner_user_id),
         CheckConstraint(f"status IN ({_STATUSES})", name="question_status"),
         CheckConstraint(f"target_type IN ({_TARGETS})", name="question_target_type"),
         CheckConstraint(_SINGLE_TARGET_CHECK, name="question_single_target"),
+        CheckConstraint(
+            "NOT (owner_user_id IS NOT NULL AND owner_text IS NOT NULL)",
+            name="question_single_owner",
+        ),
     )
