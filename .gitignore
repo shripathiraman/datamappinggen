@@ -11,3 +11,5 @@ junit*.xml
 allure-results/
 allure-report/
 reports/
+
+docker-compose.override.yml

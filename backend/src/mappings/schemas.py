@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import Field
 
-from src.audit import AuditInfo
+from src.audit import AuditActor, AuditInfo
 from src.mappings.constants import (
     MAX_NOTE_LENGTH,
     MAX_ROWS_PER_SAVE,
@@ -12,6 +12,7 @@ from src.mappings.constants import (
 )
 from src.mappings.fit import WarningKind
 from src.projects.schemas import NodeOut
+from src.questions.constants import QuestionStatus
 from src.schemas import CustomModel
 
 
@@ -49,7 +50,17 @@ class MappingOut(CustomModel):
     transform_type: TransformType
     rule: str | None
     note: str | None = Field(description="US-405: a free-text note on the row")
-    open_question: bool = Field(description="US-405: flagged as an open question")
+    open_question: bool = Field(
+        description="US-405/US-2101: derived read-only flag; true when at least one Open question "
+        "record exists on the row (deprecated for removal in US-2108)."
+    )
+    open_question_count: int = Field(
+        default=0, description="US-2101: number of questions with status 'open' on this row"
+    )
+    question_count: int = Field(
+        default=0,
+        description="US-2101: total questions (open and historical) on this row",
+    )
     mapped: bool = Field(
         description="False for a row that only holds a note or an open question (a direct "
         "row with no sources): its target field is still unmapped"
@@ -119,7 +130,7 @@ class HopSave(CustomModel):
 
 
 class OpenQuestion(CustomModel):
-    """US-405: a mapping row flagged as an open question, for the flow's Open questions list."""
+    """US-405/US-2101: an open question on a mapping row, for the flow's Open questions list."""
 
     mapping_id: uuid.UUID
     source_node_id: uuid.UUID
@@ -130,3 +141,10 @@ class OpenQuestion(CustomModel):
     note: str | None
     mapped: bool
     updated_at: datetime
+    # US-2101 fields populated from the `question` table
+    question_id: uuid.UUID | None = None
+    text: str | None = None
+    status: QuestionStatus | None = None
+    answer: str | None = None
+    asked_by: AuditActor | None = None
+    asked_at: datetime | None = None

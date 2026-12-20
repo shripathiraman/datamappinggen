@@ -104,7 +104,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E18 | Flexible Excel/CSV import & reusable import profiles | MVP2 | US-1801 – US-1804 |
 | E19 | Workspace command center & onboarding | MVP2 | US-1901 |
 | E20 | Works on any screen (done 2026-12-19) | MVP2 | US-2001 – US-2006 |
-| E21 | Open questions redesign | MVP2 | US-2101 – US-2105 |
+| E21 | Open questions redesign | MVP2 | US-2101 – US-2108 |
 | E22 | Capture and lineage gaps | MVP2 | US-2201 – US-2207 |
 
 ## Scope
@@ -414,5 +414,6 @@ Dates are not committed. Order of delivery:
 | 0.7 | 2026-12-17 | Added MVP2 extension: E19 / US-1901 (role- & state-aware Workspace command center & onboarding, FR-40–FR-41) |
 | 0.9 | 2026-12-19 | Re-plan: E16 (rest), E17, E18 deferred to Later; added E20 Works on any screen (#203) and E21 Open questions redesign (#210); phones out of scope; open question = not mapped; order E20 → E9 → E21 → E10 |
 | 1.0 | 2026-12-19 | Scope check against the four core needs: E20 done; added E22 Capture and lineage gaps (#226, US-2201 – US-2206) and US-1504 backup and restore (#233); OpenMetadata-style features out of scope; project-start checklist planned for MVP3; order E20 → E22 → E9 → E21 → E10 |
+| 1.2 | 2026-12-20 | Added E21 impact & cleanup stories: US-2106 (#242, import), US-2107 (#243, impact/sample/clone), and US-2108 (#244, remove legacy `mapping.open_question` flag after Option A rollout) |
 | 1.1 | 2026-12-19 | Added US-2207 Business name on a field (#239) to E22, the glossary-lite step from the OpenMetadata comparison |
 | 0.8 | 2026-12-18 | US-1601 review: FR-27 now keeps a linear flow's chain when the first connection is added, and specifies the branching flow canvas, Connections checklist and unconnected-node warning |

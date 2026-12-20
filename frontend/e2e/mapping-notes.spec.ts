@@ -41,6 +41,9 @@ async function seedFlow(page: Page) {
 
 const flag = (page: Page, target: string) => page.getByRole("button", { name: `Open question on ${target}`, exact: true });
 const note = (page: Page, target: string) => page.getByRole("textbox", { name: `Note for ${target}`, exact: true });
+const askInput = (page: Page) => page.getByRole("textbox", { name: "Ask a question", exact: true });
+const askBtn = (page: Page) => page.getByRole("button", { name: "Ask question", exact: true });
+const rowQuestions = (page: Page) => page.getByRole("list", { name: "Questions on this row" });
 const openList = (page: Page) => page.getByRole("list", { name: "Open questions in this flow" });
 // US-2004: open questions are a count badge in the flow header that opens a drawer with the list.
 const badge = (page: Page) => page.getByRole("button", { name: /^Open questions \S+$/ });
@@ -56,7 +59,7 @@ async function hideQuestions(page: Page) {
 const gridStatus = (page: Page) => page.getByRole("status").last();
 const hop = (page: Page) => page.getByRole("button", { name: /^Hop 1 to 2:/ });
 
-test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", async ({ page }) => {
+test("US-405/US-2101: questions are recorded on rows, shown in the Open questions list, and kept as history", async ({ page }) => {
   await signIn(page, ADMIN.username, ADMIN.password);
   const { flow } = await seedFlow(page);
   await page.goto(`/flows/${flow.id}`);
@@ -66,22 +69,23 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await hideQuestions(page);
   await expect(page.getByText("1 of 3 target fields mapped. 33% complete.")).toBeVisible();
 
-  // A mapped row: flag it and add a note.
+  // A mapped row: add a note and ask a real question.
   await editRow(page, "customer_id");
-  await flag(page, "customer_id").click();
-  await expect(gridStatus(page).getByText("Flagged customer_id as an open question.")).toBeVisible();
-  await expect(flag(page, "customer_id")).toHaveAttribute("aria-pressed", "true");
-  await note(page, "customer_id").fill("Is CRM id stable after merges?");
+  await note(page, "customer_id").fill("Check with CRM");
   await note(page, "customer_id").press("Enter");
   await expect(gridStatus(page).getByText("Saved the note on customer_id.")).toBeVisible();
+  await askInput(page).fill("Is CRM id stable after merges?");
+  await askBtn(page).click();
+  await expect(rowQuestions(page).getByText("Is CRM id stable after merges?")).toBeVisible();
 
-  // An unmapped row ("where does this come from?"): flagged without a source, still unmapped.
+  // An unmapped row ("where does this come from?"): save a note first, then ask a question.
   await editRow(page, "segment");
   await note(page, "segment").fill("Who owns the segment rules?");
   await note(page, "segment").press("Tab");
   await expect(gridStatus(page).getByText("Saved the note on segment.")).toBeVisible();
-  await flag(page, "segment").click();
-  await expect(gridStatus(page).getByText("Flagged segment as an open question.")).toBeVisible();
+  await askInput(page).fill("Which team defines segment codes?");
+  await askBtn(page).click();
+  await expect(rowQuestions(page).getByText("Which team defines segment codes?")).toBeVisible();
   await expect(page.getByText("1 of 3 target fields mapped. 33% complete.")).toBeVisible();
   await expect(hop(page)).toContainText("1 / 3");
 
@@ -92,6 +96,7 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await expect(items.nth(0)).toContainText("customer_id");
   await expect(items.nth(0)).toContainText("Is CRM id stable after merges?");
   await expect(items.nth(1)).toContainText("segment");
+  await expect(items.nth(1)).toContainText("Which team defines segment codes?");
   await expect(items.nth(1)).toContainText("not mapped yet");
   await hideQuestions(page);
 
@@ -100,6 +105,7 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await expect(badge(page)).toHaveAccessibleName("Open questions 2");
   await editRow(page, "segment");
   await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
+  await expect(rowQuestions(page).getByText("Which team defines segment codes?")).toBeVisible();
   await expect(hop(page)).toContainText("1 / 3");
   await showQuestions(page);
   await expect(openList(page).getByRole("listitem")).toHaveCount(2);
@@ -108,15 +114,20 @@ test("US-405 AC1: a flagged mapping shows in the flow's Open questions list", as
   await expect(page).toHaveURL(/[?&]mapping=/);
   await expect(page.locator("tr.is-highlighted")).toContainText("segment");
 
-  // Answered: unflag it and it leaves the list (the note stays on the row).
+  // Answered & closed: leaves the open list, kept as history on the row.
   await editRow(page, "segment");
-  await flag(page, "segment").click();
-  await expect(gridStatus(page).getByText("Resolved the open question on segment.")).toBeVisible();
+  const answerBox = page.getByRole("textbox", { name: "Answer for question: Which team defines segment codes?" });
+  await answerBox.fill("Analytics owns the segment taxonomy.");
+  await page.getByRole("button", { name: "Save answer" }).click();
+  await page.getByRole("combobox", { name: "Status for question: Which team defines segment codes?" }).selectOption("closed");
   await expect(badge(page)).toHaveAccessibleName("Open questions 1");
   await showQuestions(page);
   await expect(openList(page).getByRole("listitem")).toHaveCount(1);
   await hideQuestions(page);
   await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
+  await expect(rowQuestions(page).getByText("Which team defines segment codes?")).toBeVisible();
+  await expect(rowQuestions(page).locator('[data-status="closed"]')).toHaveCount(1);
+  await expect(answerBox).toHaveValue("Analytics owns the segment taxonomy.");
 
   await settleAnimations(page);
   const scan = await new AxeBuilder({ page }).include("main").analyze();

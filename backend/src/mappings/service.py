@@ -14,7 +14,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from src.audit import load_audit_info
+from src.audit import AuditActor, load_audit_info
+from src.auth.models import User
 from src.catalogue.models import Field
 from src.mappings.constants import NEEDS_RULE, NEEDS_SOURCE, NO_SOURCE, TransformType
 from src.mappings.exceptions import InvalidMapping, NotAdjacent
@@ -33,6 +34,9 @@ from src.mappings.schemas import (
 from src.projects.exceptions import FlowNotFound, NodeNotFound
 from src.projects.models import Flow, FlowEdge, FlowNode
 from src.projects.nodes import node_outs
+from src.questions.constants import QuestionStatus
+from src.questions.models import Question
+from src.questions.service import question_counts_for_mappings
 
 
 async def _hop_nodes(
@@ -102,6 +106,7 @@ async def _mapping_outs(
         for mid, group in groupby(rows.all(), key=lambda r: r[0]):
             sources[mid] = [r[1] for r in group]
     audits = await load_audit_info(db, mappings)
+    q_counts = await question_counts_for_mappings(db, [m.id for m in mappings])
     source_by_id = {f.id: f for f in source_fields}
     target_by_id = {f.id: f for f in target_fields}
     source_types = {f.id: _field_type(f) for f in source_fields}
@@ -145,7 +150,9 @@ async def _mapping_outs(
             transform_type=m.transform_type,  # type: ignore[arg-type]
             rule=m.rule,
             note=m.note,
-            open_question=m.open_question,
+            open_question=(q_counts[m.id][0] > 0 if m.id in q_counts else m.open_question),
+            open_question_count=q_counts.get(m.id, (0, 0))[0],
+            question_count=q_counts.get(m.id, (0, 0))[1],
             mapped=is_mapped(m.transform_type, len(sources.get(m.id, []))),
             warnings=warnings(m),
             audit=audits[id(m)],
@@ -402,6 +409,7 @@ async def write_hop(
         raise InvalidMapping(f"{problems[0]}{more}.")
 
     touched = [existing[t].id for t in rows if t in existing]
+    q_counts = await question_counts_for_mappings(db, touched)
     if touched:
         await db.execute(delete(MappingSource).where(MappingSource.mapping_id.in_(touched)))
     kept: list[tuple[Mapping, list[uuid.UUID]]] = []
@@ -409,9 +417,20 @@ async def write_hop(
         mapping = existing.get(target_field_id)
         transform_type, rule = resolved[target_field_id]
         note, open_question = _annotations(data_rows[target_field_id], mapping)
-        # "Not mapped" with nothing to say about it: the row goes. With a note or an open
-        # question it stays, unmapped (US-405).
-        if not is_mapped(transform_type, len(source_ids)) and not note and not open_question:
+        open_q_count, total_q_count = (
+            q_counts.get(mapping.id, (0, 0)) if mapping is not None else (0, 0)
+        )
+        # US-2101 Option A: un-ticking the legacy flag never hides/deletes real open questions.
+        if open_q_count > 0:
+            open_question = True
+        # "Not mapped" with nothing to say about it: the row goes. With a note, an open
+        # question, or any question history (US-2101), it stays unmapped.
+        if (
+            not is_mapped(transform_type, len(source_ids))
+            and not note
+            and not open_question
+            and total_q_count == 0
+        ):
             if mapping is not None:
                 await db.delete(mapping)
             continue
@@ -441,7 +460,11 @@ async def write_hop(
 
 
 async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuestion]:
-    """US-405: the flow's rows flagged as open questions, in chain order then target path."""
+    """US-405/US-2101: the flow's open questions from the ``question`` table, in chain order.
+
+    Option A compatibility: rows still using the legacy ``mapping.open_question`` flag with no
+    ``question`` records yet are also included until US-2108 removes the flag.
+    """
     if await db.scalar(select(Flow.id).where(Flow.id == flow_id)) is None:
         raise FlowNotFound()
     source_count = (
@@ -451,13 +474,53 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         .scalar_subquery()
     )
     rows = await db.execute(
+        select(
+            Question,
+            Mapping,
+            FlowNode.position,
+            Field.path,
+            source_count,
+            User.id,
+            User.username,
+        )
+        .join(Mapping, Mapping.id == Question.mapping_id)
+        .join(FlowNode, FlowNode.id == Mapping.target_node_id)
+        .join(Field, Field.id == Mapping.target_field_id)
+        .outerjoin(User, User.id == Question.asked_by_id)
+        .where(Mapping.flow_id == flow_id, Question.status == QuestionStatus.OPEN.value)
+        .order_by(FlowNode.position, Field.path, Question.asked_at, Question.id)
+    )
+    items = [
+        OpenQuestion(
+            mapping_id=m.id,
+            source_node_id=m.source_node_id,
+            target_node_id=m.target_node_id,
+            target_position=position,
+            target_field_id=m.target_field_id,
+            target_path=path,
+            note=q.text,
+            mapped=is_mapped(m.transform_type, count),
+            updated_at=q.updated_at,
+            question_id=q.id,
+            text=q.text,
+            status=QuestionStatus(q.status),
+            answer=q.answer,
+            asked_by=AuditActor(id=uid, username=uname) if uid and uname else None,
+            asked_at=q.asked_at,
+        )
+        for q, m, position, path, count, uid, uname in rows.all()
+    ]
+    has_any_question = (
+        select(Question.id).where(Question.mapping_id == Mapping.id).correlate(Mapping).exists()
+    )
+    legacy_rows = await db.execute(
         select(Mapping, FlowNode.position, Field.path, source_count)
         .join(FlowNode, FlowNode.id == Mapping.target_node_id)
         .join(Field, Field.id == Mapping.target_field_id)
-        .where(Mapping.flow_id == flow_id, Mapping.open_question)
+        .where(Mapping.flow_id == flow_id, Mapping.open_question, ~has_any_question)
         .order_by(FlowNode.position, Field.path, Mapping.id)
     )
-    return [
+    items.extend(
         OpenQuestion(
             mapping_id=m.id,
             source_node_id=m.source_node_id,
@@ -469,5 +532,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
             mapped=is_mapped(m.transform_type, count),
             updated_at=m.updated_at,
         )
-        for m, position, path, count in rows.all()
-    ]
+        for m, position, path, count in legacy_rows.all()
+    )
+    items.sort(key=lambda oq: (oq.target_position, oq.target_path, str(oq.mapping_id)))
+    return items

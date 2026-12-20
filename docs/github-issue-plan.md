@@ -35,7 +35,7 @@
 | E18 | Flexible Excel/CSV import & reusable import profiles | Later | 4 | [#179](https://github.com/shripathiraman/datamappinggen/issues/179) | Open |
 | E19 | Workspace command center & onboarding | MVP2 | 1 | [#192](https://github.com/shripathiraman/datamappinggen/issues/192) | Closed |
 | E20 | Works on any screen | MVP2 | 6 | [#203](https://github.com/shripathiraman/datamappinggen/issues/203) | Closed |
-| E21 | Open questions redesign | MVP2 | 5 | [#210](https://github.com/shripathiraman/datamappinggen/issues/210) | Open |
+| E21 | Open questions redesign | MVP2 | 8 | [#210](https://github.com/shripathiraman/datamappinggen/issues/210) | Open |
 | E22 | Capture and lineage gaps | MVP2 | 7 | [#226](https://github.com/shripathiraman/datamappinggen/issues/226) | Open |
 
 ## Story issues
@@ -100,7 +100,7 @@
 | US-1501 Move the web image back to nginx stable | E15 Tech debt (MVP2) | P2 | MVP2 | [#101](https://github.com/shripathiraman/datamappinggen/issues/101) | Open |
 | US-1502 Limit repeated failed sign-ins | E15 Tech debt (MVP2) | P1 | MVP2 | [#103](https://github.com/shripathiraman/datamappinggen/issues/103) | Open |
 | US-1503 Keep an audit log of deletes | E15 Tech debt (MVP2) | P1 | MVP2 | [#104](https://github.com/shripathiraman/datamappinggen/issues/104) | Open |
-| US-1504 Back up and restore the laptop database | E15 Tech debt (MVP2) | P0 | MVP2 | [#233](https://github.com/shripathiraman/datamappinggen/issues/233) | Open |
+| US-1504 Back up and restore the laptop database | E15 Tech debt (MVP2) | P0 | MVP2 | [#233](https://github.com/shripathiraman/datamappinggen/issues/233) | Closed |
 | US-1401 Sample field metadata, sizes and mismatch warnings | E14 Sample data | P1 | MVP1 | [#129](https://github.com/shripathiraman/datamappinggen/issues/129) | Closed |
 | US-1402 Sample mapping notes and open questions | E14 Sample data | P1 | MVP1 | [#130](https://github.com/shripathiraman/datamappinggen/issues/130) | Closed |
 | US-1403 Draft sample flow with partial completeness and name-match suggestions | E14 Sample data | P1 | MVP1 | [#131](https://github.com/shripathiraman/datamappinggen/issues/131) | Closed |
@@ -132,7 +132,10 @@
 | US-2103 Owner and due date | E21 Open questions redesign | P1 | MVP2 | [#213](https://github.com/shripathiraman/datamappinggen/issues/213) | Open |
 | US-2104 Open questions block completion | E21 Open questions redesign | P0 | MVP2 | [#214](https://github.com/shripathiraman/datamappinggen/issues/214) | Open |
 | US-2105 Questions page | E21 Open questions redesign | P0 | MVP2 | [#215](https://github.com/shripathiraman/datamappinggen/issues/215) | Open |
-| US-2201 Mark sensitive (PII) fields | E22 Capture and lineage gaps | P1 | MVP2 | [#227](https://github.com/shripathiraman/datamappinggen/issues/227) | Open |
+| US-2106 Update Excel/CSV import for question records | E21 Open questions redesign | P1 | MVP2 | [#242](https://github.com/shripathiraman/datamappinggen/issues/242) | Open |
+| US-2107 Update Impact Report, sample data and flow cloning for question records | E21 Open questions redesign | P1 | MVP2 | [#243](https://github.com/shripathiraman/datamappinggen/issues/243) | Open |
+| US-2108 Remove legacy mapping.open_question flag and write path | E21 Open questions redesign | P1 | MVP2 | [#244](https://github.com/shripathiraman/datamappinggen/issues/244) | Open |
+| US-2201 Mark sensitive (PII) fields | E22 Capture and lineage gaps | P1 | MVP2 | [#227](https://github.com/shripathiraman/datamappinggen/issues/227) | Closed |
 | US-2202 Allowed values on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#228](https://github.com/shripathiraman/datamappinggen/issues/228) | Open |
 | US-2203 Filter and join note on every hop | E22 Capture and lineage gaps | P1 | MVP2 | [#229](https://github.com/shripathiraman/datamappinggen/issues/229) | Open |
 | US-2204 Source fields not used in a hop | E22 Capture and lineage gaps | P1 | MVP2 | [#230](https://github.com/shripathiraman/datamappinggen/issues/230) | Open |
@@ -140,7 +143,7 @@
 | US-2206 Lineage Excel download and end-to-end flow view | E22 Capture and lineage gaps | P1 | MVP2 | [#232](https://github.com/shripathiraman/datamappinggen/issues/232) | Open |
 | US-2207 Business name on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#239](https://github.com/shripathiraman/datamappinggen/issues/239) | Open |
 
-**Totals:** 22 epics (E1–E22). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories, all done) and E21 (5 stories) added. Scope check 2026-12-19: E22 (7 stories, incl. US-2207 business name) and US-1504 added.
+**Totals:** 22 epics (E1–E22). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories, all done) and E21 (5 stories) added. Scope check 2026-12-19: E22 (7 stories, incl. US-2207 business name) and US-1504 added. Updated 2026-12-20: E21 expanded to 8 stories (`US-2106` import, `US-2107` impact/sample/clone, `US-2108` Option B legacy flag removal); `US-1504` and `US-2201` synced as Closed.
 
 ## Bug issues
 
