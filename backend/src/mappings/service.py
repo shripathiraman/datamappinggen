@@ -150,9 +150,7 @@ async def _mapping_outs(
             transform_type=m.transform_type,  # type: ignore[arg-type]
             rule=m.rule,
             note=m.note,
-            open_question=(
-                q_counts[m.id][0] > 0 if m.id in q_counts else m.open_question
-            ),
+            open_question=(q_counts[m.id][0] > 0 if m.id in q_counts else m.open_question),
             open_question_count=q_counts.get(m.id, (0, 0))[0],
             question_count=q_counts.get(m.id, (0, 0))[1],
             mapped=is_mapped(m.transform_type, len(sources.get(m.id, []))),

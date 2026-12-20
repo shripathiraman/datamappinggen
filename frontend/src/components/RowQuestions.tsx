@@ -26,20 +26,33 @@ function shortDate(iso: string): string {
  * and its answer visible as history on the row — it is never deleted by un-ticking.
  */
 export function RowQuestions({ mappingId, readOnly, onChanged }: Props) {
+  if (!mappingId) {
+    return (
+      <p className="muted" style={{ fontSize: "0.85rem", margin: 0 }}>
+        Save a mapping or note on this row before asking a question.
+      </p>
+    );
+  }
+  return <MappingQuestions key={mappingId} mappingId={mappingId} readOnly={readOnly} onChanged={onChanged} />;
+}
+
+function MappingQuestions({
+  mappingId,
+  readOnly,
+  onChanged,
+}: {
+  mappingId: string;
+  readOnly: boolean;
+  onChanged: () => void;
+}) {
   const [items, setItems] = useState<Question[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newText, setNewText] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!mappingId) {
-      setItems([]);
-      setError(null);
-      return;
-    }
     let active = true;
-    setLoading(true);
     questionApi.listForMapping(mappingId).then(
       (rows) => {
         if (!active) return;
@@ -60,7 +73,7 @@ export function RowQuestions({ mappingId, readOnly, onChanged }: Props) {
 
   async function ask() {
     const trimmed = newText.trim();
-    if (!mappingId || !trimmed) return;
+    if (!trimmed) return;
     setSaving(true);
     setError(null);
     try {
@@ -84,14 +97,6 @@ export function RowQuestions({ mappingId, readOnly, onChanged }: Props) {
     } catch (e) {
       setError(errorText(e));
     }
-  }
-
-  if (!mappingId) {
-    return (
-      <p className="muted" style={{ fontSize: "0.85rem", margin: 0 }}>
-        Save a mapping or note on this row before asking a question.
-      </p>
-    );
   }
 
   return (
