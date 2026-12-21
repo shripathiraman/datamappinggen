@@ -218,11 +218,22 @@ class MappingImporter:
         )
         existing = {m.target_field_id: m for m in await _hop_mappings(self.db, source, target)}
         saved_sources = await _sources_of(self.db, [m.id for m in existing.values()])
+        open_mapping_ids: set[uuid.UUID] = set()
+        if existing:
+            open_rows = await self.db.scalars(
+                select(Question.mapping_id).where(
+                    Question.mapping_id.in_([m.id for m in existing.values()]),
+                    Question.status == QuestionStatus.OPEN.value,
+                )
+            )
+            open_mapping_ids = {mid for mid in open_rows.all() if mid is not None}
 
         results: list[MappingRowResult] = []
         writes: list[MappingRow] = []
         for done, line in enumerate(table.rows, start=1):
-            result, write = await self._row(table.header, line, existing, saved_sources)
+            result, write = await self._row(
+                table.header, line, existing, saved_sources, open_mapping_ids
+            )
             results.append(result)
             if write is not None:
                 writes.append(write)
@@ -277,7 +288,6 @@ class MappingImporter:
                     asked_at=now,
                 )
             )
-            mapping.open_question = True
             existing_open.add((mapping.id, q_text))
         await self.db.flush()
 
@@ -363,6 +373,7 @@ class MappingImporter:
         line: Row,
         existing: dict[uuid.UUID, Mapping],
         saved_sources: dict[uuid.UUID, list[uuid.UUID]],
+        open_mapping_ids: set[uuid.UUID],
     ) -> tuple[MappingRowResult, MappingRow | None]:
         cells = line.cells
         raw = {h: (cells[i].strip() if i < len(cells) else "") for i, h in enumerate(header)}
@@ -438,6 +449,7 @@ class MappingImporter:
                 open_question,
                 existing,
                 saved_sources,
+                open_mapping_ids,
                 result,
             )
         except RowError as e:
@@ -456,6 +468,7 @@ class MappingImporter:
         open_question: bool | None,
         existing: dict[uuid.UUID, Mapping],
         saved_sources: dict[uuid.UUID, list[uuid.UUID]],
+        open_mapping_ids: set[uuid.UUID],
         result: MappingRowResult,
     ) -> MappingRow | None:
         key: uuid.UUID | str = target.field.id if target.field else f"new:{target.path}"
@@ -489,7 +502,9 @@ class MappingImporter:
         kind, rule = _resolve(row, mapping, source_ids)
         if problem := rule_problem(kind, rule, len(source_ids)):
             raise RowError(problem[0].upper() + problem[1:])
-        note, question = _annotations(row, mapping)
+        note, _ = _annotations(row, mapping)
+        has_open = mapping is not None and mapping.id in open_mapping_ids
+        question = bool(open_question) or has_open
         result.transform_type = kind.value
         if not is_mapped(kind, len(source_ids)) and not note and not question:
             result.status = "skip"
@@ -508,7 +523,7 @@ class MappingImporter:
                 mapping.rule,
                 saved_sources.get(mapping.id, []),
                 mapping.note,
-                mapping.open_question,
+                has_open,
             )
         ):
             result.status = "unchanged"

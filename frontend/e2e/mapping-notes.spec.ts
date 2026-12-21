@@ -138,8 +138,17 @@ test("US-405/US-2101: questions are recorded on rows, shown in the Open question
 test("US-405: viewers see flags and notes but can't change them", async ({ page }) => {
   await signIn(page, ADMIN.username, ADMIN.password);
   const { flow, hopUrl, dst } = await seedFlow(page);
-  await apiCall(page, "PUT", hopUrl, {
-    rows: [{ target_field_id: dst.field("segment"), source_field_ids: [], open_question: true, note: "Ask the CRM team" }],
+  const saved = await apiCall<{ mappings: Array<{ id: string; target_field_id: string }> }>(
+    page,
+    "PUT",
+    hopUrl,
+    {
+      rows: [{ target_field_id: dst.field("segment"), source_field_ids: [], note: "Ask the CRM team" }],
+    },
+  );
+  const segMapping = saved.mappings.find((m) => m.target_field_id === dst.field("segment"))!;
+  await apiCall(page, "POST", `/mappings/${segMapping.id}/questions`, {
+    text: "Ask the CRM team",
   });
   const viewer = { username: unique("viewer"), name: "View Only", password: "viewer-password-1", role: "Viewer" as const };
   await createUser(page, viewer);
@@ -156,8 +165,9 @@ test("US-405: viewers see flags and notes but can't change them", async ({ page 
   await expect(row.locator(".row-status")).toContainText("has a note");
   await editRow(page, "segment");
   const panel = page.getByRole("complementary", { name: "Edit mapping for segment" });
-  await expect(panel.getByText("Open question")).toBeVisible();
-  await expect(panel.getByText("Ask the CRM team")).toBeVisible();
+  await expect(panel.getByText("Open question", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Ask the CRM team").first()).toBeVisible();
+  await expect(rowQuestions(page).getByText("Ask the CRM team")).toBeVisible();
   await expect(flag(page, "segment")).toHaveCount(0);
   await expect(note(page, "segment")).toHaveCount(0);
 });

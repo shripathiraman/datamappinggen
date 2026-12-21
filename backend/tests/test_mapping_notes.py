@@ -1,4 +1,4 @@
-"""US-405 Notes and open questions on mappings (API side)."""
+"""US-405/US-2101/US-2107/US-2108: notes and question records on mappings (API side)."""
 
 from httpx import AsyncClient
 
@@ -20,9 +20,14 @@ async def _open(client: AsyncClient, flow_id: str) -> list[dict]:
     return r.json()
 
 
+async def _ask(client: AsyncClient, mapping_id: str, text: str) -> dict:
+    r = await client.post(f"/api/mappings/{mapping_id}/questions", json={"text": text})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
 async def test_note_and_flag_on_a_mapping_read_back_and_are_kept(admin: AsyncClient) -> None:
-    """A note (trimmed) and the open-question flag save on a mapped row; a later save that
-    leaves them out keeps them, and a blank note clears it."""
+    """A note (trimmed) saves on a mapped row; open_question is derived from question records."""
     c = await chain(admin)
     ui, api, _ = c.fields
     hop = await save(
@@ -32,10 +37,14 @@ async def test_note_and_flag_on_a_mapping_read_back_and_are_kept(admin: AsyncCli
             api["order.email"]: {
                 "source_field_ids": [ui["customer.email"]],
                 "note": "  Confirm lower-casing with the API team  ",
-                "open_question": True,
             }
         },
     )
+    row = _row(hop, api["order.email"])
+    assert row is not None
+    await _ask(admin, row["id"], "Confirm lower-casing with the API team")
+
+    hop = (await admin.get(c.hop(0))).json()
     row = _row(hop, api["order.email"])
     assert row is not None
     assert (row["note"], row["open_question"], row["mapped"]) == (
@@ -44,7 +53,7 @@ async def test_note_and_flag_on_a_mapping_read_back_and_are_kept(admin: AsyncCli
         True,
     )
 
-    # Sources and type changed, note and flag left out: both kept.
+    # Sources and type changed, note left out: both note and open question kept.
     hop = await save(
         admin,
         c.hop(0),
@@ -58,6 +67,7 @@ async def test_note_and_flag_on_a_mapping_read_back_and_are_kept(admin: AsyncCli
         True,
     )
 
+    # Blank note clears note; open question stays until explicitly closed.
     hop = await save(
         admin,
         c.hop(0),
@@ -65,20 +75,18 @@ async def test_note_and_flag_on_a_mapping_read_back_and_are_kept(admin: AsyncCli
             api["order.email"]: {
                 "source_field_ids": [ui["customer.email"], ui["customer.name"]],
                 "note": "   ",
-                "open_question": False,
             }
         },
     )
     row = _row(hop, api["order.email"])
     assert row is not None
-    assert (row["note"], row["open_question"]) == (None, False)
+    assert (row["note"], row["open_question"]) == (None, True)
 
 
 async def test_open_question_on_an_unmapped_field_is_kept_but_not_counted(
     admin: AsyncClient,
 ) -> None:
-    """The usual open question is "where does this come from?": a target with no source can
-    be flagged. The row is kept as unmapped and doesn't raise the hop's mapped count."""
+    """A target with no source can hold a note and question; it stays unmapped."""
     c = await chain(admin)
     await map_both_hops(admin, c)  # API→DB: email, full_name, amount mapped; status not
     db = c.fields[2]
@@ -87,8 +95,13 @@ async def test_open_question_on_an_unmapped_field_is_kept_but_not_counted(
     hop = await save(
         admin,
         c.hop(1),
-        {db["status"]: {"source_field_ids": [], "open_question": True, "note": "Which enum?"}},
+        {db["status"]: {"source_field_ids": [], "note": "Which enum?"}},
     )
+    row = _row(hop, db["status"])
+    assert row is not None
+    await _ask(admin, row["id"], "Which enum?")
+
+    hop = (await admin.get(c.hop(1))).json()
     row = _row(hop, db["status"])
     assert row is not None
     assert (row["transform_type"], row["source_field_ids"], row["mapped"]) == ("direct", [], False)
@@ -102,14 +115,7 @@ async def test_open_question_on_an_unmapped_field_is_kept_but_not_counted(
 async def test_unmapped_row_goes_when_its_note_and_flag_are_cleared(admin: AsyncClient) -> None:
     c = await chain(admin)
     db = c.fields[2]
-    await save(admin, c.hop(1), {db["status"]: {"source_field_ids": [], "open_question": True}})
-
-    # Unflagged but with a note: still kept.
-    hop = await save(
-        admin,
-        c.hop(1),
-        {db["status"]: {"source_field_ids": [], "open_question": False, "note": "Ask DBA"}},
-    )
+    hop = await save(admin, c.hop(1), {db["status"]: {"source_field_ids": [], "note": "Ask DBA"}})
     assert _row(hop, db["status"]) is not None
 
     hop = await save(admin, c.hop(1), {db["status"]: {"source_field_ids": [], "note": None}})
@@ -121,16 +127,11 @@ async def test_removing_the_sources_of_a_flagged_mapping_keeps_the_question(
 ) -> None:
     c = await chain(admin)
     ui, api, _ = c.fields
-    await save(
-        admin,
-        c.hop(0),
-        {
-            api["order.email"]: {
-                "source_field_ids": [ui["customer.email"]],
-                "open_question": True,
-            }
-        },
-    )
+    hop = await save(admin, c.hop(0), {api["order.email"]: [ui["customer.email"]]})
+    row = _row(hop, api["order.email"])
+    assert row is not None
+    await _ask(admin, row["id"], "Confirm email rule")
+
     hop = await save(admin, c.hop(0), {api["order.email"]: []})
     row = _row(hop, api["order.email"])
     assert row is not None
@@ -138,37 +139,38 @@ async def test_removing_the_sources_of_a_flagged_mapping_keeps_the_question(
 
 
 async def test_open_questions_list_for_the_flow(admin: AsyncClient, login_as: LoginAs) -> None:
-    """AC1: flagged rows show in the flow's Open questions list, from every hop, in chain
-    order then target path; unflagged rows don't."""
+    """Open questions show in the flow's list, from every hop, in chain order then target path."""
     c = await chain(admin)
     await map_both_hops(admin, c)
     ui, api, db = c.fields
-    await save(
+    hop1 = await save(
         admin,
         c.hop(1),
         {
-            db["status"]: {"source_field_ids": [], "open_question": True, "note": "Which enum?"},
-            db["amount"]: {"source_field_ids": [api["order.amount"]], "open_question": True},
+            db["status"]: {"source_field_ids": [], "note": "Which enum?"},
+            db["amount"]: {"source_field_ids": [api["order.amount"]]},
             db["email"]: {"source_field_ids": [api["order.email"]], "note": "Just a note"},
         },
     )
-    await save(
+    hop0 = await save(
         admin,
         c.hop(0),
-        {api["order.name"]: {"source_field_ids": [ui["customer.name"]], "open_question": True}},
+        {api["order.name"]: {"source_field_ids": [ui["customer.name"]]}},
     )
+    await _ask(admin, _row(hop0, api["order.name"])["id"], "Name format?")  # type: ignore[index]
+    await _ask(admin, _row(hop1, db["amount"])["id"], "Currency?")  # type: ignore[index]
+    await _ask(admin, _row(hop1, db["status"])["id"], "Which enum?")  # type: ignore[index]
 
     viewer = await login_as("viewer")
     items = await _open(viewer, c.flow["id"])
     assert [(i["target_position"], i["target_path"], i["mapped"], i["note"]) for i in items] == [
-        (2, "order.name", True, None),
-        (3, "amount", True, None),
+        (2, "order.name", True, "Name format?"),
+        (3, "amount", True, "Currency?"),
         (3, "status", False, "Which enum?"),
     ]
     first = items[0]
     assert (first["source_node_id"], first["target_node_id"]) == (c.nodes[0], c.nodes[1])
-    hop = (await admin.get(c.hop(0))).json()
-    assert first["mapping_id"] == _row(hop, api["order.name"])["id"]  # type: ignore[index]
+    assert first["mapping_id"] == _row(hop0, api["order.name"])["id"]  # type: ignore[index]
 
 
 async def test_open_questions_of_an_unknown_flow_is_404(admin: AsyncClient) -> None:
@@ -189,30 +191,39 @@ async def test_note_longer_than_the_limit_is_refused(admin: AsyncClient) -> None
 
 
 async def test_clone_copies_notes_and_open_questions(admin: AsyncClient) -> None:
+    """US-2107: cloning a flow copies notes, and starts with no copied review questions."""
     c = await chain(admin)
     db = c.fields[2]
-    await save(
+    hop = await save(
         admin,
         c.hop(1),
-        {db["status"]: {"source_field_ids": [], "open_question": True, "note": "Which enum?"}},
+        {db["status"]: {"source_field_ids": [], "note": "Which enum?"}},
     )
+    await _ask(admin, _row(hop, db["status"])["id"], "Which enum?")  # type: ignore[index]
+
     r = await admin.post(f"/api/flows/{c.flow['id']}/clone", json={})
     assert r.status_code == 201, r.text
-    items = await _open(admin, r.json()["id"])
-    assert [(i["target_path"], i["note"], i["mapped"]) for i in items] == [
-        ("status", "Which enum?", False)
-    ]
+    cloned_id = r.json()["id"]
+    assert await _open(admin, cloned_id) == []
+    cloned = (await admin.get(f"/api/flows/{cloned_id}")).json()
+    cloned_hop = (
+        await admin.get(
+            f"/api/flows/{cloned_id}/hops/{cloned['nodes'][1]['id']}/{cloned['nodes'][2]['id']}"
+        )
+    ).json()
+    assert _row(cloned_hop, db["status"])["note"] == "Which enum?"  # type: ignore[index]
 
 
 async def test_a_flag_edit_that_leaves_sources_out_keeps_the_saved_sources(
     admin: AsyncClient,
 ) -> None:
-    """A note or flag edit sends no sources, so a stale grid can't undo someone else's
-    mapping; on a row with no mapping yet it creates an unmapped row."""
+    """A note edit or question sends no sources, so a stale grid can't undo someone else's
+    mapping; on a row with no mapping yet a note creates an unmapped row."""
     c = await chain(admin)
     ui, api, _ = c.fields
-    await save(admin, c.hop(0), {api["order.name"]: concat(ui["customer.name"], ui["total"])})
-    hop = await save(admin, c.hop(0), {api["order.name"]: {"open_question": True}})
+    hop = await save(admin, c.hop(0), {api["order.name"]: concat(ui["customer.name"], ui["total"])})
+    await _ask(admin, _row(hop, api["order.name"])["id"], "Format?")  # type: ignore[index]
+    hop = (await admin.get(c.hop(0))).json()
     row = _row(hop, api["order.name"])
     assert row is not None
     assert (row["source_field_ids"], row["transform_type"], row["open_question"]) == (

@@ -31,7 +31,7 @@ async def test_export_flow_xlsx_sheets_summary_and_formula_safety(admin: AsyncCl
     c = await chain(admin, name="Order Export")
     ui, api, db = c.fields[0], c.fields[1], c.fields[2]
 
-    await save(
+    hop0 = await save(
         admin,
         c.hop(0),
         {
@@ -40,7 +40,6 @@ async def test_export_flow_xlsx_sheets_summary_and_formula_safety(admin: AsyncCl
                 "transform_type": "expression",
                 "rule": "=LOWER(customer.email)",
                 "note": "Normalize email",
-                "open_question": True,
             },
             api["order.amount"]: {
                 "source_field_ids": [ui["total"]],
@@ -48,6 +47,10 @@ async def test_export_flow_xlsx_sheets_summary_and_formula_safety(admin: AsyncCl
             },
         },
     )
+    email_m = next(m for m in hop0["mappings"] if m["target_field_id"] == api["order.email"])
+    assert (
+        await admin.post(f"/api/mappings/{email_m['id']}/questions", json={"text": "Normalize?"})
+    ).status_code == 201
     await save(
         admin,
         c.hop(1),
@@ -109,7 +112,8 @@ async def test_export_flow_xlsx_sheets_summary_and_formula_safety(admin: AsyncCl
     kv = {r[0]: r[1] for r in summary_rows if len(r) >= 2 and r[0] is not None}
     assert kv["Flow"] == "Order Export"
     assert kv["Hops"] == "2"
-    assert kv["Total mapped"] == "4"
+    # US-2104: order.email has an Open question, so 3 of the 4 mapped rows count as mapped.
+    assert kv["Total mapped"] == "3"
 
 
 async def test_export_flow_round_trip_reimport_us503(admin: AsyncClient) -> None:

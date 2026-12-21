@@ -150,7 +150,7 @@ async def _mapping_outs(
             transform_type=m.transform_type,  # type: ignore[arg-type]
             rule=m.rule,
             note=m.note,
-            open_question=(q_counts[m.id][0] > 0 if m.id in q_counts else m.open_question),
+            open_question=q_counts.get(m.id, (0, 0))[0] > 0,
             open_question_count=q_counts.get(m.id, (0, 0))[0],
             question_count=q_counts.get(m.id, (0, 0))[1],
             mapped=is_mapped(m.transform_type, len(sources.get(m.id, []))),
@@ -293,13 +293,10 @@ def _clean(text: str | None) -> str | None:
 
 
 def _annotations(row: MappingRow, mapping: Mapping | None) -> tuple[str | None, bool]:
-    """US-405: the note and open-question flag a row ends up with (left out = kept)."""
+    """US-405/US-2108: the note a row ends up with (left out = kept). The legacy open_question
+    flag is no longer stored on mapping; question records are the single source of truth."""
     note = row.note if "note" in row.model_fields_set else (mapping.note if mapping else None)
-    if row.open_question is not None:
-        flag = row.open_question
-    else:
-        flag = mapping.open_question if mapping else False
-    return _clean(note), flag
+    return _clean(note), bool(row.open_question)
 
 
 def _resolve(
@@ -416,21 +413,11 @@ async def write_hop(
     for target_field_id, source_ids in rows.items():
         mapping = existing.get(target_field_id)
         transform_type, rule = resolved[target_field_id]
-        note, open_question = _annotations(data_rows[target_field_id], mapping)
-        open_q_count, total_q_count = (
-            q_counts.get(mapping.id, (0, 0)) if mapping is not None else (0, 0)
-        )
-        # US-2101 Option A: un-ticking the legacy flag never hides/deletes real open questions.
-        if open_q_count > 0:
-            open_question = True
-        # "Not mapped" with nothing to say about it: the row goes. With a note, an open
-        # question, or any question history (US-2101), it stays unmapped.
-        if (
-            not is_mapped(transform_type, len(source_ids))
-            and not note
-            and not open_question
-            and total_q_count == 0
-        ):
+        note, _ = _annotations(data_rows[target_field_id], mapping)
+        _, total_q_count = q_counts.get(mapping.id, (0, 0)) if mapping is not None else (0, 0)
+        # "Not mapped" with nothing to say about it: the row goes. With a note or any
+        # question history (US-2101/US-2108), it stays unmapped.
+        if not is_mapped(transform_type, len(source_ids)) and not note and total_q_count == 0:
             if mapping is not None:
                 await db.delete(mapping)
             continue
@@ -448,7 +435,6 @@ async def write_hop(
         mapping.transform_type = transform_type.value
         mapping.rule = rule
         mapping.note = note
-        mapping.open_question = open_question
         kept.append((mapping, source_ids))
     await db.flush()  # mappings first: sources reference them
     db.add_all(
@@ -552,35 +538,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         for q, m, position, path, count, uid, uname in mapping_rows.all()
     )
 
-    # 2. Legacy Option A fallback (mapping.open_question=true with no question rows yet)
-    has_any_question = (
-        select(Question.id).where(Question.mapping_id == Mapping.id).correlate(Mapping).exists()
-    )
-    legacy_rows = await db.execute(
-        select(Mapping, FlowNode.position, Field.path, source_count)
-        .join(FlowNode, FlowNode.id == Mapping.target_node_id)
-        .join(Field, Field.id == Mapping.target_field_id)
-        .where(Mapping.flow_id == flow_id, Mapping.open_question, ~has_any_question)
-        .order_by(FlowNode.position, Field.path, Mapping.id)
-    )
-    items.extend(
-        OpenQuestion(
-            target_type=QuestionTargetType.MAPPING,
-            mapping_id=m.id,
-            source_node_id=m.source_node_id,
-            target_node_id=m.target_node_id,
-            target_position=position,
-            target_field_id=m.target_field_id,
-            target_path=path,
-            target_label=path,
-            note=m.note,
-            mapped=is_mapped(m.transform_type, count),
-            updated_at=m.updated_at,
-        )
-        for m, position, path, count in legacy_rows.all()
-    )
-
-    # 3. Flow-level questions
+    # 2. Flow-level questions
     flow_rows = await db.execute(
         select(Question, User.id, User.username)
         .outerjoin(User, User.id == Question.asked_by_id)

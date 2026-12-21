@@ -18,6 +18,8 @@ from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
 from src.projects.exceptions import FlowNotFound
 from src.projects.models import Flow, FlowNode, Project
+from src.questions.constants import QuestionStatus
+from src.questions.models import Question
 
 IMPACT_SHEET = "Impact report"
 SUMMARY_SHEET = "Summary"
@@ -53,6 +55,16 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
     tgt_field = aliased(Field)
     imp_field = aliased(Field)
 
+    has_open_question = (
+        select(Question.id)
+        .where(
+            Question.mapping_id == Mapping.id,
+            Question.status == QuestionStatus.OPEN.value,
+        )
+        .correlate(Mapping)
+        .exists()
+        .label("open_question")
+    )
     # Mappings where one of ``field_ids`` is a source field.
     src_stmt = (
         select(
@@ -77,7 +89,7 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
             Mapping.transform_type,
             Mapping.rule,
             Mapping.note,
-            Mapping.open_question,
+            has_open_question,
         )
         .join(MappingSource, MappingSource.mapping_id == Mapping.id)
         .join(imp_field, imp_field.id == MappingSource.field_id)
@@ -115,7 +127,7 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
             Mapping.transform_type,
             Mapping.rule,
             Mapping.note,
-            Mapping.open_question,
+            has_open_question,
         )
         .join(tgt_field, tgt_field.id == Mapping.target_field_id)
         .join(Flow, Flow.id == Mapping.flow_id)

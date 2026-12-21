@@ -63,7 +63,7 @@ async def _map(
     rule: str | None = None,
     note: str | None = None,
     open_question: bool = False,
-) -> None:
+) -> dict:
     r = await client.put(
         f"/api/flows/{flow['id']}/hops/{src_node['id']}/{tgt_node['id']}/mappings",
         json={
@@ -80,6 +80,7 @@ async def _map(
         },
     )
     assert r.status_code == 200, r.text
+    return r.json()
 
 
 async def test_field_and_dataset_impact_report_and_xlsx_export(admin: AsyncClient) -> None:
@@ -104,7 +105,7 @@ async def test_field_and_dataset_impact_report_and_xlsx_export(admin: AsyncClien
     p2 = await _project(admin, "Beta Project")
 
     flow1, n1 = await _flow_with_datasets(admin, p1, "CRM to DW", [customers, dim_cust])
-    await _map(
+    hop1 = await _map(
         admin,
         flow1,
         n1[0],
@@ -114,8 +115,10 @@ async def test_field_and_dataset_impact_report_and_xlsx_export(admin: AsyncClien
         transform_type="expression",
         rule="=LOWER(email)",
         note="Normalize email",
-        open_question=True,
     )
+    m_id = hop1["mappings"][0]["id"]
+    qr = await admin.post(f"/api/mappings/{m_id}/questions", json={"text": "Normalize email?"})
+    assert qr.status_code == 201, qr.text
 
     flow2, n2 = await _flow_with_datasets(admin, p2, "CRM to API", [customers, order_api])
     await _map(admin, flow2, n2[0], n2[1], [c_email], api_email, transform_type="direct")

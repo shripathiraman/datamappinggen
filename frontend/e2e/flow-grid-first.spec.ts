@@ -50,15 +50,22 @@ async function seedFlow(page: Page) {
   const hopUrl = `/flows/${flow.id}/hops/${flow.nodes[0]!.id}/${flow.nodes[1]!.id}`;
   const hop = await apiCall<Hop>(page, "GET", hopUrl);
   const id = (list: Hop["target_fields"], p: string) => list.find((f) => f.path === p)!.id;
-  await apiCall(page, "PUT", `${hopUrl}/mappings`, {
-    rows: [
-      {
-        target_field_id: id(hop.target_fields, FIELDS[0]!),
-        source_field_ids: [id(hop.source_fields, FIELDS[0]!)],
-        open_question: true,
-        note: "Is this the CRM id or the legacy id?",
-      },
-    ],
+  const saved = await apiCall<{ mappings: Array<{ id: string; target_field_id: string }> }>(
+    page,
+    "PUT",
+    `${hopUrl}/mappings`,
+    {
+      rows: [
+        {
+          target_field_id: id(hop.target_fields, FIELDS[0]!),
+          source_field_ids: [id(hop.source_fields, FIELDS[0]!)],
+          note: "Is this the CRM id or the legacy id?",
+        },
+      ],
+    },
+  );
+  await apiCall(page, "POST", `/mappings/${saved.mappings[0]!.id}/questions`, {
+    text: "Is this the CRM id or the legacy id?",
   });
   return { flow };
 }
@@ -152,7 +159,7 @@ test("US-2004 AC1: the diagram folds away, the choice is remembered, and the gri
   // With the hop buttons folded away, every hop is still one pick away.
   const hopPick = page.getByRole("combobox", { name: "Hop" });
   await expect(hopPick.getByRole("option")).toHaveText([
-    "1. crm_customers → 2. dwh_customer (1 of 20 done)",
+    "1. crm_customers → 2. dwh_customer (0 of 20 done)",
     "2. dwh_customer → 3. rpt_customer (0 of 20 done)",
   ]);
   await hopPick.selectOption({ label: "2. dwh_customer → 3. rpt_customer (0 of 20 done)" });
