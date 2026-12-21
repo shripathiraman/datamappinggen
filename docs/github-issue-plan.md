@@ -168,4 +168,5 @@
 | [#223](https://github.com/shripathiraman/datamappinggen/issues/223) | BUG-218: Global search bar is right-aligned instead of centered | E15 | P2 | MVP2 | Closed |
 | [#252](https://github.com/shripathiraman/datamappinggen/issues/252) | BUG-222: Redesign Questions page as table + drawer and tab the Mapping panel | E21 | P1 | MVP2 | Closed |
 | [#254](https://github.com/shripathiraman/datamappinggen/issues/254) | BUG-223: Add standard record pagination to Questions detail drawer | E21 | P2 | MVP2 | Closed |
-| [#256](https://github.com/shripathiraman/datamappinggen/issues/256) | BUG-224: Only highlight one row at a time in Mapping grid | E21 | P2 | MVP2 | Open |
+| [#256](https://github.com/shripathiraman/datamappinggen/issues/256) | BUG-224: Only highlight one row at a time in Mapping grid | E21 | P2 | MVP2 | Closed |
+| [#259](https://github.com/shripathiraman/datamappinggen/issues/259) | BUG-225: Use standard right-side detail drawer with pagination on Mapping page | E21 | P1 | MVP2 | Open |

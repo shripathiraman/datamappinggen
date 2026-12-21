@@ -1,4 +1,4 @@
-import { ArrowRight, CircleHelp, FileUp, StickyNote, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, CircleHelp, FileUp, StickyNote, TriangleAlert, X } from "lucide-react";
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 import { errorText } from "../api/client";
@@ -749,6 +749,12 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
               setSelectedId(null);
               el?.focus({ preventScroll: true });
             }}
+            index={selectedIndex}
+            total={rows.length}
+            onStep={(delta) => {
+              const next = rows[selectedIndex + delta];
+              if (next) setSelectedId(next.field.id);
+            }}
           />
         )}
       </div>
@@ -832,13 +838,16 @@ interface PanelProps {
   onTabNext: () => boolean;
   onCancel: () => void;
   onClose: () => void;
+  index: number;
+  total: number;
+  onStep: (delta: -1 | 1) => void;
 }
 
 /**
  * US-2003: the selected row's editor. Transformation and rule, sources and note are edited here,
  * so each grid row stays one line. Esc (when nothing is being typed) goes back to the row.
  */
-function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose }: PanelProps) {
+function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose, index, total, onStep }: PanelProps) {
   const f = row.field;
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
@@ -879,9 +888,38 @@ function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending
             </p>
           )}
         </div>
-        <button type="button" className="btn btn--ghost btn--sm mapping-panel__close" aria-label="Close row editor" onClick={onClose}>
-          <X aria-hidden size={18} />
-        </button>
+        <div className="dialog__head-actions">
+          {total > 1 && (
+            <div className="dialog__pager" aria-label="Record navigation">
+              <span className="dialog__pager-count">
+                {index + 1} / {total}
+              </span>
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                onClick={() => onStep(-1)}
+                disabled={index <= 0}
+                aria-label="Previous record"
+                title="Previous record"
+              >
+                <ChevronLeft aria-hidden size={18} />
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                onClick={() => onStep(1)}
+                disabled={index >= total - 1}
+                aria-label="Next record"
+                title="Next record"
+              >
+                <ChevronRight aria-hidden size={18} />
+              </button>
+            </div>
+          )}
+          <button type="button" className="btn btn--ghost btn--sm mapping-panel__close" aria-label="Close row editor" onClick={onClose}>
+            <X aria-hidden size={18} />
+          </button>
+        </div>
       </div>
       <Tabs
         key={f.id}
