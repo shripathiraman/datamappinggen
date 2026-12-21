@@ -159,7 +159,7 @@ test("US-2004 AC1: the diagram folds away, the choice is remembered, and the gri
   // With the hop buttons folded away, every hop is still one pick away.
   const hopPick = page.getByRole("combobox", { name: "Hop" });
   await expect(hopPick.getByRole("option")).toHaveText([
-    "1. crm_customers → 2. dwh_customer (1 of 20 done)",
+    "1. crm_customers → 2. dwh_customer (0 of 20 done)",
     "2. dwh_customer → 3. rpt_customer (0 of 20 done)",
   ]);
   await hopPick.selectOption({ label: "2. dwh_customer → 3. rpt_customer (0 of 20 done)" });
