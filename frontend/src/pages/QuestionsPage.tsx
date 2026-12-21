@@ -11,7 +11,7 @@ import {
 } from "../api/questions";
 import type { AuditActor, FlowSummary, Project, System } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { Dialog } from "../components/Dialog";
+import { buildDrawerPagination, Dialog, useScrollSelectedIntoView } from "../components/Dialog";
 import { flowUrl, hopUrl, mappingUrl } from "../routes";
 
 const STATUS_OPTIONS: QuestionStatus[] = ["open", "answered", "closed", "wont_fix"];
@@ -64,6 +64,7 @@ export function QuestionsPage() {
   const status = (params.get("status") ?? "") as QuestionStatus | "";
 
   const selected = items?.find((q) => q.id === selectedId) ?? null;
+  const tbodyRef = useScrollSelectedIntoView(selected?.id ?? null);
 
   function setFilter(key: string, value: string) {
     setParams(
@@ -276,7 +277,7 @@ export function QuestionsPage() {
                 <th scope="col">Age / Due</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={tbodyRef}>
               {items.map((q) => {
                 const contextParts = [q.project_name, q.flow_name, q.system_name].filter(Boolean);
                 const isSelected = selected?.id === q.id;
@@ -329,7 +330,8 @@ export function QuestionsPage() {
         variant="drawer"
         title={selected ? `${QUESTION_TARGET_LABELS[selected.target_type]}: ${selected.target_label ?? "Question"}` : "Question"}
         onClose={() => setSelectedId(null)}
-        recordKey={selected?.id ?? null}
+        pagination={buildDrawerPagination(items ?? [], selected, (q) => setSelectedId(q.id))}
+        recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
       >
         {selected && (
           <QuestionDrawerBody
