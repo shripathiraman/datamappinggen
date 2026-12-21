@@ -31,7 +31,7 @@ async def test_export_flow_xlsx_sheets_summary_and_formula_safety(admin: AsyncCl
     c = await chain(admin, name="Order Export")
     ui, api, db = c.fields[0], c.fields[1], c.fields[2]
 
-    await save(
+    hop0 = await save(
         admin,
         c.hop(0),
         {
@@ -40,7 +40,6 @@ async def test_export_flow_xlsx_sheets_summary_and_formula_safety(admin: AsyncCl
                 "transform_type": "expression",
                 "rule": "=LOWER(customer.email)",
                 "note": "Normalize email",
-                "open_question": True,
             },
             api["order.amount"]: {
                 "source_field_ids": [ui["total"]],
@@ -48,6 +47,10 @@ async def test_export_flow_xlsx_sheets_summary_and_formula_safety(admin: AsyncCl
             },
         },
     )
+    email_m = next(m for m in hop0["mappings"] if m["target_field_id"] == api["order.email"])
+    assert (
+        await admin.post(f"/api/mappings/{email_m['id']}/questions", json={"text": "Normalize?"})
+    ).status_code == 201
     await save(
         admin,
         c.hop(1),
