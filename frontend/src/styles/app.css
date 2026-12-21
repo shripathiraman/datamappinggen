@@ -628,9 +628,8 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .note-cell__text { font-size: var(--step--1); overflow-wrap: anywhere; }
 /* US-2003: compact, spreadsheet-like mapping grid. One line per row (ellipsis, full text in a
    tooltip), sticky header, the grid scrolls in its own box, and the selected row is edited in a
-   side panel: beside the grid on wide screens, over it from 1120px down. Never wider than the page. */
+   right-side detail drawer (US-1203). Never wider than the page. */
 .mapping-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-.mapping-workspace--with-panel { grid-template-columns: minmax(0, 1fr) 380px; }
 .mapping-grid-wrap { max-height: max(360px, calc(100dvh - 140px)); overflow: auto; overscroll-behavior: contain; }
 .mapping-grid { table-layout: fixed; font-size: var(--step--1); }
 .mapping-grid__col-target { width: 27%; }
@@ -663,27 +662,14 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .row-status__icon { display: inline-flex; color: var(--text-2); }
 .row-status__icon--warn, .row-status__icon--question { color: var(--warn); }
 .mapping-panel {
-  position: sticky; top: var(--space-4); max-height: calc(100dvh - 32px); overflow-y: auto;
-  display: grid; gap: var(--space-4); align-content: start; padding: var(--space-4);
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  /* BUG-220: a long unbroken dataset name must not widen the panel past its column. */
+  display: grid; gap: var(--space-4); align-content: start;
+  /* BUG-220: a long unbroken dataset name must not widen the panel past the drawer. */
   min-width: 0; grid-template-columns: minmax(0, 1fr);
 }
-.mapping-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
 .mapping-panel__title { display: grid; gap: var(--space-1); min-width: 0; }
-.mapping-panel__title h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 .mapping-panel__title p { margin: 0; font-size: var(--step--1); overflow-wrap: anywhere; }
-.mapping-panel__close { min-width: 36px; padding: 0; flex: none; }
 .mapping-panel__group { display: grid; gap: var(--space-2); min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .mapping-panel__label { margin: 0; font-size: var(--step--1); font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
-@media (max-width: 1120px) {
-  .mapping-workspace--with-panel { grid-template-columns: minmax(0, 1fr); }
-  .mapping-panel {
-    position: fixed; inset-block: 0; inset-inline-end: 0; top: 0; z-index: 40;
-    width: min(380px, 100vw); max-height: 100dvh;
-    border-radius: 0; border-inline-end: 0; box-shadow: -8px 0 24px var(--shadow);
-  }
-}
 .tag--question { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text); background: var(--warn-wash); border-color: var(--warn); }
 .open-questions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .open-questions__item { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-inline-start: 3px solid var(--warn); border-radius: var(--radius-sm); background: var(--surface); }

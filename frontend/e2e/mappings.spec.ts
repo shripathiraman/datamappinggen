@@ -291,7 +291,7 @@ test("US-402 AC1: each mapping picks direct, concat, lookup, constant or express
   await rule(page, "status").fill("'X'");
   await rule(page, "status").press("Enter");
   // US-2003: the message is in the row's side panel; the row's status says the save failed.
-  await expect(page.getByRole("complementary", { name: "Edit mapping for status" })).toContainText("status: a constant mapping needs a rule.");
+  await expect(page.getByRole("dialog", { name: "status", exact: true })).toContainText("status: a constant mapping needs a rule.");
   await expect(grid(page).getByRole("row", { name: /^status/ })).toContainText("Save failed");
   await expect(rule(page, "status")).toHaveValue("'ACTIVE'");
   await page.unroute(/\/mappings$/);
@@ -316,7 +316,7 @@ test("US-402: a direct mapping saved with two sources before types existed is fl
   await page.goto(`/flows/${flow.id}`);
   await expect(chips(page, "customer.name")).toHaveText(["first_name", "last_name"]);
   await editRow(page, "customer.name");
-  await expect(page.getByRole("complementary", { name: "Edit mapping for customer.name" })).toContainText("Saved before types existed: a direct mapping takes one source.");
+  await expect(page.getByRole("dialog", { name: "customer.name", exact: true })).toContainText("Saved before types existed: a direct mapping takes one source.");
   await editRow(page, "customer.name");
   await transform(page, "customer.name").selectOption("concat");
   await expect(page.getByText("Not saved: a concat mapping needs a rule.")).toBeVisible();
