@@ -74,6 +74,8 @@ test("US-405/US-2101: questions are recorded on rows, shown in the Open question
   await note(page, "customer_id").fill("Check with CRM");
   await note(page, "customer_id").press("Enter");
   await expect(gridStatus(page).getByText("Saved the note on customer_id.")).toBeVisible();
+  await page.getByRole("tab", { name: /^Questions/ }).click();
+  await askBtn(page).click();
   await askInput(page).fill("Is CRM id stable after merges?");
   await askBtn(page).click();
   await expect(rowQuestions(page).getByText("Is CRM id stable after merges?")).toBeVisible();
@@ -83,6 +85,8 @@ test("US-405/US-2101: questions are recorded on rows, shown in the Open question
   await note(page, "segment").fill("Who owns the segment rules?");
   await note(page, "segment").press("Tab");
   await expect(gridStatus(page).getByText("Saved the note on segment.")).toBeVisible();
+  await page.getByRole("tab", { name: /^Questions/ }).click();
+  await askBtn(page).click();
   await askInput(page).fill("Which team defines segment codes?");
   await askBtn(page).click();
   await expect(rowQuestions(page).getByText("Which team defines segment codes?")).toBeVisible();
@@ -106,6 +110,7 @@ test("US-405/US-2101: questions are recorded on rows, shown in the Open question
   await expect(badge(page)).toHaveAccessibleName("Open questions 2");
   await editRow(page, "segment");
   await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
+  await page.getByRole("tab", { name: /^Questions/ }).click();
   await expect(rowQuestions(page).getByText("Which team defines segment codes?")).toBeVisible();
   await expect(hop(page)).toContainText("0 / 3");
   await showQuestions(page);
@@ -117,6 +122,8 @@ test("US-405/US-2101: questions are recorded on rows, shown in the Open question
 
   // Answered & closed: leaves the open list, kept as history on the row.
   await editRow(page, "segment");
+  await page.getByRole("tab", { name: /^Questions/ }).click();
+  await rowQuestions(page).getByRole("button", { name: "Answer / Edit" }).click();
   const answerBox = page.getByRole("textbox", { name: "Answer for question: Which team defines segment codes?" });
   await answerBox.fill("Analytics owns the segment taxonomy.");
   await page.getByRole("button", { name: "Save answer" }).click();
@@ -125,10 +132,11 @@ test("US-405/US-2101: questions are recorded on rows, shown in the Open question
   await showQuestions(page);
   await expect(openList(page).getByRole("listitem")).toHaveCount(1);
   await hideQuestions(page);
-  await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
   await expect(rowQuestions(page).getByText("Which team defines segment codes?")).toBeVisible();
   await expect(rowQuestions(page).locator('[data-status="closed"]')).toHaveCount(1);
   await expect(answerBox).toHaveValue("Analytics owns the segment taxonomy.");
+  await page.getByRole("tab", { name: "Mapping" }).click();
+  await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
 
   await settleAnimations(page);
   const scan = await new AxeBuilder({ page }).include("main").analyze();
@@ -166,7 +174,8 @@ test("US-405: viewers see flags and notes but can't change them", async ({ page 
   await editRow(page, "segment");
   const panel = page.getByRole("complementary", { name: "Edit mapping for segment" });
   await expect(panel.getByText("Open question", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Ask the CRM team").first()).toBeVisible();
+  await expect(panel.getByText("Ask the CRM team")).toBeVisible();
+  await panel.getByRole("tab", { name: /^Questions/ }).click();
   await expect(rowQuestions(page).getByText("Ask the CRM team")).toBeVisible();
   await expect(flag(page, "segment")).toHaveCount(0);
   await expect(note(page, "segment")).toHaveCount(0);
