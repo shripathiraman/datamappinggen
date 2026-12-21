@@ -172,7 +172,7 @@ test("US-405: viewers see flags and notes but can't change them", async ({ page 
   await expect(row.locator(".row-status")).toContainText("open question");
   await expect(row.locator(".row-status")).toContainText("has a note");
   await editRow(page, "segment");
-  const panel = page.getByRole("complementary", { name: "Edit mapping for segment" });
+  const panel = page.getByRole("dialog", { name: "Edit mapping for segment" });
   await expect(panel.getByText("Open question", { exact: true })).toBeVisible();
   await expect(panel.getByText("Ask the CRM team")).toBeVisible();
   await panel.getByRole("tab", { name: /^Questions/ }).click();

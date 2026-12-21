@@ -69,7 +69,7 @@ async function seedFlow(page: Page) {
 const grid = (page: Page) => page.getByRole("table", { name: /^Mappings from/ });
 const gridBox = (page: Page) => page.locator(".mapping-grid-wrap");
 const row = (page: Page, path: string) => grid(page).locator(`tr[data-path="${path}"]`);
-const panel = (page: Page) => page.getByRole("complementary", { name: /^Edit mapping for/ });
+const panel = (page: Page) => page.getByRole("dialog", { name: /^Edit mapping for/ });
 const source = (page: Page, path: string) => page.getByRole("combobox", { name: `Source for ${path}`, exact: true });
 const chips = (page: Page, path: string) => page.getByRole("list", { name: `Sources of ${path}`, exact: true }).getByRole("listitem");
 const sidewaysOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

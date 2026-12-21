@@ -20,7 +20,7 @@ import {
 } from "../api/mappings";
 import { completeness, flowEdges, selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
-import { Dialog } from "./Dialog";
+import { buildDrawerPagination, Dialog } from "./Dialog";
 import { MappingImport } from "./MappingImport";
 import { RowQuestions } from "./RowQuestions";
 import { SensitiveBadge } from "./SensitiveBadge";
@@ -718,39 +718,61 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
             </tbody>
           </table>
         </div>
-        {selectedRow && (
-          <RowPanel
-            key={selectedRow.field.id}
-            flowId={flowId}
-            row={selectedRow}
-            hop={hop}
-            sourceById={sourceById}
-            mapping={mappings.get(selectedRow.field.id)}
-            value={valueFor(selectedRow.field.id)}
-            draft={drafts.has(selectedRow.field.id)}
-            pending={drafts.has(selectedRow.field.id) ? ruleProblem(valueFor(selectedRow.field.id)) : null}
-            canWrite={canWrite}
-            busy={saving.has(selectedRow.field.id)}
-            error={rowErrors.get(selectedRow.field.id) ?? null}
-            focusRequest={focusRequest}
-            onFocused={() => setFocusRequest(null)}
-            onEdit={(patch) => edit(selectedRow.field, patch)}
-            onAnnotate={(patch) => annotate(selectedRow.field, patch)}
-            onQuestionChanged={() => {
-              setQuestionReload((n) => n + 1);
-              onSaved?.();
-            }}
-            onDiscard={() => setDraft(selectedRow.field.id, null)}
-            onPaste={(cells) => paste(selectedIndex, cells)}
-            onTabNext={() => tabNext(selectedIndex)}
-            onCancel={() => rowEls.current.get(selectedIndex)?.focus()}
-            onClose={() => {
-              const el = rowEls.current.get(selectedIndex);
-              setSelectedId(null);
-              el?.focus({ preventScroll: true });
-            }}
-          />
-        )}
+        <Dialog
+          open={selectedRow !== undefined}
+          variant="drawer"
+          wide
+          title={selectedRow ? `Edit mapping for ${selectedRow.field.path}` : "Edit mapping"}
+          onClose={() => {
+            const el = rowEls.current.get(selectedIndex);
+            setSelectedId(null);
+            el?.focus({ preventScroll: true });
+          }}
+          pagination={
+            selectedRow
+              ? buildDrawerPagination(
+                  rows.map((r) => r.field),
+                  selectedRow.field,
+                  (next) => setSelectedId(next.id),
+                )
+              : undefined
+          }
+          recordKey={selectedRow ? selectedRow.field.id : null}
+        >
+          {selectedRow && (
+            <RowPanel
+              key={selectedRow.field.id}
+              flowId={flowId}
+              row={selectedRow}
+              hop={hop}
+              sourceById={sourceById}
+              mapping={mappings.get(selectedRow.field.id)}
+              value={valueFor(selectedRow.field.id)}
+              draft={drafts.has(selectedRow.field.id)}
+              pending={drafts.has(selectedRow.field.id) ? ruleProblem(valueFor(selectedRow.field.id)) : null}
+              canWrite={canWrite}
+              busy={saving.has(selectedRow.field.id)}
+              error={rowErrors.get(selectedRow.field.id) ?? null}
+              focusRequest={focusRequest}
+              onFocused={() => setFocusRequest(null)}
+              onEdit={(patch) => edit(selectedRow.field, patch)}
+              onAnnotate={(patch) => annotate(selectedRow.field, patch)}
+              onQuestionChanged={() => {
+                setQuestionReload((n) => n + 1);
+                onSaved?.();
+              }}
+              onDiscard={() => setDraft(selectedRow.field.id, null)}
+              onPaste={(cells) => paste(selectedIndex, cells)}
+              onTabNext={() => tabNext(selectedIndex)}
+              onCancel={() => rowEls.current.get(selectedIndex)?.focus()}
+              onClose={() => {
+                const el = rowEls.current.get(selectedIndex);
+                setSelectedId(null);
+                el?.focus({ preventScroll: true });
+              }}
+            />
+          )}
+        </Dialog>
       </div>
     </div>
   );
@@ -838,50 +860,30 @@ interface PanelProps {
  * US-2003: the selected row's editor. Transformation and rule, sources and note are edited here,
  * so each grid row stays one line. Esc (when nothing is being typed) goes back to the row.
  */
-function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose }: PanelProps) {
+function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext }: PanelProps) {
   const f = row.field;
-  const headingId = useId();
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   // Saved before US-402: a direct mapping with several sources. Left as it was, flagged.
   const legacy = !pending && mapping?.transform_type === "direct" && mapping.source_field_ids.length > 1;
 
   useEffect(() => {
     if (!focusRequest || focusRequest.id !== f.id) return;
-    const el = panel.current?.querySelector<HTMLElement>(".source-cell__input") ?? panel.current?.querySelector<HTMLElement>("select, input, button:not(.mapping-panel__close)");
+    const el = panel.current?.querySelector<HTMLElement>(".source-cell__input") ?? panel.current?.querySelector<HTMLElement>("select, input, button");
     el?.focus();
     onFocused();
   }, [focusRequest, f.id, onFocused]);
 
   return (
-    <aside
-      ref={panel}
-      className="mapping-panel"
-      aria-labelledby={headingId}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.defaultPrevented) {
-          e.preventDefault();
-          onCancel();
-        }
-      }}
-    >
-      <div className="mapping-panel__head">
-        <div className="mapping-panel__title">
-          <h3 id={headingId}>
-            <span className="sr-only">Edit mapping for </span>
-            <code>{f.path}</code>
-          </h3>
-          <p className="muted">
-            <code>{typeLabel(f)}</code> in {hop.target_node.dataset?.name}
+    <div ref={panel} className="stack">
+      <div className="stack stack--tight">
+        <p className="muted" style={{ margin: 0 }}>
+          <code>{typeLabel(f)}</code> in {hop.target_node.dataset?.name}
+        </p>
+        {f.sensitive && (
+          <p style={{ margin: 0 }}>
+            <SensitiveBadge />
           </p>
-          {f.sensitive && (
-            <p>
-              <SensitiveBadge />
-            </p>
-          )}
-        </div>
-        <button type="button" className="btn btn--ghost btn--sm mapping-panel__close" aria-label="Close row editor" onClick={onClose}>
-          <X aria-hidden size={18} />
-        </button>
+        )}
       </div>
       <Tabs
         key={f.id}
@@ -950,7 +952,7 @@ function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending
           },
         ]}
       />
-    </aside>
+    </div>
   );
 }
 

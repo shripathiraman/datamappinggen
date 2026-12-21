@@ -91,7 +91,7 @@ test("US-404: warnings pass an accessibility scan in light and dark themes", asy
   for (const theme of ["light", "dark"]) {
     await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
     await settleAnimations(page);
-    const results = await new AxeBuilder({ page }).include(".mapping-grid").include(".mapping-panel").include(".mapping-warnings__summary").analyze();
+    const results = await new AxeBuilder({ page }).include(".mapping-grid").include('[role="dialog"]').include(".mapping-warnings__summary").analyze();
     expect(results.violations, theme).toEqual([]);
   }
 });
