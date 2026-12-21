@@ -648,7 +648,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
                 const value = valueFor(f.id);
                 const meta = TRANSFORM_TYPES.find((t) => t.value === value.transform_type) ?? TRANSFORM_TYPES[0]!;
                 const picked = value.source_field_ids.map((s) => sourceById.get(s)).filter((s): s is HopField => s !== undefined);
-                const isHighlighted = f.id === highlightTarget;
+                const isHighlighted = f.id === highlightTarget && (!selectedRow || selectedRow.field.id === highlightTarget);
                 const isSelected = f.id === selectedRow?.field.id;
                 const classes = [isHighlighted && "is-highlighted", isSelected && "is-selected"].filter(Boolean).join(" ");
                 return (
