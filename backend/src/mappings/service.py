@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from src.audit import AuditActor, load_audit_info
+from src.audit import AuditActor, current_actor_id, load_audit_info
 from src.auth.models import User
 from src.catalogue.models import Dataset, Field
 from src.mappings.constants import NEEDS_RULE, NEEDS_SOURCE, NO_SOURCE, TransformType
@@ -34,7 +34,12 @@ from src.mappings.schemas import (
 from src.projects.exceptions import FlowNotFound, NodeNotFound
 from src.projects.models import Flow, FlowEdge, FlowNode
 from src.projects.nodes import node_outs
-from src.questions.constants import QuestionStatus, QuestionTargetType
+from src.questions.constants import (
+    DEFAULT_QUESTION_TEXT,
+    UNRESOLVED_STATUS_VALUES,
+    QuestionStatus,
+    QuestionTargetType,
+)
 from src.questions.models import Question
 from src.questions.service import compute_days_open, is_overdue, question_counts_for_mappings
 
@@ -293,8 +298,8 @@ def _clean(text: str | None) -> str | None:
 
 
 def _annotations(row: MappingRow, mapping: Mapping | None) -> tuple[str | None, bool]:
-    """US-405/US-2108: the note a row ends up with (left out = kept). The legacy open_question
-    flag is no longer stored on mapping; question records are the single source of truth."""
+    """US-405/US-2108: the note a row ends up with (left out = kept), and whether the row asks
+    for a new Open question. The flag is not stored on mapping: question records are."""
     note = row.note if "note" in row.model_fields_set else (mapping.note if mapping else None)
     return _clean(note), bool(row.open_question)
 
@@ -352,9 +357,16 @@ async def write_hop(
     source_id: uuid.UUID,
     target_id: uuid.UUID,
     data: HopSave,
+    *,
+    question_fallback: str | None = DEFAULT_QUESTION_TEXT,
 ) -> None:
     """``save_hop`` without the commit, so the mapping import (US-503) can preview a file by
-    rolling the same writes back. May raise IntegrityError on flush."""
+    rolling the same writes back. May raise IntegrityError on flush.
+
+    A row sent with ``open_question=true`` is kept even when unmapped and, unless it already
+    has an unresolved question, gets an Open question whose text is its note, else
+    ``question_fallback`` (US-2106). With ``question_fallback=None`` the row is only kept: the
+    caller adds the question itself."""
     source, target = await _hop_nodes(db, flow_id, source_id, target_id, lock=True)
     source_ds, target_ds = source.dataset_id, target.dataset_id
     if source_ds is None or target_ds is None:
@@ -410,14 +422,22 @@ async def write_hop(
     if touched:
         await db.execute(delete(MappingSource).where(MappingSource.mapping_id.in_(touched)))
     kept: list[tuple[Mapping, list[uuid.UUID]]] = []
+    asks: list[tuple[Mapping, str]] = []
     for target_field_id, source_ids in rows.items():
         mapping = existing.get(target_field_id)
         transform_type, rule = resolved[target_field_id]
-        note, _ = _annotations(data_rows[target_field_id], mapping)
-        _, total_q_count = q_counts.get(mapping.id, (0, 0)) if mapping is not None else (0, 0)
-        # "Not mapped" with nothing to say about it: the row goes. With a note or any
-        # question history (US-2101/US-2108), it stays unmapped.
-        if not is_mapped(transform_type, len(source_ids)) and not note and total_q_count == 0:
+        note, wants_question = _annotations(data_rows[target_field_id], mapping)
+        open_q_count, total_q_count = (
+            q_counts.get(mapping.id, (0, 0)) if mapping is not None else (0, 0)
+        )
+        # "Not mapped" with nothing to say about it: the row goes. With a note, any question
+        # history (US-2101/US-2108) or a question asked now, it stays unmapped.
+        if (
+            not is_mapped(transform_type, len(source_ids))
+            and not note
+            and total_q_count == 0
+            and not wants_question
+        ):
             if mapping is not None:
                 await db.delete(mapping)
             continue
@@ -436,7 +456,20 @@ async def write_hop(
         mapping.rule = rule
         mapping.note = note
         kept.append((mapping, source_ids))
+        if wants_question and open_q_count == 0 and question_fallback is not None:
+            asks.append((mapping, note or question_fallback))
     await db.flush()  # mappings first: sources reference them
+    actor_id = current_actor_id.get()
+    db.add_all(
+        Question(
+            id=uuid.uuid4(),
+            target_type=QuestionTargetType.MAPPING.value,
+            mapping_id=m.id,
+            text=text,
+            asked_by_id=actor_id,
+        )
+        for m, text in asks
+    )
     db.add_all(
         MappingSource(mapping_id=m.id, position=i, field_id=f)
         for m, source_ids in kept
@@ -469,7 +502,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
             await db.scalars(
                 select(Question.owner_user_id).where(
                     Question.owner_user_id.is_not(None),
-                    Question.status == QuestionStatus.OPEN.value,
+                    Question.status.in_(UNRESOLVED_STATUS_VALUES),
                 )
             )
         ).all()
@@ -510,7 +543,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         .where(
             Question.target_type == QuestionTargetType.MAPPING.value,
             Mapping.flow_id == flow_id,
-            Question.status == QuestionStatus.OPEN.value,
+            Question.status.in_(UNRESOLVED_STATUS_VALUES),
         )
         .order_by(FlowNode.position, Field.path, Question.asked_at, Question.id)
     )
@@ -545,7 +578,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         .where(
             Question.target_type == QuestionTargetType.FLOW.value,
             Question.flow_id == flow_id,
-            Question.status == QuestionStatus.OPEN.value,
+            Question.status.in_(UNRESOLVED_STATUS_VALUES),
         )
         .order_by(Question.asked_at, Question.id)
     )
@@ -576,7 +609,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         .where(
             Question.target_type == QuestionTargetType.HOP.value,
             Question.flow_id == flow_id,
-            Question.status == QuestionStatus.OPEN.value,
+            Question.status.in_(UNRESOLVED_STATUS_VALUES),
         )
         .order_by(Question.asked_at, Question.id)
     )
@@ -626,7 +659,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         .where(
             Question.target_type == QuestionTargetType.DATASET.value,
             Question.dataset_id.in_(flow_dataset_ids),
-            Question.status == QuestionStatus.OPEN.value,
+            Question.status.in_(UNRESOLVED_STATUS_VALUES),
         )
         .order_by(Dataset.name, Question.asked_at, Question.id)
     )
@@ -659,7 +692,7 @@ async def open_questions(db: AsyncSession, flow_id: uuid.UUID) -> list[OpenQuest
         .where(
             Question.target_type == QuestionTargetType.FIELD.value,
             Field.dataset_id.in_(flow_dataset_ids),
-            Question.status == QuestionStatus.OPEN.value,
+            Question.status.in_(UNRESOLVED_STATUS_VALUES),
         )
         .order_by(Dataset.name, Field.path, Question.asked_at, Question.id)
     )

@@ -20,6 +20,10 @@ class QuestionTargetType(StrEnum):
     DATASET = "dataset"
 
 
+# Statuses that still need an answer: they block completeness and show as "open" counts.
+UNRESOLVED_STATUSES = frozenset({QuestionStatus.OPEN})
+UNRESOLVED_STATUS_VALUES = tuple(sorted(s.value for s in UNRESOLVED_STATUSES))
+
 RESOLVED_STATUSES = frozenset(
     {QuestionStatus.ANSWERED, QuestionStatus.CLOSED, QuestionStatus.WONT_FIX}
 )
@@ -27,3 +31,9 @@ RESOLVED_STATUSES = frozenset(
 MAX_QUESTION_LENGTH = 4000
 MAX_ANSWER_LENGTH = 4000
 MAX_OWNER_LENGTH = 200
+
+# Text of an Open question raised by a flag (hop save) that carries no note.
+DEFAULT_QUESTION_TEXT = "Open question"
+
+# GET /questions returns at most this many rows; the page asks the user to filter for more.
+MAX_LIST_QUESTIONS = 500

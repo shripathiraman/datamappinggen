@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import {
   QUESTION_STATUS_LABELS,
+  QUESTION_STATUSES,
   QUESTION_TARGET_LABELS,
+  isUnresolved,
   questionApi,
   type GlobalQuestion,
   type QuestionStatus,
@@ -12,9 +14,13 @@ import {
 import type { AuditActor, FlowSummary, Project, System } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { buildDrawerPagination, Dialog, useScrollSelectedIntoView } from "../components/Dialog";
+import { OverdueBadge, QuestionStatusTag } from "../components/QuestionBadges";
 import { flowUrl, hopUrl, mappingUrl } from "../routes";
 
-const STATUS_OPTIONS: QuestionStatus[] = ["open", "answered", "closed", "wont_fix"];
+/** How long the Owner box waits after the last keystroke before it filters. */
+const OWNER_DEBOUNCE_MS = 300;
+/** How long "Question saved." stays on screen. */
+const NOTICE_MS = 4000;
 
 function shortDate(iso: string): string {
   const d = new Date(iso);
@@ -48,6 +54,7 @@ export function QuestionsPage() {
   const { canWrite } = useAuth();
   const [params, setParams] = useSearchParams();
   const [items, setItems] = useState<GlobalQuestion[] | null>(null);
+  const [truncated, setTruncated] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,12 +62,14 @@ export function QuestionsPage() {
   const [flows, setFlows] = useState<FlowSummary[]>([]);
   const [systems, setSystems] = useState<System[]>([]);
   const [owners, setOwners] = useState<AuditActor[]>([]);
-  const [reload, setReload] = useState(0);
 
   const projectId = params.get("project_id") ?? "";
   const flowId = params.get("flow_id") ?? "";
   const systemId = params.get("system_id") ?? "";
   const owner = params.get("owner") ?? "";
+  // The Owner box types into local state; the URL (and so the API) follows after a pause.
+  const [ownerDraft, setOwnerDraft] = useState(owner);
+  const ownerTimer = useRef<number | undefined>(undefined);
   const status = (params.get("status") ?? "") as QuestionStatus | "";
 
   const selected = items?.find((q) => q.id === selectedId) ?? null;
@@ -78,6 +87,20 @@ export function QuestionsPage() {
       { replace: true },
     );
   }
+
+  useEffect(() => () => window.clearTimeout(ownerTimer.current), []);
+
+  function typeOwner(value: string) {
+    setOwnerDraft(value);
+    window.clearTimeout(ownerTimer.current);
+    ownerTimer.current = window.setTimeout(() => setFilter("owner", value.trim()), OWNER_DEBOUNCE_MS);
+  }
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(t);
+  }, [notice]);
 
   useEffect(() => {
     let active = true;
@@ -127,9 +150,10 @@ export function QuestionsPage() {
         status: status || undefined,
       })
       .then(
-        (rows) => {
+        (list) => {
           if (!active) return;
-          setItems(rows);
+          setItems(list.questions);
+          setTruncated(list.truncated);
           setError(null);
         },
         (e) => {
@@ -140,13 +164,15 @@ export function QuestionsPage() {
     return () => {
       active = false;
     };
-  }, [projectId, flowId, systemId, owner, status, reload]);
+  }, [projectId, flowId, systemId, owner, status]);
 
   async function updateQuestion(id: string, patch: QuestionUpdate) {
     setError(null);
-    await questionApi.update(id, patch);
+    const saved = await questionApi.update(id, patch);
+    // A save can move the question out of the current filters (say, answering one while
+    // showing Open only). Keep it in the open drawer until the user moves on.
+    setItems((prev) => prev && prev.map((q) => (q.id === id ? { ...q, ...saved } : q)));
     setNotice("Question saved.");
-    setReload((n) => n + 1);
   }
 
   const hasFilters = Boolean(projectId || flowId || systemId || owner || status);
@@ -157,8 +183,9 @@ export function QuestionsPage() {
         <h1>
           Questions{" "}
           {items && (
-            <span className="muted" style={{ fontSize: "1.1rem", fontWeight: 400 }}>
-              ({items.length})
+            <span className="page__count">
+              ({items.length}
+              {truncated ? "+" : ""})
             </span>
           )}
         </h1>
@@ -167,15 +194,8 @@ export function QuestionsPage() {
         </p>
       </header>
 
-      <section aria-label="Filter questions" className="panel" style={{ padding: "0.9rem 1rem" }}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-            gap: "0.65rem",
-            alignItems: "end",
-          }}
-        >
+      <section aria-label="Filter questions" className="panel">
+        <div className="question-filters">
           <label className="field">
             <span className="field__label">Project</span>
             <select value={projectId} onChange={(e) => setFilter("project_id", e.target.value)}>
@@ -219,8 +239,8 @@ export function QuestionsPage() {
               type="text"
               list="question-owner-options"
               placeholder="Any owner or 'unassigned'"
-              value={owner}
-              onChange={(e) => setFilter("owner", e.target.value)}
+              value={ownerDraft}
+              onChange={(e) => typeOwner(e.target.value)}
             />
             <datalist id="question-owner-options">
               <option value="unassigned" />
@@ -233,7 +253,7 @@ export function QuestionsPage() {
             <span className="field__label">Status</span>
             <select value={status} onChange={(e) => setFilter("status", e.target.value)}>
               <option value="">All statuses</option>
-              {STATUS_OPTIONS.map((s) => (
+              {QUESTION_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {QUESTION_STATUS_LABELS[s]}
                 </option>
@@ -241,7 +261,11 @@ export function QuestionsPage() {
             </select>
           </label>
           {hasFilters && (
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setParams({}, { replace: true })}>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => {
+                window.clearTimeout(ownerTimer.current);
+                setOwnerDraft("");
+                setParams({}, { replace: true });
+              }}>
               Clear filters
             </button>
           )}
@@ -258,6 +282,11 @@ export function QuestionsPage() {
       )}
 
       {items === null && !error && <p className="muted">Loading questions…</p>}
+      {truncated && (
+        <p className="search-page__truncated">
+          Showing the first {items?.length} questions, unresolved and overdue first. Narrow the filters to see the rest.
+        </p>
+      )}
       {items && items.length === 0 && (
         <div className="empty">
           <p>{hasFilters ? "No questions match the current filters." : "No questions recorded yet."}</p>
@@ -289,31 +318,36 @@ export function QuestionsPage() {
                     onClick={() => setSelectedId(q.id)}
                   >
                     <td>
-                      <span style={{ display: "inline-flex", gap: "0.3rem", alignItems: "center", flexWrap: "wrap" }}>
-                        <span className={q.status === "open" ? "tag tag--question" : "tag"}>
-                          {QUESTION_STATUS_LABELS[q.status]}
-                        </span>
+                      <span className="tag-row">
+                        <QuestionStatusTag status={q.status} />
                         {q.overdue && (
-                          <span className="tag" data-overdue="true" style={{ color: "var(--danger, #b42318)", borderColor: "var(--danger, #b42318)" }}>
-                            Overdue
-                          </span>
+                          <OverdueBadge />
                         )}
                       </span>
                     </td>
                     <td>
-                      <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center" }}>
+                      <span className="tag-row">
                         <span className="tag">{QUESTION_TARGET_LABELS[q.target_type]}</span>
-                        <code>{q.target_label ?? QUESTION_TARGET_LABELS[q.target_type]}</code>
+                        {/* The row's keyboard way in: the drawer opens from this button. */}
+                        <button
+                          type="button"
+                          className="btn-link table__link"
+                          // Starts with the visible text (WCAG 2.5.3), then says which question it opens.
+                          aria-label={`${q.target_label ?? QUESTION_TARGET_LABELS[q.target_type]}: ${q.text}`}
+                          onClick={() => setSelectedId(q.id)}
+                        >
+                          <code>{q.target_label ?? QUESTION_TARGET_LABELS[q.target_type]}</code>
+                        </button>
                       </span>
                     </td>
-                    <td style={{ maxWidth: "360px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={q.text}>
+                    <td className="cell-truncate" title={q.text}>
                       {q.text}
                     </td>
-                    <td className="muted" style={{ fontSize: "0.85rem" }}>
+                    <td className="cell-meta">
                       {contextParts.length > 0 ? contextParts.join(" · ") : "—"}
                     </td>
                     <td>{q.owner_user?.username ?? q.owner_text ?? "Unassigned"}</td>
-                    <td className="muted" style={{ fontSize: "0.85rem", whiteSpace: "nowrap" }}>
+                    <td className="cell-meta cell-nowrap">
                       {q.days_open}d open
                       {q.due_date ? ` · Due ${q.due_date}` : ""}
                     </td>
@@ -378,7 +412,7 @@ function QuestionDrawerBody({
     try {
       const cleanedAnswer = answer.trim() || null;
       const nextStatus: QuestionStatus =
-        status === "open" && cleanedAnswer && !q.answer ? "answered" : status;
+        isUnresolved(status) && cleanedAnswer && !q.answer ? "answered" : status;
       await onSave({
         answer: cleanedAnswer,
         status: nextStatus,
@@ -397,21 +431,17 @@ function QuestionDrawerBody({
   return (
     <div className="stack">
       <div className="stack stack--tight">
-        <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
-          <span className={q.status === "open" ? "tag tag--question" : "tag"}>
-            {QUESTION_STATUS_LABELS[q.status]}
-          </span>
+        <div className="tag-row">
+          <QuestionStatusTag status={q.status} />
           <span className="tag">{QUESTION_TARGET_LABELS[q.target_type]}</span>
           {q.overdue && (
-            <span className="tag" data-overdue="true" style={{ color: "var(--danger, #b42318)", borderColor: "var(--danger, #b42318)" }}>
-              Overdue
-            </span>
+            <OverdueBadge />
           )}
           <span className="muted">{q.days_open}d open</span>
         </div>
-        <p style={{ margin: 0, fontSize: "1rem" }}>{q.text}</p>
-        {contextParts.length > 0 && <p className="muted" style={{ margin: 0 }}>{contextParts.join(" · ")}</p>}
-        <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+        <p className="question-text">{q.text}</p>
+        {contextParts.length > 0 && <p className="question-meta">{contextParts.join(" · ")}</p>}
+        <p className="question-meta">
           {q.asked_by ? `Asked by ${q.asked_by.username}` : "Asked"} · {shortDate(q.asked_at)}
         </p>
         {href && (
@@ -489,7 +519,7 @@ function QuestionDrawerBody({
               value={status}
               onChange={(e) => setStatus(e.target.value as QuestionStatus)}
             >
-              {STATUS_OPTIONS.map((s) => (
+              {QUESTION_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {QUESTION_STATUS_LABELS[s]}
                 </option>

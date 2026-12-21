@@ -721,6 +721,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
         {selectedRow && (
           <RowPanel
             key={selectedRow.field.id}
+            flowId={flowId}
             row={selectedRow}
             hop={hop}
             sourceById={sourceById}
@@ -808,6 +809,7 @@ function RowStatus(props: {
 }
 
 interface PanelProps {
+  flowId: string;
   row: TreeRow<HopField>;
   hop: Hop;
   sourceById: Map<string, HopField>;
@@ -836,7 +838,7 @@ interface PanelProps {
  * US-2003: the selected row's editor. Transformation and rule, sources and note are edited here,
  * so each grid row stays one line. Esc (when nothing is being typed) goes back to the row.
  */
-function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose }: PanelProps) {
+function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose }: PanelProps) {
   const f = row.field;
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
@@ -940,6 +942,7 @@ function RowPanel({ row, hop, sourceById, mapping, value, draft, pending, canWri
             panel: (
               <RowQuestions
                 mappingId={mapping && !mapping.id.startsWith("draft:") ? mapping.id : null}
+                row={{ flowId, sourceNodeId: hop.source_node.id, targetNodeId: hop.target_node.id, fieldId: f.id }}
                 readOnly={!canWrite}
                 onChanged={onQuestionChanged}
               />
@@ -1320,7 +1323,7 @@ function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) 
   return (
     <div className="note-cell">
       {openQuestion && (
-        <span className="tag tag--question" title="Close questions in the Questions section below to keep history">
+        <span className="tag tag--question" title="Answer or close it in the Questions tab">
           <CircleHelp aria-hidden size={14} /> Open question
         </span>
       )}

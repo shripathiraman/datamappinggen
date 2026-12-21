@@ -5,7 +5,7 @@ import uuid
 from httpx import AsyncClient
 
 from tests.conftest import LoginAs
-from tests.mapping_fixtures import chain, save
+from tests.mapping_fixtures import chain, map_both_hops, save
 
 
 def _row(hop: dict, target_field_id: str) -> dict | None:
@@ -355,35 +355,43 @@ async def test_list_all_questions_filters_and_permissions(
     await admin.patch(f"/api/questions/{q2['id']}", json={"status": "closed"})
 
     # All questions
-    all_q = (await admin.get("/api/questions")).json()
+    all_q = (await admin.get("/api/questions")).json()["questions"]
     assert {q["id"] for q in all_q} >= {q1["id"], q2["id"]}
 
     # Filter by status
-    open_q = (await admin.get("/api/questions", params={"status": "open"})).json()
+    open_q = (await admin.get("/api/questions", params={"status": "open"})).json()["questions"]
     assert q1["id"] in {q["id"] for q in open_q}
     assert q2["id"] not in {q["id"] for q in open_q}
 
-    closed_q = (await admin.get("/api/questions", params={"status": "closed"})).json()
+    closed_q = (await admin.get("/api/questions", params={"status": "closed"})).json()["questions"]
     assert q2["id"] in {q["id"] for q in closed_q}
 
     # Filter by project & flow
     by_proj = (
         await admin.get("/api/questions", params={"project_id": c1.flow["project_id"]})
-    ).json()
+    ).json()["questions"]
     assert {q["id"] for q in by_proj} == {q1["id"]}
 
-    by_flow = (await admin.get("/api/questions", params={"flow_id": c2.flow["id"]})).json()
+    by_flow = (await admin.get("/api/questions", params={"flow_id": c2.flow["id"]})).json()[
+        "questions"
+    ]
     assert {q["id"] for q in by_flow} == {q2["id"]}
 
     # Filter by system
-    by_sys = (await admin.get("/api/questions", params={"system_id": c2.systems[1]["id"]})).json()
+    by_sys = (await admin.get("/api/questions", params={"system_id": c2.systems[1]["id"]})).json()[
+        "questions"
+    ]
     assert {q["id"] for q in by_sys} == {q2["id"]}
 
     # Filter by owner text and unassigned
-    by_owner = (await admin.get("/api/questions", params={"owner": "data team"})).json()
+    by_owner = (await admin.get("/api/questions", params={"owner": "data team"})).json()[
+        "questions"
+    ]
     assert {q["id"] for q in by_owner} == {q1["id"]}
 
-    unassigned = (await admin.get("/api/questions", params={"owner": "unassigned"})).json()
+    unassigned = (await admin.get("/api/questions", params={"owner": "unassigned"})).json()[
+        "questions"
+    ]
     assert q2["id"] in {q["id"] for q in unassigned}
     assert q1["id"] not in {q["id"] for q in unassigned}
 
@@ -391,7 +399,8 @@ async def test_list_all_questions_filters_and_permissions(
     viewer = await login_as("viewer")
     r = await viewer.get("/api/questions")
     assert r.status_code == 200
-    assert {q["id"] for q in r.json()} >= {q1["id"], q2["id"]}
+    assert {q["id"] for q in r.json()["questions"]} >= {q1["id"], q2["id"]}
+    assert r.json()["truncated"] is False
 
 
 async def test_open_questions_block_completeness(admin: AsyncClient) -> None:
@@ -448,3 +457,104 @@ async def test_open_questions_block_completeness(admin: AsyncClient) -> None:
     flow = (await admin.get(f"/api/flows/{c.flow['id']}")).json()
     assert flow["hops"][0]["mapped"] == 1
     assert flow["hops"][0]["not_needed"] == 1
+
+
+async def test_ask_on_an_unmapped_target_creates_the_row(admin: AsyncClient) -> None:
+    """Review 2026-12-21: a question can be asked on a target with no mapping yet; the row is
+    created as an unmapped placeholder and does not count as mapped."""
+    c = await chain(admin)
+    db = c.fields[2]
+    url = f"{c.hop(1)}/targets/{db['status']}/questions"
+    r = await admin.post(url, json={"text": "Which enum?"})
+    assert r.status_code == 201, r.text
+    row = _row((await admin.get(c.hop(1))).json(), db["status"])
+    assert row is not None
+    assert (row["mapped"], row["open_question"], row["note"]) == (False, True, None)
+    assert r.json()["mapping_id"] == row["id"]
+
+    # A second question reuses the same row.
+    r = await admin.post(url, json={"text": "Who owns it?"})
+    assert r.status_code == 201 and r.json()["mapping_id"] == row["id"]
+
+    # A field that is not on the hop's target side is refused, and nothing is created.
+    api = c.fields[1]
+    bad = await admin.post(
+        f"{c.hop(1)}/targets/{api['order.email']}/questions", json={"text": "Wrong side"}
+    )
+    assert bad.status_code == 422, bad.text
+
+
+async def test_hop_save_flag_keeps_an_unmapped_row_and_asks_once(admin: AsyncClient) -> None:
+    """Review 2026-12-21: open_question=true on a hop save is no longer silently dropped."""
+    c = await chain(admin)
+    db = c.fields[2]
+    for _ in range(2):
+        r = await admin.put(
+            f"{c.hop(1)}/mappings",
+            json={"rows": [{"target_field_id": db["status"], "open_question": True}]},
+        )
+        assert r.status_code == 200, r.text
+    row = _row((await admin.get(c.hop(1))).json(), db["status"])
+    assert row is not None and row["mapped"] is False
+    questions = (await admin.get(f"/api/mappings/{row['id']}/questions")).json()
+    assert [q["text"] for q in questions] == ["Open question"]
+
+
+async def test_saving_other_fields_keeps_who_answered(
+    admin: AsyncClient, login_as: LoginAs
+) -> None:
+    """Review 2026-12-21: the drawer sends the whole form; an unchanged answer is not
+    re-stamped, and reopening an unanswered question clears answered_by."""
+    c = await chain(admin)
+    q = (
+        await admin.post(f"/api/flows/{c.flow['id']}/questions", json={"text": "Who signs off?"})
+    ).json()
+    answered = (
+        await admin.patch(
+            f"/api/questions/{q['id']}", json={"answer": "Finance", "status": "answered"}
+        )
+    ).json()
+    editor = await login_as("editor")
+    r = await editor.patch(
+        f"/api/questions/{q['id']}",
+        json={"answer": "Finance", "status": "answered", "due_date": "2030-01-01"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["answered_by"] == answered["answered_by"]
+    assert r.json()["answered_at"] == answered["answered_at"]
+
+    q2 = (await admin.post(f"/api/flows/{c.flow['id']}/questions", json={"text": "Parked?"})).json()
+    closed = (await admin.patch(f"/api/questions/{q2['id']}", json={"status": "closed"})).json()
+    assert closed["answered_at"] is not None
+    reopened = (await admin.patch(f"/api/questions/{q2['id']}", json={"status": "open"})).json()
+    assert (reopened["answered_by"], reopened["answered_at"]) == (None, None)
+
+
+async def test_list_all_questions_is_capped(admin: AsyncClient, monkeypatch) -> None:
+    """Review 2026-12-21: /questions returns at most the limit and says when it cut the list."""
+    from src.questions import router
+
+    c = await chain(admin)
+    for i in range(3):
+        await admin.post(f"/api/flows/{c.flow['id']}/questions", json={"text": f"Q{i}"})
+    original = router.service.list_all_questions
+
+    async def capped(db, **kw):
+        return await original(db, **kw, limit=2)
+
+    monkeypatch.setattr(router.service, "list_all_questions", capped)
+    body = (await admin.get("/api/questions", params={"flow_id": c.flow["id"]})).json()
+    assert len(body["questions"]) == 2 and body["truncated"] is True
+
+
+async def test_home_completeness_matches_the_flow_page(admin: AsyncClient) -> None:
+    """Review 2026-12-21: an open question keeps a row out of the Home page's % as well."""
+    c = await chain(admin)
+    await map_both_hops(admin, c)
+    row = _row((await admin.get(c.hop(1))).json(), c.fields[2]["email"])
+    assert row is not None
+    await admin.post(f"/api/mappings/{row['id']}/questions", json={"text": "Lowercase?"})
+    flow = (await admin.get(f"/api/flows/{c.flow['id']}")).json()
+    ws = (await admin.get("/api/workspace")).json()
+    recent = next(f for f in ws["recent_flows"] if f["id"] == c.flow["id"])
+    assert recent["mapped"] == sum(h["mapped"] for h in flow["hops"])

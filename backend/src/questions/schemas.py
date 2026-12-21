@@ -97,3 +97,9 @@ class GlobalQuestionOut(QuestionOut):
     system_name: str | None = None
     dataset_name: str | None = None
     target_path: str | None = None
+
+
+class GlobalQuestionList(CustomModel):
+    questions: list[GlobalQuestionOut]
+    # More questions matched than the limit; the page asks the user to narrow the filters.
+    truncated: bool

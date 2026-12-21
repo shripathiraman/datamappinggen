@@ -1,8 +1,11 @@
+import { OverdueBadge, QuestionStatusTag } from "./QuestionBadges";
 import { CircleHelp, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { errorText } from "../api/client";
 import {
   QUESTION_STATUS_LABELS,
+  QUESTION_STATUSES,
+  isUnresolved,
   questionApi,
   targetKey,
   type Question,
@@ -14,11 +17,13 @@ import type { AuditActor } from "../api/types";
 
 interface RowProps {
   mappingId: string | null;
+  /** The hop and target field, so a row with no mapping yet can still be asked about. */
+  row: { flowId: string; sourceNodeId: string; targetNodeId: string; fieldId: string };
   readOnly: boolean;
   onChanged: () => void;
 }
 
-const STATUS_OPTIONS: QuestionStatus[] = ["open", "answered", "closed", "wont_fix"];
+
 
 function shortDate(iso: string): string {
   const d = new Date(iso);
@@ -29,17 +34,10 @@ function shortDate(iso: string): string {
  * US-2101/BUG-222: first-class questions on a mapping row. Closing or answering keeps the question
  * and its answer visible as history on the row — it is never deleted by un-ticking.
  */
-export function RowQuestions({ mappingId, readOnly, onChanged }: RowProps) {
-  if (!mappingId) {
-    return (
-      <p className="muted">
-        Save a mapping or note on this row before asking a question.
-      </p>
-    );
-  }
+export function RowQuestions({ mappingId, row, readOnly, onChanged }: RowProps) {
   return (
     <QuestionsList
-      target={{ type: "mapping", id: mappingId }}
+      target={mappingId ? { type: "mapping", id: mappingId } : { type: "row", ...row }}
       readOnly={readOnly}
       placeholder="Ask a question about this row…"
       onChanged={onChanged}
@@ -181,7 +179,7 @@ function TargetQuestions({
         </div>
       )}
       {!readOnly && asking && (
-        <div className="panel stack stack--tight" style={{ padding: "0.75rem" }}>
+        <div className="panel stack stack--tight">
           <label className="field">
             <span className="field__label">Question</span>
             <textarea
@@ -298,7 +296,7 @@ function QuestionItem({
     try {
       const cleaned = answerDraft.trim() || null;
       const nextStatus: QuestionStatus | undefined =
-        cleaned && question.status === "open" ? "answered" : undefined;
+        cleaned && isUnresolved(question.status) ? "answered" : undefined;
       await onUpdate(question, { answer: cleaned, ...(nextStatus ? { status: nextStatus } : {}) });
     } finally {
       setSaving(false);
@@ -307,17 +305,13 @@ function QuestionItem({
 
   return (
     <li className="open-questions__item stack stack--tight" data-status={question.status}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-        <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center", flexWrap: "wrap" }}>
-          <span className={question.status === "open" ? "tag tag--question" : "tag"}>
-            {QUESTION_STATUS_LABELS[question.status]}
-          </span>
+      <div className="question-head">
+        <span className="tag-row">
+          <QuestionStatusTag status={question.status} />
           {question.overdue && (
-            <span className="tag" data-overdue="true" style={{ color: "var(--danger, #b42318)", borderColor: "var(--danger, #b42318)" }}>
-              Overdue
-            </span>
+            <OverdueBadge />
           )}
-          <span className="muted" style={{ fontSize: "0.78rem" }}>
+          <span className="cell-meta">
             {question.days_open}d open
           </span>
         </span>
@@ -332,9 +326,9 @@ function QuestionItem({
         )}
       </div>
 
-      <p style={{ margin: 0 }}>{question.text}</p>
+      <p className="question-text">{question.text}</p>
 
-      <div className="muted" style={{ fontSize: "0.78rem", display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+      <div className="question-meta">
         <span>
           <strong>Owner:</strong> {question.owner_user?.username ?? question.owner_text ?? "Unassigned"}
         </span>
@@ -349,7 +343,7 @@ function QuestionItem({
       </div>
 
       {!editing && question.answer && (
-        <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+        <p className="question-meta">
           <strong>Answer:</strong> {question.answer}
           {question.answered_by ? ` (${question.answered_by.username})` : ""}
         </p>
@@ -412,7 +406,7 @@ function QuestionItem({
               value={question.status}
               onChange={(e) => void onUpdate(question, { status: e.target.value as QuestionStatus })}
             >
-              {STATUS_OPTIONS.map((s) => (
+              {QUESTION_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {QUESTION_STATUS_LABELS[s]}
                 </option>
@@ -430,7 +424,7 @@ function QuestionItem({
             </button>
           </div>
           {question.answered_by && question.answered_at && (
-            <span className="muted" style={{ fontSize: "0.75rem" }}>
+            <span className="cell-meta">
               Answered by {question.answered_by.username} · {shortDate(question.answered_at)}
             </span>
           )}

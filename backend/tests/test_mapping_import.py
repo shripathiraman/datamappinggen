@@ -508,3 +508,42 @@ async def test_import_creates_questions_and_never_deletes_history(admin: AsyncCl
     # Template help text clarifies open_question only adds and never closes/deletes
     oq_col = next(col for col in MAPPINGS.columns if col.name == "open_question")
     assert "never closes or deletes" in oq_col.description.lower()
+
+
+async def test_import_question_on_an_unmapped_target_is_kept(admin: AsyncClient) -> None:
+    """Review 2026-12-21: open_question=yes on a row with no source used to report "new" and
+    then drop both the row and its question."""
+    c = await chain(admin)
+    body = csv_file([{"target_path": "status", "open_question": "yes"}])
+    out = (await upload(admin, c, body, commit=True)).json()
+    assert [x["status"] for x in out["rows"]] == ["new"], out
+    m = by_target(await hop(admin, c))["status"]
+    assert (m["mapped"], m["open_question"]) == (False, True)
+    qs = (await admin.get(f"/api/mappings/{m['id']}/questions")).json()
+    assert [q["text"] for q in qs] == ["Open question (imported)"]
+
+
+async def test_reimporting_an_export_adds_no_duplicate_question(admin: AsyncClient) -> None:
+    """Review 2026-12-21: a row that already has an open question (asked in the UI, so its
+    text differs from the note) gets no extra question when its export is re-imported."""
+    c = await chain(admin)
+    api, db = c.fields[1], c.fields[2]
+    saved = await save(admin, c.hop(1), {db["email"]: [api["order.email"]]})
+    row = next(m for m in saved["mappings"] if m["target_field_id"] == db["email"])
+    await admin.post(f"/api/mappings/{row['id']}/questions", json={"text": "Which currency?"})
+    body = csv_file(
+        [
+            {
+                "source_paths": "order.email",
+                "target_path": "email",
+                "rule": "lower(x)",
+                "transform_type": "expression",
+                "note": "Check with finance",
+                "open_question": "yes",
+            }
+        ]
+    )
+    out = (await upload(admin, c, body, commit=True)).json()
+    assert [x["status"] for x in out["rows"]] == ["update"], out
+    qs = (await admin.get(f"/api/mappings/{row['id']}/questions")).json()
+    assert [q["text"] for q in qs] == ["Which currency?"]
