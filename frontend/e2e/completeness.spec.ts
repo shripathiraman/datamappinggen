@@ -117,6 +117,7 @@ test("US-403 AC3: a complete flow is marked done without a warning", async ({ pa
   await reason(page, "legacy_code").press("Enter");
   await expect(hop(page)).toContainText("Complete");
 
+  await page.getByRole("button", { name: "Close row editor" }).click();
   await page.getByRole("button", { name: "Edit flow" }).click();
   const dialog = page.getByRole("dialog", { name: "Customers" });
   await dialog.getByLabel("Status").selectOption("done");
