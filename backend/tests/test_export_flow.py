@@ -112,7 +112,8 @@ async def test_export_flow_xlsx_sheets_summary_and_formula_safety(admin: AsyncCl
     kv = {r[0]: r[1] for r in summary_rows if len(r) >= 2 and r[0] is not None}
     assert kv["Flow"] == "Order Export"
     assert kv["Hops"] == "2"
-    assert kv["Total mapped"] == "4"
+    # US-2104: order.email has an Open question, so 3 of the 4 mapped rows count as mapped.
+    assert kv["Total mapped"] == "3"
 
 
 async def test_export_flow_round_trip_reimport_us503(admin: AsyncClient) -> None:
