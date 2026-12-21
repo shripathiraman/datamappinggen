@@ -1,11 +1,13 @@
 import { api } from "./client";
 import type { AuditActor, AuditInfo } from "./types";
 
-export type QuestionStatus = "open" | "answered" | "closed" | "wont_fix";
+export type QuestionStatus = "open" | "in_progress" | "deferred" | "answered" | "closed" | "wont_fix";
 export type QuestionTargetType = "mapping" | "hop" | "flow" | "field" | "dataset";
 
 export const QUESTION_STATUS_LABELS: Record<QuestionStatus, string> = {
   open: "Open",
+  in_progress: "In progress",
+  deferred: "Deferred",
   answered: "Answered",
   closed: "Closed",
   wont_fix: "Won't fix",
@@ -15,7 +17,7 @@ export const QUESTION_STATUS_LABELS: Record<QuestionStatus, string> = {
 export const QUESTION_STATUSES = Object.keys(QUESTION_STATUS_LABELS) as QuestionStatus[];
 
 /** Statuses that still need an answer: they block completeness (mirrors the API). */
-const UNRESOLVED: ReadonlySet<QuestionStatus> = new Set(["open"]);
+const UNRESOLVED: ReadonlySet<QuestionStatus> = new Set(["open", "in_progress", "deferred"]);
 export const isUnresolved = (status: QuestionStatus) => UNRESOLVED.has(status);
 
 export const QUESTION_TARGET_LABELS: Record<QuestionTargetType, string> = {
@@ -121,6 +123,8 @@ export interface QuestionFilters {
   owner?: string;
   owner_user_id?: string;
   status?: QuestionStatus;
+  /** Open, in progress or deferred: everything still waiting on an answer. */
+  unresolved?: boolean;
 }
 
 function queryString(filters: QuestionFilters): string {
@@ -131,6 +135,7 @@ function queryString(filters: QuestionFilters): string {
   if (filters.owner) params.set("owner", filters.owner);
   if (filters.owner_user_id) params.set("owner_user_id", filters.owner_user_id);
   if (filters.status) params.set("status", filters.status);
+  if (filters.unresolved) params.set("unresolved", "true");
   const qs = params.toString();
   return qs ? `?${qs}` : "";
 }

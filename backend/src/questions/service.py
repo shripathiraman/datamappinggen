@@ -89,6 +89,7 @@ async def list_all_questions(
     owner: str | None = None,
     owner_user_id: uuid.UUID | None = None,
     status: QuestionStatus | None = None,
+    unresolved: bool = False,
     limit: int = MAX_LIST_QUESTIONS,
 ) -> GlobalQuestionList:
     """US-2105: list questions across the workspace with optional filters, unresolved and
@@ -109,6 +110,8 @@ async def list_all_questions(
     )
     if status is not None:
         query = query.where(Question.status == status.value)
+    if unresolved:  # open, in progress or deferred: everything still waiting on an answer
+        query = query.where(Question.status.in_(UNRESOLVED_STATUS_VALUES))
     if owner_user_id is not None:
         query = query.where(Question.owner_user_id == owner_user_id)
     if system_id is not None:

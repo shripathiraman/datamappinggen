@@ -139,6 +139,7 @@ async def list_all_questions(
     owner: str | None = None,
     owner_user_id: uuid.UUID | None = None,
     status: QuestionStatus | None = None,
+    unresolved: bool = False,
 ) -> GlobalQuestionList:
     """US-2105: list questions across the workspace with optional filters (at most 500,
     unresolved and overdue first; ``truncated`` says more matched)."""
@@ -150,6 +151,7 @@ async def list_all_questions(
         owner=owner,
         owner_user_id=owner_user_id,
         status=status,
+        unresolved=unresolved,
     )
 
 

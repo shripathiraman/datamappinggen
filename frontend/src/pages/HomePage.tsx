@@ -261,7 +261,7 @@ export function HomePage() {
           <span className="kpi-card__sub">Across all mapped hops</span>
         </Link>
 
-        <Link to="/questions?status=open" className="kpi-card">
+        <Link to="/questions?status=unresolved" className="kpi-card">
           <span className="kpi-card__label">Open questions</span>
           <span className="kpi-card__value">{counts ? counts.open_questions : "—"}</span>
           <span className="kpi-card__sub">
