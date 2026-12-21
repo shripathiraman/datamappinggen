@@ -100,3 +100,32 @@ class ImportJobOut(CustomModel):
     result: FieldImportResult | MappingImportResult | None
     error_rows: int
     error_report_url: str | None
+
+
+class InspectColumnOut(CustomModel):
+    """US-1801: one incoming spreadsheet column with sample values and auto-match result."""
+
+    index: int
+    header: str
+    normalized: str
+    samples: list[str]
+    suggested_target: str | None
+    match_kind: Literal["exact", "normalized", "synonym"] | None
+
+
+class InspectTargetColumnOut(CustomModel):
+    name: str
+    required: bool
+
+
+class ImportInspectOut(CustomModel):
+    """US-1801: inspection metadata returned before previewing a non-standard spreadsheet."""
+
+    kind: TemplateKind
+    format: Literal["xlsx", "csv"]
+    sheets: list[str]
+    sheet: str
+    header_row: int
+    columns: list[InspectColumnOut]
+    target_columns: list[InspectTargetColumnOut]
+    missing_required: list[str]

@@ -707,6 +707,15 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .import-rows td { vertical-align: top; }
 .import-rows code { word-break: break-all; }
 
+/* US-1801 column mapper */
+.import-upload:has(.column-mapper) { max-width: none; }
+.column-mapper { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); max-width: 100%; }
+.column-mapper__controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.column-mapper__header-row { width: 8rem; }
+.column-mapper__table select { min-width: 11rem; }
+.column-mapper__samples { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.column-mapper__sample { display: inline-block; max-width: 16rem; padding: 1px var(--space-2); font-size: var(--step--1); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* US-504 background import progress and error report */
 .import-progress { display: grid; gap: var(--space-1); max-width: 60ch; }
 .import-progress progress { inline-size: 100%; block-size: 8px; accent-color: var(--accent); }

@@ -164,11 +164,11 @@ test("US-504 AC2: the progress indicator shows how many rows have been checked",
   expect(polls).toBeGreaterThan(1);
 });
 
-test("US-504: a file the import can't read shows the reason and no progress", async ({ page }) => {
+test("US-504: a file with unmapped required columns shows the missing fields and no progress", async ({ page }) => {
   await openImport(page);
   await page.getByLabel("Fields file").setInputFiles({ name: "fields.csv", mimeType: "text/csv", buffer: csv("system,dataset,colour", ["a,b,c"]) });
-  await page.getByRole("button", { name: "Preview" }).click();
-  await expect(page.getByRole("alert")).toContainText('Unknown columns in the header: "colour"');
+  await expect(page.getByRole("alert")).toContainText("Map required fields before previewing: path, data_type");
+  await expect(page.getByRole("button", { name: "Preview" })).toBeDisabled();
   await expect(page.getByRole("progressbar", { name: "Import progress" })).toHaveCount(0);
 });
 

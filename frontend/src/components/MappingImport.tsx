@@ -1,7 +1,8 @@
 import { Upload } from "lucide-react";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { errorText } from "../api/client";
 import { MAX_ROWS_SHOWN, mappingImportJobUrl, type ImportJob, type MappingImportResult, type MappingImportRow, type MappingImportStatus } from "../api/imports";
+import { ColumnMapper, type ColumnMapperState } from "./ColumnMapper";
 import { ErrorReportLink } from "./ErrorReportLink";
 import { CheckboxField } from "./Field";
 import { ImportProgress } from "./ImportProgress";
@@ -72,6 +73,11 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"preview" | "import" | null>(null);
   const [problemsOnly, setProblemsOnly] = useState(false);
+  const [mapper, setMapper] = useState<ColumnMapperState>({ options: {}, missingRequired: [], isReady: false, isStandard: false });
+
+  const onMapperChange = useCallback((state: ColumnMapperState) => {
+    setMapper(state);
+  }, []);
 
   const reset = () => {
     setResult(null);
@@ -85,7 +91,8 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
     setBusy(preview ? "preview" : "import");
     setError(null);
     try {
-      const job = await run(mappingImportJobUrl(flowId, sourceNodeId, targetNodeId, preview, createMissing), file);
+      const options = mapper.isStandard ? undefined : mapper.options;
+      const job = await run(mappingImportJobUrl(flowId, sourceNodeId, targetNodeId, preview, createMissing, options), file);
       const r = job.result;
       setJob(job);
       setResult(r);
@@ -141,8 +148,16 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
             if (result && !result.committed) reset();
           }}
         />
+        {file && (
+          <ColumnMapper
+            key={`${file.name}:${file.size}:${file.lastModified}`}
+            kind="mappings"
+            file={file}
+            onChange={onMapperChange}
+          />
+        )}
         <div className="actions">
-          <button type="submit" className="btn btn--secondary" disabled={!file || busy !== null}>
+          <button type="submit" className="btn btn--secondary" disabled={!file || busy !== null || !mapper.isReady}>
             {busy === "preview" ? "Checking…" : "Preview"}
           </button>
         </div>

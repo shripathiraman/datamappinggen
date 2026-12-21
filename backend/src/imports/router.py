@@ -22,13 +22,23 @@ from src.imports.exceptions import (
     ImportJobNotFinished,
 )
 from src.imports.fields import FieldImporter, ImportOutcome
+from src.imports.mapper import (
+    apply_column_map,
+    auto_match_headers,
+    missing_required_columns,
+    normalize_header,
+    parse_column_map_param,
+)
 from src.imports.mappings import MappingImporter, MappingImportOutcome, linked_hop
-from src.imports.reader import MAX_BYTES, OnRow, Table, read_table
+from src.imports.reader import MAX_BYTES, OnRow, Table, inspect_table, read_table
 from src.imports.schemas import (
     FieldImportCounts,
     FieldImportResult,
     FieldImportRow,
+    ImportInspectOut,
     ImportJobOut,
+    InspectColumnOut,
+    InspectTargetColumnOut,
     MappingImportCounts,
     MappingImportResult,
     MappingImportRow,
@@ -129,6 +139,65 @@ _UPLOAD_BODY = {
 CreateMissing = Annotated[
     bool, Query(description="Create systems and datasets the file names but the catalogue lacks.")
 ]
+SheetParam = Annotated[
+    str | None,
+    Query(description="Worksheet name to read from an .xlsx workbook."),
+]
+HeaderRowParam = Annotated[
+    int | None,
+    Query(ge=1, description="1-based row number containing column headers."),
+]
+ColumnMapParam = Annotated[
+    str | None,
+    Query(
+        description="Optional JSON object mapping incoming column indices or headers to template "
+        "column names (empty string or 'ignore' skips a column)."
+    ),
+]
+
+
+@router.post(
+    "/inspect",
+    response_model=ImportInspectOut,
+    openapi_extra={"requestBody": _UPLOAD_BODY},
+)
+async def inspect_import_file(
+    request: Request,
+    _: Writer,
+    kind: TemplateKind,
+    sheet: SheetParam = None,
+    header_row: Annotated[int, Query(ge=1)] = 1,
+) -> ImportInspectOut:
+    """US-1801: inspect an uploaded workbook/CSV, return sheets, headers, 3 sample rows, and
+    auto-matched target columns before running preview/validation."""
+    body = await _read_body(request)
+    template = TEMPLATES[kind]
+    info = await asyncio.to_thread(inspect_table, body, template.sheet, sheet, header_row, 3)
+    matches = auto_match_headers(info.headers, kind)
+    mapped_targets = {target for target, _ in matches if target is not None}
+    columns = [
+        InspectColumnOut(
+            index=i,
+            header=h,
+            normalized=normalize_header(h),
+            samples=[row[i] if i < len(row) else "" for row in info.sample_rows],
+            suggested_target=matches[i][0],
+            match_kind=matches[i][1],  # type: ignore[arg-type]
+        )
+        for i, h in enumerate(info.headers)
+    ]
+    return ImportInspectOut(
+        kind=kind,
+        format=info.format,
+        sheets=info.sheets,
+        sheet=info.sheet,
+        header_row=info.header_row,
+        columns=columns,
+        target_columns=[
+            InspectTargetColumnOut(name=c.name, required=c.required) for c in template.columns
+        ],
+        missing_required=missing_required_columns(kind, mapped_targets),
+    )
 
 
 async def _read_body(request: Request) -> bytes:
@@ -173,10 +242,22 @@ async def run_field_import(
 
 
 async def _import_fields(
-    request: Request, db: DbSession, create_missing: bool, commit: bool
+    request: Request,
+    db: DbSession,
+    create_missing: bool,
+    commit: bool,
+    *,
+    sheet: str | None = None,
+    header_row: int | None = None,
+    column_map: str | None = None,
 ) -> FieldImportResult:
+    parsed_map = parse_column_map_param(column_map)
     # openpyxl parsing is CPU work; keep it off the event loop.
-    table = await asyncio.to_thread(read_table, await _read_body(request), FIELDS.sheet)
+    table = await asyncio.to_thread(
+        read_table, await _read_body(request), sheet or FIELDS.sheet, header_row
+    )
+    if parsed_map is not None:
+        table = apply_column_map(table, parsed_map, TemplateKind.FIELDS)
     return await run_field_import(db, table, create_missing, commit)
 
 
@@ -184,21 +265,49 @@ async def _import_fields(
     "/fields/preview", response_model=FieldImportResult, openapi_extra={"requestBody": _UPLOAD_BODY}
 )
 async def preview_field_import(
-    request: Request, _: Writer, db: DbSession, create_missing: CreateMissing = False
+    request: Request,
+    _: Writer,
+    db: DbSession,
+    create_missing: CreateMissing = False,
+    sheet: SheetParam = None,
+    header_row: HeaderRowParam = None,
+    column_map: ColumnMapParam = None,
 ) -> FieldImportResult:
     """US-502 AC1: every row marked new, update, unchanged or error. Saves nothing."""
-    return await _import_fields(request, db, create_missing, commit=False)
+    return await _import_fields(
+        request,
+        db,
+        create_missing,
+        commit=False,
+        sheet=sheet,
+        header_row=header_row,
+        column_map=column_map,
+    )
 
 
 @router.post(
     "/fields", response_model=FieldImportResult, openapi_extra={"requestBody": _UPLOAD_BODY}
 )
 async def import_fields(
-    request: Request, _: Writer, db: DbSession, create_missing: CreateMissing = False
+    request: Request,
+    _: Writer,
+    db: DbSession,
+    create_missing: CreateMissing = False,
+    sheet: SheetParam = None,
+    header_row: HeaderRowParam = None,
+    column_map: ColumnMapParam = None,
 ) -> FieldImportResult:
     """US-502 AC2-4: writes the valid rows in one transaction and skips the rest. The file is
     checked again rather than trusting an earlier preview, since the catalogue may have moved."""
-    return await _import_fields(request, db, create_missing, commit=True)
+    return await _import_fields(
+        request,
+        db,
+        create_missing,
+        commit=True,
+        sheet=sheet,
+        header_row=header_row,
+        column_map=column_map,
+    )
 
 
 # --- US-503 mapping import --------------------------------------------------------------------
@@ -260,9 +369,18 @@ async def _import_mappings(
     target_node_id: uuid.UUID,
     create_missing: bool,
     commit: bool,
+    *,
+    sheet: str | None = None,
+    header_row: int | None = None,
+    column_map: str | None = None,
 ) -> MappingImportResult:
+    parsed_map = parse_column_map_param(column_map)
     # openpyxl parsing is CPU work; keep it off the event loop.
-    table = await asyncio.to_thread(read_table, await _read_body(request), MAPPINGS.sheet)
+    table = await asyncio.to_thread(
+        read_table, await _read_body(request), sheet or MAPPINGS.sheet, header_row
+    )
+    if parsed_map is not None:
+        table = apply_column_map(table, parsed_map, TemplateKind.MAPPINGS)
     hop = (flow_id, source_node_id, target_node_id)
     return await run_mapping_import(db, table, hop, create_missing, commit)
 
@@ -281,10 +399,22 @@ async def preview_mapping_import(
     _: Writer,
     db: DbSession,
     create_missing: CreateMissingFields = False,
+    sheet: SheetParam = None,
+    header_row: HeaderRowParam = None,
+    column_map: ColumnMapParam = None,
 ) -> MappingImportResult:
     """US-503: every row marked new, update, unchanged, skip or error. Saves nothing."""
     return await _import_mappings(
-        request, db, flow_id, source_node_id, target_node_id, create_missing, commit=False
+        request,
+        db,
+        flow_id,
+        source_node_id,
+        target_node_id,
+        create_missing,
+        commit=False,
+        sheet=sheet,
+        header_row=header_row,
+        column_map=column_map,
     )
 
 
@@ -302,11 +432,23 @@ async def import_mappings(
     _: Writer,
     db: DbSession,
     create_missing: CreateMissingFields = False,
+    sheet: SheetParam = None,
+    header_row: HeaderRowParam = None,
+    column_map: ColumnMapParam = None,
 ) -> MappingImportResult:
     """US-503: writes the valid rows into the hop in one transaction and skips the rest, with
     the same rules as the mapping grid. Targets the file doesn't name are left as they are."""
     return await _import_mappings(
-        request, db, flow_id, source_node_id, target_node_id, create_missing, commit=True
+        request,
+        db,
+        flow_id,
+        source_node_id,
+        target_node_id,
+        create_missing,
+        commit=True,
+        sheet=sheet,
+        header_row=header_row,
+        column_map=column_map,
     )
 
 
@@ -354,15 +496,31 @@ async def start_field_import_job(
     user: Writer,
     preview: Preview = True,
     create_missing: CreateMissing = False,
+    sheet: SheetParam = None,
+    header_row: HeaderRowParam = None,
+    column_map: ColumnMapParam = None,
 ) -> ImportJobOut:
     """US-504: the field preview or import (US-502) as a background job. Poll the job."""
+    parsed_map = parse_column_map_param(column_map)
     body = await _read_body(request)
 
     async def work(db: AsyncSession, table: Table, on_row: OnRow):
         result = await run_field_import(db, table, create_missing, not preview, on_row)
         return result, _errors(result.rows)
 
-    return _job_out(request, jobs.start(user.id, TemplateKind.FIELDS, preview, body, work))
+    return _job_out(
+        request,
+        jobs.start(
+            user.id,
+            TemplateKind.FIELDS,
+            preview,
+            body,
+            work,
+            sheet=sheet,
+            header_row=header_row,
+            column_map=parsed_map,
+        ),
+    )
 
 
 @router.post(
@@ -381,9 +539,13 @@ async def start_mapping_import_job(
     db: DbSession,
     preview: Preview = True,
     create_missing: CreateMissingFields = False,
+    sheet: SheetParam = None,
+    header_row: HeaderRowParam = None,
+    column_map: ColumnMapParam = None,
 ) -> ImportJobOut:
     """US-504: the mapping preview or import (US-503) as a background job. Poll the job. A
     missing or unusable hop is refused here, before the file is read."""
+    parsed_map = parse_column_map_param(column_map)
     await linked_hop(db, flow_id, source_node_id, target_node_id)
     await db.rollback()
     body = await _read_body(request)
@@ -393,7 +555,19 @@ async def start_mapping_import_job(
         result = await run_mapping_import(db, table, hop, create_missing, not preview, on_row)
         return result, _errors(result.rows)
 
-    return _job_out(request, jobs.start(user.id, TemplateKind.MAPPINGS, preview, body, work))
+    return _job_out(
+        request,
+        jobs.start(
+            user.id,
+            TemplateKind.MAPPINGS,
+            preview,
+            body,
+            work,
+            sheet=sheet,
+            header_row=header_row,
+            column_map=parsed_map,
+        ),
+    )
 
 
 @router.get(

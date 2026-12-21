@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.audit import current_actor_id
 from src.database import SessionFactory
 from src.imports.exceptions import ImportJobNotFound, TooManyImports
+from src.imports.mapper import apply_column_map
 from src.imports.reader import OnRow, Table, file_format, read_table
 from src.imports.report import ErrorReport, error_report
 from src.imports.templates import TEMPLATES, TemplateKind
@@ -92,7 +93,15 @@ def _prune() -> None:
 
 
 def start(
-    user_id: uuid.UUID, kind: TemplateKind, preview: bool, body: bytes, work: Work
+    user_id: uuid.UUID,
+    kind: TemplateKind,
+    preview: bool,
+    body: bytes,
+    work: Work,
+    *,
+    sheet: str | None = None,
+    header_row: int | None = None,
+    column_map: dict[str, str] | None = None,
 ) -> ImportJob:
     _prune()
     active = sum(1 for j in _jobs.values() if j.user_id == user_id and j.finished_at is None)
@@ -102,7 +111,10 @@ def start(
         id=uuid.uuid4(), user_id=user_id, kind=kind, preview=preview, format=file_format(body)
     )
     _jobs[job.id] = job
-    job.task = asyncio.create_task(_run(job, body, TEMPLATES[kind].sheet, work))
+    target_sheet = sheet or TEMPLATES[kind].sheet
+    job.task = asyncio.create_task(
+        _run(job, body, target_sheet, work, header_row=header_row, column_map=column_map)
+    )
     return job
 
 
@@ -116,14 +128,24 @@ def get(job_id: uuid.UUID, user_id: uuid.UUID) -> ImportJob:
     return job
 
 
-async def _run(job: ImportJob, body: bytes, sheet: str, work: Work) -> None:
+async def _run(
+    job: ImportJob,
+    body: bytes,
+    sheet: str,
+    work: Work,
+    *,
+    header_row: int | None = None,
+    column_map: dict[str, str] | None = None,
+) -> None:
     # Stamp what the import writes with the person who started it (US-104).
     token = current_actor_id.set(job.user_id)
     try:
         async with _running_slots():
             job.status = "running"
             # openpyxl parsing is CPU work; keep it off the event loop.
-            table = await asyncio.to_thread(read_table, body, sheet)
+            table = await asyncio.to_thread(read_table, body, sheet, header_row)
+            if column_map is not None:
+                table = apply_column_map(table, column_map, job.kind)
             job.total = len(table.rows)
 
             async def on_row(done: int) -> None:
