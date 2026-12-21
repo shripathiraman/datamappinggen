@@ -11,6 +11,7 @@ import {
 } from "../api/questions";
 import type { AuditActor, FlowSummary, Project, System } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { Dialog } from "../components/Dialog";
 import { flowUrl, hopUrl, mappingUrl } from "../routes";
 
 const STATUS_OPTIONS: QuestionStatus[] = ["open", "answered", "closed", "wont_fix"];
@@ -40,14 +41,16 @@ function targetHref(q: GlobalQuestion): string | null {
 }
 
 /**
- * US-2105: central Questions page listing every question across projects, flows, systems,
- * fields and datasets, filterable by project, flow, system, owner and status.
+ * US-2105/BUG-222: central Questions page rendered as a compact scannable table with a
+ * right-side detail drawer matching the Field/Dataset page pattern.
  */
 export function QuestionsPage() {
   const { canWrite } = useAuth();
   const [params, setParams] = useSearchParams();
   const [items, setItems] = useState<GlobalQuestion[] | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [flows, setFlows] = useState<FlowSummary[]>([]);
   const [systems, setSystems] = useState<System[]>([]);
@@ -59,6 +62,8 @@ export function QuestionsPage() {
   const systemId = params.get("system_id") ?? "";
   const owner = params.get("owner") ?? "";
   const status = (params.get("status") ?? "") as QuestionStatus | "";
+
+  const selected = items?.find((q) => q.id === selectedId) ?? null;
 
   function setFilter(key: string, value: string) {
     setParams(
@@ -138,12 +143,9 @@ export function QuestionsPage() {
 
   async function updateQuestion(id: string, patch: QuestionUpdate) {
     setError(null);
-    try {
-      await questionApi.update(id, patch);
-      setReload((n) => n + 1);
-    } catch (e) {
-      setError(errorText(e));
-    }
+    await questionApi.update(id, patch);
+    setNotice("Question saved.");
+    setReload((n) => n + 1);
   }
 
   const hasFilters = Boolean(projectId || flowId || systemId || owner || status);
@@ -245,6 +247,9 @@ export function QuestionsPage() {
         </div>
       </section>
 
+      <div role="status" aria-live="polite">
+        {notice && <p className="alert alert--ok">{notice}</p>}
+      </div>
       {error && (
         <p className="alert alert--error" role="alert">
           {error}
@@ -258,69 +263,139 @@ export function QuestionsPage() {
         </div>
       )}
       {items && items.length > 0 && (
-        <ul
-          className="stack stack--tight"
-          aria-label="Questions list"
-          style={{ listStyle: "none", padding: 0, margin: 0 }}
-        >
-          {items.map((q) => (
-            <GlobalQuestionCard
-              key={q.id}
-              question={q}
-              owners={owners}
-              canWrite={canWrite}
-              onUpdate={updateQuestion}
-            />
-          ))}
-        </ul>
+        <div className="table-wrap">
+          <table className="table">
+            <caption className="sr-only">Questions across the workspace</caption>
+            <thead>
+              <tr>
+                <th scope="col">Status</th>
+                <th scope="col">Target</th>
+                <th scope="col">Question</th>
+                <th scope="col">Context</th>
+                <th scope="col">Owner</th>
+                <th scope="col">Age / Due</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((q) => {
+                const contextParts = [q.project_name, q.flow_name, q.system_name].filter(Boolean);
+                const isSelected = selected?.id === q.id;
+                return (
+                  <tr
+                    key={q.id}
+                    className={isSelected ? "is-clickable is-selected" : "is-clickable"}
+                    data-status={q.status}
+                    onClick={() => setSelectedId(q.id)}
+                  >
+                    <td>
+                      <span style={{ display: "inline-flex", gap: "0.3rem", alignItems: "center", flexWrap: "wrap" }}>
+                        <span className={q.status === "open" ? "tag tag--question" : "tag"}>
+                          {QUESTION_STATUS_LABELS[q.status]}
+                        </span>
+                        {q.overdue && (
+                          <span className="tag" data-overdue="true" style={{ color: "var(--danger, #b42318)", borderColor: "var(--danger, #b42318)" }}>
+                            Overdue
+                          </span>
+                        )}
+                      </span>
+                    </td>
+                    <td>
+                      <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center" }}>
+                        <span className="tag">{QUESTION_TARGET_LABELS[q.target_type]}</span>
+                        <code>{q.target_label ?? QUESTION_TARGET_LABELS[q.target_type]}</code>
+                      </span>
+                    </td>
+                    <td style={{ maxWidth: "360px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={q.text}>
+                      {q.text}
+                    </td>
+                    <td className="muted" style={{ fontSize: "0.85rem" }}>
+                      {contextParts.length > 0 ? contextParts.join(" · ") : "—"}
+                    </td>
+                    <td>{q.owner_user?.username ?? q.owner_text ?? "Unassigned"}</td>
+                    <td className="muted" style={{ fontSize: "0.85rem", whiteSpace: "nowrap" }}>
+                      {q.days_open}d open
+                      {q.due_date ? ` · Due ${q.due_date}` : ""}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
+
+      <Dialog
+        open={selected !== null}
+        variant="drawer"
+        title={selected ? `${QUESTION_TARGET_LABELS[selected.target_type]}: ${selected.target_label ?? "Question"}` : "Question"}
+        onClose={() => setSelectedId(null)}
+        recordKey={selected?.id ?? null}
+      >
+        {selected && (
+          <QuestionDrawerBody
+            key={selected.id}
+            question={selected}
+            owners={owners}
+            canWrite={canWrite}
+            onSave={async (patch) => {
+              await updateQuestion(selected.id, patch);
+            }}
+          />
+        )}
+      </Dialog>
     </div>
   );
 }
 
-function GlobalQuestionCard({
+function QuestionDrawerBody({
   question: q,
   owners,
   canWrite,
-  onUpdate,
+  onSave,
 }: {
   question: GlobalQuestion;
   owners: AuditActor[];
   canWrite: boolean;
-  onUpdate: (id: string, patch: QuestionUpdate) => Promise<void>;
+  onSave: (patch: QuestionUpdate) => Promise<void>;
 }) {
-  const [answerDraft, setAnswerDraft] = useState(q.answer ?? "");
-  const [shownAnswer, setShownAnswer] = useState(q.answer);
+  const [answer, setAnswer] = useState(q.answer ?? "");
+  const [ownerUserId, setOwnerUserId] = useState(q.owner_user?.id ?? "");
+  const [ownerText, setOwnerText] = useState(q.owner_text ?? "");
+  const [dueDate, setDueDate] = useState(q.due_date ?? "");
+  const [status, setStatus] = useState<QuestionStatus>(q.status);
   const [saving, setSaving] = useState(false);
-
-  if (shownAnswer !== q.answer) {
-    setShownAnswer(q.answer);
-    setAnswerDraft(q.answer ?? "");
-  }
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const href = targetHref(q);
   const contextParts = [q.project_name, q.flow_name, q.system_name].filter(Boolean);
 
-  async function saveAnswer() {
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
     setSaving(true);
+    setSaveError(null);
     try {
-      const cleaned = answerDraft.trim() || null;
-      const nextStatus: QuestionStatus | undefined =
-        cleaned && q.status === "open" ? "answered" : undefined;
-      await onUpdate(q.id, { answer: cleaned, ...(nextStatus ? { status: nextStatus } : {}) });
+      const cleanedAnswer = answer.trim() || null;
+      const nextStatus: QuestionStatus =
+        status === "open" && cleanedAnswer && !q.answer ? "answered" : status;
+      await onSave({
+        answer: cleanedAnswer,
+        status: nextStatus,
+        owner_user_id: ownerUserId || null,
+        owner_text: ownerUserId ? null : ownerText.trim() || null,
+        due_date: dueDate || null,
+      });
+      setStatus(nextStatus);
+    } catch (err) {
+      setSaveError(errorText(err));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <li
-      className="panel"
-      data-status={q.status}
-      style={{ display: "flex", flexDirection: "column", gap: "0.5rem", padding: "0.85rem 1rem" }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-        <span style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+    <div className="stack">
+      <div className="stack stack--tight">
+        <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
           <span className={q.status === "open" ? "tag tag--question" : "tag"}>
             {QUESTION_STATUS_LABELS[q.status]}
           </span>
@@ -330,103 +405,117 @@ function GlobalQuestionCard({
               Overdue
             </span>
           )}
-          <span className="muted" style={{ fontSize: "0.8rem" }}>
-            {q.days_open}d open
-          </span>
-          {href ? (
-            <Link to={href} className="table__link">
-              <code>{q.target_label ?? QUESTION_TARGET_LABELS[q.target_type]}</code>
-            </Link>
-          ) : (
-            <code>{q.target_label ?? QUESTION_TARGET_LABELS[q.target_type]}</code>
-          )}
-        </span>
-        <span className="muted" style={{ fontSize: "0.8rem" }}>
-          {q.asked_by ? `Asked by ${q.asked_by.username}` : "Asked"} · {shortDate(q.asked_at)}
-        </span>
-      </div>
-
-      {contextParts.length > 0 && (
-        <div className="muted" style={{ fontSize: "0.8rem" }}>
-          {contextParts.join(" · ")}
+          <span className="muted">{q.days_open}d open</span>
         </div>
-      )}
-
-      <p style={{ margin: 0 }}>{q.text}</p>
-
-      <div className="muted" style={{ fontSize: "0.82rem", display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-        <span>
-          <strong>Owner:</strong> {q.owner_user?.username ?? q.owner_text ?? "Unassigned"}
-        </span>
-        {q.due_date && (
-          <span>
-            <strong>Due:</strong> {q.due_date}
-          </span>
+        <p style={{ margin: 0, fontSize: "1rem" }}>{q.text}</p>
+        {contextParts.length > 0 && <p className="muted" style={{ margin: 0 }}>{contextParts.join(" · ")}</p>}
+        <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+          {q.asked_by ? `Asked by ${q.asked_by.username}` : "Asked"} · {shortDate(q.asked_at)}
+        </p>
+        {href && (
+          <div>
+            <Link to={href} className="btn btn--secondary btn--sm">
+              Open {QUESTION_TARGET_LABELS[q.target_type].toLowerCase()}
+            </Link>
+          </div>
         )}
       </div>
 
       {canWrite ? (
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center", marginTop: "0.2rem" }}>
-          <input
-            type="text"
-            className="note-cell__input"
-            style={{ flex: "1 1 240px" }}
-            aria-label={`Answer for question: ${q.text}`}
-            placeholder="Record an answer…"
-            value={answerDraft}
-            onChange={(e) => setAnswerDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void saveAnswer();
-              }
-            }}
-          />
-          <select
-            aria-label={`Owner for question: ${q.text}`}
-            value={q.owner_user?.id ?? ""}
-            onChange={(e) =>
-              void onUpdate(
-                q.id,
-                e.target.value ? { owner_user_id: e.target.value } : { owner_user_id: null, owner_text: null },
-              )
-            }
-          >
-            <option value="">{q.owner_text ? `Text: ${q.owner_text}` : "Unassigned"}</option>
-            {owners.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.username}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={`Status for question: ${q.text}`}
-            value={q.status}
-            onChange={(e) => void onUpdate(q.id, { status: e.target.value as QuestionStatus })}
-          >
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {QUESTION_STATUS_LABELS[s]}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="btn btn--secondary btn--sm"
-            disabled={saving || answerDraft.trim() === (q.answer ?? "").trim()}
-            onClick={() => void saveAnswer()}
-          >
-            Save answer
-          </button>
-        </div>
+        <form className="stack" onSubmit={(e) => void handleSubmit(e)}>
+          {saveError && (
+            <p className="alert alert--error" role="alert">
+              {saveError}
+            </p>
+          )}
+          <label className="field">
+            <span className="field__label">Answer</span>
+            <textarea
+              rows={3}
+              aria-label={`Answer for question: ${q.text}`}
+              placeholder="Record an answer…"
+              maxLength={4000}
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+            />
+          </label>
+          <div className="row-2">
+            <label className="field">
+              <span className="field__label">Owner</span>
+              <select
+                aria-label={`Owner for question: ${q.text}`}
+                value={ownerUserId}
+                onChange={(e) => {
+                  setOwnerUserId(e.target.value);
+                  if (e.target.value) setOwnerText("");
+                }}
+              >
+                <option value="">Team / other</option>
+                {owners.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.username}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field__label">Due date</span>
+              <input
+                type="date"
+                aria-label={`Due date for question: ${q.text}`}
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+              />
+            </label>
+          </div>
+          {!ownerUserId && (
+            <label className="field">
+              <span className="field__label">Owner team or person (optional)</span>
+              <input
+                type="text"
+                placeholder="e.g. Data Platform"
+                maxLength={200}
+                value={ownerText}
+                onChange={(e) => setOwnerText(e.target.value)}
+              />
+            </label>
+          )}
+          <label className="field">
+            <span className="field__label">Status</span>
+            <select
+              aria-label={`Status for question: ${q.text}`}
+              value={status}
+              onChange={(e) => setStatus(e.target.value as QuestionStatus)}
+            >
+              {STATUS_OPTIONS.map((s) => (
+                <option key={s} value={s}>
+                  {QUESTION_STATUS_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="actions">
+            <button type="submit" className="btn btn--primary" disabled={saving}>
+              {saving ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </form>
       ) : (
-        q.answer && (
-          <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-            <strong>Answer:</strong> {q.answer}
-            {q.answered_by ? ` (${q.answered_by.username})` : ""}
-          </p>
-        )
+        <dl className="audit">
+          <div>
+            <dt>Owner</dt>
+            <dd>{q.owner_user?.username ?? q.owner_text ?? "Unassigned"}</dd>
+          </div>
+          <div>
+            <dt>Due date</dt>
+            <dd>{q.due_date ?? "None"}</dd>
+          </div>
+          <div>
+            <dt>Answer</dt>
+            <dd>{q.answer ?? "Not answered yet"}</dd>
+          </div>
+        </dl>
       )}
-    </li>
+    </div>
   );
 }

@@ -127,14 +127,14 @@
 | US-2004 Flow page puts mappings first | E20 Works on any screen | P1 | MVP2 | [#207](https://github.com/shripathiraman/datamappinggen/issues/207) | Closed |
 | US-2005 One way to draw a flow | E20 Works on any screen | P1 | MVP2 | [#208](https://github.com/shripathiraman/datamappinggen/issues/208) | Closed |
 | US-2006 Layout tests at three screen sizes | E20 Works on any screen | P0 | MVP2 | [#209](https://github.com/shripathiraman/datamappinggen/issues/209) | Closed |
-| US-2101 Questions are their own records | E21 Open questions redesign | P0 | MVP2 | [#211](https://github.com/shripathiraman/datamappinggen/issues/211) | Open |
-| US-2102 Ask about a row, hop, flow, field or dataset | E21 Open questions redesign | P1 | MVP2 | [#212](https://github.com/shripathiraman/datamappinggen/issues/212) | Open |
-| US-2103 Owner and due date | E21 Open questions redesign | P1 | MVP2 | [#213](https://github.com/shripathiraman/datamappinggen/issues/213) | Open |
-| US-2104 Open questions block completion | E21 Open questions redesign | P0 | MVP2 | [#214](https://github.com/shripathiraman/datamappinggen/issues/214) | Open |
-| US-2105 Questions page | E21 Open questions redesign | P0 | MVP2 | [#215](https://github.com/shripathiraman/datamappinggen/issues/215) | Open |
-| US-2106 Update Excel/CSV import for question records | E21 Open questions redesign | P1 | MVP2 | [#242](https://github.com/shripathiraman/datamappinggen/issues/242) | Open |
-| US-2107 Update Impact Report, sample data and flow cloning for question records | E21 Open questions redesign | P1 | MVP2 | [#243](https://github.com/shripathiraman/datamappinggen/issues/243) | Open |
-| US-2108 Remove legacy mapping.open_question flag and write path | E21 Open questions redesign | P1 | MVP2 | [#244](https://github.com/shripathiraman/datamappinggen/issues/244) | Open |
+| US-2101 Questions are their own records | E21 Open questions redesign | P0 | MVP2 | [#211](https://github.com/shripathiraman/datamappinggen/issues/211) | Closed |
+| US-2102 Ask about a row, hop, flow, field or dataset | E21 Open questions redesign | P1 | MVP2 | [#212](https://github.com/shripathiraman/datamappinggen/issues/212) | Closed |
+| US-2103 Owner and due date | E21 Open questions redesign | P1 | MVP2 | [#213](https://github.com/shripathiraman/datamappinggen/issues/213) | Closed |
+| US-2104 Open questions block completion | E21 Open questions redesign | P0 | MVP2 | [#214](https://github.com/shripathiraman/datamappinggen/issues/214) | Closed |
+| US-2105 Questions page | E21 Open questions redesign | P0 | MVP2 | [#215](https://github.com/shripathiraman/datamappinggen/issues/215) | Closed |
+| US-2106 Update Excel/CSV import for question records | E21 Open questions redesign | P1 | MVP2 | [#242](https://github.com/shripathiraman/datamappinggen/issues/242) | Closed |
+| US-2107 Update Impact Report, sample data and flow cloning for question records | E21 Open questions redesign | P1 | MVP2 | [#243](https://github.com/shripathiraman/datamappinggen/issues/243) | Closed |
+| US-2108 Remove legacy mapping.open_question flag and write path | E21 Open questions redesign | P1 | MVP2 | [#244](https://github.com/shripathiraman/datamappinggen/issues/244) | Closed |
 | US-2201 Mark sensitive (PII) fields | E22 Capture and lineage gaps | P1 | MVP2 | [#227](https://github.com/shripathiraman/datamappinggen/issues/227) | Closed |
 | US-2202 Allowed values on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#228](https://github.com/shripathiraman/datamappinggen/issues/228) | Open |
 | US-2203 Filter and join note on every hop | E22 Capture and lineage gaps | P1 | MVP2 | [#229](https://github.com/shripathiraman/datamappinggen/issues/229) | Open |
@@ -166,3 +166,4 @@
 | [#186](https://github.com/shripathiraman/datamappinggen/issues/186) | [BUG-216] - Impact - Minor polish & visual details: arrow spacing/wrapping, tabular-nums & loading skeleton, directional Source/Target badges | E7 | P2 | MVP2 | Closed |
 | [#222](https://github.com/shripathiraman/datamappinggen/issues/222) | BUG-217: Dataset detail shows Import schema (API modal) for non-API kinds | E15 | P1 | MVP2 | Closed |
 | [#223](https://github.com/shripathiraman/datamappinggen/issues/223) | BUG-218: Global search bar is right-aligned instead of centered | E15 | P2 | MVP2 | Closed |
+| [#252](https://github.com/shripathiraman/datamappinggen/issues/252) | BUG-222: Redesign Questions page as table + drawer and tab the Mapping panel | E21 | P1 | MVP2 | Open |

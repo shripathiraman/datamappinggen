@@ -32,7 +32,7 @@ export function Tabs({ label, tabs }: { label: string; tabs: { name: string; pan
       <div role="tablist" aria-label={label} className="tabs" onKeyDown={onKey}>
         {tabs.map((t, i) => (
           <button
-            key={t.name}
+            key={i}
             ref={(el) => {
               refs.current[i] = el;
             }}
@@ -49,7 +49,7 @@ export function Tabs({ label, tabs }: { label: string; tabs: { name: string; pan
         ))}
       </div>
       {tabs.map((t, i) => (
-        <div key={t.name} role="tabpanel" id={`${base}-panel-${i}`} aria-labelledby={`${base}-tab-${i}`} hidden={i !== active}>
+        <div key={i} role="tabpanel" id={`${base}-panel-${i}`} aria-labelledby={`${base}-tab-${i}`} hidden={i !== active}>
           {visited.has(i) && t.panel}
         </div>
       ))}

@@ -1,4 +1,4 @@
-import { CircleHelp } from "lucide-react";
+import { CircleHelp, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { errorText } from "../api/client";
 import {
@@ -26,13 +26,13 @@ function shortDate(iso: string): string {
 }
 
 /**
- * US-2101: first-class questions on a mapping row. Closing or answering keeps the question
+ * US-2101/BUG-222: first-class questions on a mapping row. Closing or answering keeps the question
  * and its answer visible as history on the row — it is never deleted by un-ticking.
  */
 export function RowQuestions({ mappingId, readOnly, onChanged }: RowProps) {
   if (!mappingId) {
     return (
-      <p className="muted" style={{ fontSize: "0.85rem", margin: 0 }}>
+      <p className="muted">
         Save a mapping or note on this row before asking a question.
       </p>
     );
@@ -48,8 +48,9 @@ export function RowQuestions({ mappingId, readOnly, onChanged }: RowProps) {
 }
 
 /**
- * US-2102: reusable questions list for any target (mapping row, hop, flow, catalogue field,
- * or dataset).
+ * US-2102/BUG-222: reusable compact questions list for any target (mapping row, hop, flow,
+ * catalogue field, or dataset). Both the Ask form and per-question editors stay collapsed until
+ * explicitly opened so panels remain scannable and short.
  */
 export function QuestionsList({
   target,
@@ -88,6 +89,7 @@ function TargetQuestions({
   const [owners, setOwners] = useState<AuditActor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const [newText, setNewText] = useState("");
   const [newOwnerUserId, setNewOwnerUserId] = useState("");
   const [newOwnerText, setNewOwnerText] = useState("");
@@ -122,6 +124,14 @@ function TargetQuestions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function resetAskForm() {
+    setNewText("");
+    setNewOwnerUserId("");
+    setNewOwnerText("");
+    setNewDueDate("");
+    setAsking(false);
+  }
+
   async function ask() {
     const trimmed = newText.trim();
     if (!trimmed) return;
@@ -135,10 +145,7 @@ function TargetQuestions({
         due_date: newDueDate || null,
       });
       setItems((prev) => [created, ...prev]);
-      setNewText("");
-      setNewOwnerUserId("");
-      setNewOwnerText("");
-      setNewDueDate("");
+      resetAskForm();
       onChanged?.();
     } catch (e) {
       setError(errorText(e));
@@ -165,84 +172,97 @@ function TargetQuestions({
           {error}
         </p>
       )}
-      {!readOnly && (
-        <div className="row-question-form" style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-          <textarea
-            className="note-cell__input"
-            rows={2}
-            aria-label="Ask a question"
-            placeholder={placeholder}
-            maxLength={4000}
-            value={newText}
-            onChange={(e) => setNewText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                void ask();
-              }
-            }}
-          />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
-            <select
-              aria-label="Question owner user"
-              value={newOwnerUserId}
-              onChange={(e) => {
-                setNewOwnerUserId(e.target.value);
-                if (e.target.value) setNewOwnerText("");
+      {!readOnly && !asking && (
+        <div className="actions">
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => setAsking(true)}>
+            <Plus aria-hidden size={14} />
+            Ask question
+          </button>
+        </div>
+      )}
+      {!readOnly && asking && (
+        <div className="panel stack stack--tight" style={{ padding: "0.75rem" }}>
+          <label className="field">
+            <span className="field__label">Question</span>
+            <textarea
+              rows={2}
+              aria-label="Ask a question"
+              placeholder={placeholder}
+              maxLength={4000}
+              value={newText}
+              onChange={(e) => setNewText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  void ask();
+                }
               }}
-              style={{ fontSize: "0.82rem" }}
-            >
-              <option value="">Owner: team / other</option>
-              {owners.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.username}
-                </option>
-              ))}
-            </select>
-            <input
-              type="date"
-              aria-label="Due date"
-              value={newDueDate}
-              onChange={(e) => setNewDueDate(e.target.value)}
-              style={{ fontSize: "0.82rem" }}
             />
+          </label>
+          <div className="row-2">
+            <label className="field">
+              <span className="field__label">Owner</span>
+              <select
+                aria-label="Question owner user"
+                value={newOwnerUserId}
+                onChange={(e) => {
+                  setNewOwnerUserId(e.target.value);
+                  if (e.target.value) setNewOwnerText("");
+                }}
+              >
+                <option value="">Team / other</option>
+                {owners.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.username}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field__label">Due date</span>
+              <input
+                type="date"
+                aria-label="Due date"
+                value={newDueDate}
+                onChange={(e) => setNewDueDate(e.target.value)}
+              />
+            </label>
           </div>
           {!newOwnerUserId && (
-            <input
-              type="text"
-              className="note-cell__input"
-              aria-label="Owner name or team"
-              placeholder="Owner team or person (optional)"
-              maxLength={200}
-              value={newOwnerText}
-              onChange={(e) => setNewOwnerText(e.target.value)}
-            />
+            <label className="field">
+              <span className="field__label">Owner team or person (optional)</span>
+              <input
+                type="text"
+                aria-label="Owner name or team"
+                placeholder="e.g. Data Platform"
+                maxLength={200}
+                value={newOwnerText}
+                onChange={(e) => setNewOwnerText(e.target.value)}
+              />
+            </label>
           )}
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <div className="actions">
+            <button type="button" className="btn btn--ghost btn--sm" onClick={resetAskForm}>
+              Cancel
+            </button>
             <button
               type="button"
-              className="btn btn--secondary btn--sm"
+              className="btn btn--primary btn--sm"
               disabled={saving || !newText.trim()}
               onClick={() => void ask()}
             >
               <CircleHelp aria-hidden size={14} />
-              Ask question
+              {saving ? "Saving…" : "Ask question"}
             </button>
           </div>
         </div>
       )}
       {loading && items.length === 0 && <p className="muted">Loading questions…</p>}
-      {!loading && items.length === 0 && (
-        <p className="muted" style={{ fontSize: "0.85rem", margin: 0 }}>
-          No questions recorded yet.
-        </p>
+      {!loading && items.length === 0 && !asking && (
+        <p className="muted">No questions recorded yet.</p>
       )}
       {items.length > 0 && (
-        <ul
-          className="open-questions"
-          aria-label="Questions on this row"
-          style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}
-        >
+        <ul className="open-questions" aria-label="Questions on this row">
           {items.map((q) => (
             <QuestionItem key={q.id} question={q} owners={owners} readOnly={readOnly} onUpdate={update} />
           ))}
@@ -263,6 +283,7 @@ function QuestionItem({
   readOnly: boolean;
   onUpdate: (q: Question, patch: QuestionUpdate) => Promise<void>;
 }) {
+  const [editing, setEditing] = useState(false);
   const [answerDraft, setAnswerDraft] = useState(question.answer ?? "");
   const [shownAnswer, setShownAnswer] = useState(question.answer);
   const [saving, setSaving] = useState(false);
@@ -285,21 +306,9 @@ function QuestionItem({
   };
 
   return (
-    <li
-      className="open-questions__item"
-      data-status={question.status}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "0.35rem",
-        padding: "0.5rem 0.65rem",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius)",
-        background: question.status === "open" ? "var(--surface-raised, var(--bg))" : "transparent",
-      }}
-    >
+    <li className="open-questions__item stack stack--tight" data-status={question.status}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-        <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center" }}>
+        <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center", flexWrap: "wrap" }}>
           <span className={question.status === "open" ? "tag tag--question" : "tag"}>
             {QUESTION_STATUS_LABELS[question.status]}
           </span>
@@ -308,15 +317,23 @@ function QuestionItem({
               Overdue
             </span>
           )}
-          <span className="muted" style={{ fontSize: "0.75rem" }}>
+          <span className="muted" style={{ fontSize: "0.78rem" }}>
             {question.days_open}d open
           </span>
         </span>
-        <span className="muted" style={{ fontSize: "0.78rem" }}>
-          {question.asked_by ? `Asked by ${question.asked_by.username}` : "Asked"} · {shortDate(question.asked_at)}
-        </span>
+        {!readOnly && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={() => setEditing((v) => !v)}
+          >
+            {editing ? "Done" : "Answer / Edit"}
+          </button>
+        )}
       </div>
-      <p style={{ margin: 0, fontSize: "0.9rem" }}>{question.text}</p>
+
+      <p style={{ margin: 0 }}>{question.text}</p>
+
       <div className="muted" style={{ fontSize: "0.78rem", display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
         <span>
           <strong>Owner:</strong> {question.owner_user?.username ?? question.owner_text ?? "Unassigned"}
@@ -326,64 +343,74 @@ function QuestionItem({
             <strong>Due:</strong> {question.due_date}
           </span>
         )}
+        <span>
+          {question.asked_by ? `Asked by ${question.asked_by.username}` : "Asked"} · {shortDate(question.asked_at)}
+        </span>
       </div>
-      {readOnly ? (
-        question.answer ? (
-          <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-            <strong>Answer:</strong> {question.answer}
-            {question.answered_by ? ` (${question.answered_by.username})` : ""}
-          </p>
-        ) : null
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", marginTop: "0.2rem" }}>
-          <input
-            type="text"
-            className="note-cell__input"
-            aria-label={`Answer for question: ${question.text}`}
-            placeholder="Record an answer…"
-            maxLength={4000}
-            value={answerDraft}
-            onChange={(e) => setAnswerDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void saveAnswer();
-              }
-            }}
-          />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
-            <select
-              aria-label={`Owner for question: ${question.text}`}
-              value={question.owner_user?.id ?? ""}
-              onChange={(e) =>
-                void onUpdate(
-                  question,
-                  e.target.value ? { owner_user_id: e.target.value } : { owner_user_id: null, owner_text: null },
-                )
-              }
-              style={{ fontSize: "0.8rem" }}
-            >
-              <option value="">{question.owner_text ? `Text: ${question.owner_text}` : "Unassigned"}</option>
-              {owners.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.username}
-                </option>
-              ))}
-            </select>
+
+      {!editing && question.answer && (
+        <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+          <strong>Answer:</strong> {question.answer}
+          {question.answered_by ? ` (${question.answered_by.username})` : ""}
+        </p>
+      )}
+
+      {!readOnly && editing && (
+        <div className="stack stack--tight">
+          <label className="field">
+            <span className="field__label">Answer</span>
             <input
-              type="date"
-              aria-label={`Due date for question: ${question.text}`}
-              value={question.due_date ?? ""}
-              onChange={(e) => void onUpdate(question, { due_date: e.target.value || null })}
-              style={{ fontSize: "0.8rem" }}
+              type="text"
+              aria-label={`Answer for question: ${question.text}`}
+              placeholder="Record an answer…"
+              maxLength={4000}
+              value={answerDraft}
+              onChange={(e) => setAnswerDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void saveAnswer();
+                }
+              }}
             />
+          </label>
+          <div className="row-2">
+            <label className="field">
+              <span className="field__label">Owner</span>
+              <select
+                aria-label={`Owner for question: ${question.text}`}
+                value={question.owner_user?.id ?? ""}
+                onChange={(e) =>
+                  void onUpdate(
+                    question,
+                    e.target.value ? { owner_user_id: e.target.value } : { owner_user_id: null, owner_text: null },
+                  )
+                }
+              >
+                <option value="">{question.owner_text ? `Text: ${question.owner_text}` : "Unassigned"}</option>
+                {owners.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.username}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field__label">Due date</span>
+              <input
+                type="date"
+                aria-label={`Due date for question: ${question.text}`}
+                value={question.due_date ?? ""}
+                onChange={(e) => void onUpdate(question, { due_date: e.target.value || null })}
+              />
+            </label>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
+          <label className="field">
+            <span className="field__label">Status</span>
             <select
               aria-label={`Status for question: ${question.text}`}
               value={question.status}
               onChange={(e) => void onUpdate(question, { status: e.target.value as QuestionStatus })}
-              style={{ fontSize: "0.82rem" }}
             >
               {STATUS_OPTIONS.map((s) => (
                 <option key={s} value={s}>
@@ -391,9 +418,11 @@ function QuestionItem({
                 </option>
               ))}
             </select>
+          </label>
+          <div className="actions">
             <button
               type="button"
-              className="btn btn--ghost btn--sm"
+              className="btn btn--primary btn--sm"
               disabled={saving || answerDraft.trim() === (question.answer ?? "").trim()}
               onClick={() => void saveAnswer()}
             >
