@@ -42,18 +42,26 @@ async function seedFlow(page: Page) {
   const hop = await apiCall<Hop>(page, "GET", hopUrl);
   const t = (p: string) => hop.target_fields.find((f) => f.path === p)!.id;
   const s = (p: string) => hop.source_fields.find((f) => f.path === p)!.id;
-  await apiCall(page, "PUT", `${hopUrl}/mappings`, {
-    rows: [
-      { target_field_id: t(TARGETS[0]), source_field_ids: [s(SOURCES[0])] },
-      {
-        target_field_id: t(TARGETS[1]),
-        source_field_ids: [s(SOURCES[1]), s(SOURCES[2]), s(SOURCES[3])],
-        transform_type: "concat",
-        rule: "a very long concatenation rule that would wrap onto several lines in the old grid",
-        note: "Checked with the order team, and this note is long enough to wrap as well",
-        open_question: true,
-      },
-    ],
+  const saved = await apiCall<{ mappings: Array<{ id: string; target_field_id: string }> }>(
+    page,
+    "PUT",
+    `${hopUrl}/mappings`,
+    {
+      rows: [
+        { target_field_id: t(TARGETS[0]), source_field_ids: [s(SOURCES[0])] },
+        {
+          target_field_id: t(TARGETS[1]),
+          source_field_ids: [s(SOURCES[1]), s(SOURCES[2]), s(SOURCES[3])],
+          transform_type: "concat",
+          rule: "a very long concatenation rule that would wrap onto several lines in the old grid",
+          note: "Checked with the order team, and this note is long enough to wrap as well",
+        },
+      ],
+    },
+  );
+  const flagged = saved.mappings.find((m) => m.target_field_id === t(TARGETS[1]))!;
+  await apiCall(page, "POST", `/mappings/${flagged.id}/questions`, {
+    text: "Checked with the order team, and this note is long enough to wrap as well",
   });
   return { flow };
 }

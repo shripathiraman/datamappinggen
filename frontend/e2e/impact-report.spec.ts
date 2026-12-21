@@ -48,17 +48,24 @@ test("US-703: field and dataset impact reports show affected mappings and export
     dataset_id: dsDst.id,
     label: `ImpDst ${tok}`,
   });
-  await apiCall(page, "PUT", `/flows/${flow.id}/hops/${n1.nodes[0].id}/${n2.nodes[1].id}/mappings`, {
-    rows: [
-      {
-        source_field_ids: [fSrc.id],
-        target_field_id: fDst.id,
-        transform_type: "expression",
-        rule: "LOWER(email)",
-        open_question: true,
-        note: "Confirm email format",
-      },
-    ],
+  const saved = await apiCall<{ mappings: Array<{ id: string; target_field_id: string }> }>(
+    page,
+    "PUT",
+    `/flows/${flow.id}/hops/${n1.nodes[0].id}/${n2.nodes[1].id}/mappings`,
+    {
+      rows: [
+        {
+          source_field_ids: [fSrc.id],
+          target_field_id: fDst.id,
+          transform_type: "expression",
+          rule: "LOWER(email)",
+          note: "Confirm email format",
+        },
+      ],
+    },
+  );
+  await apiCall(page, "POST", `/mappings/${saved.mappings[0]!.id}/questions`, {
+    text: "Confirm email format",
   });
 
   // 1. Field Impact tab inside the field dialog.
