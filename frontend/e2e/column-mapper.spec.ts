@@ -19,7 +19,8 @@ async function seedDataset(page: Page, systemPrefix: string, name: string, paths
 test("US-1801: non-standard Fields CSV on header row 4 auto-matches, shows 3 samples, maps unmapped columns, and imports", async ({ page }) => {
   await signIn(page, ADMIN.username, ADMIN.password);
   const sysName = unique("VendorSys");
-  await apiCall<Created>(page, "POST", "/systems", { name: sysName, kind: "database" });
+  const sys = await apiCall<Created>(page, "POST", "/systems", { name: sysName, kind: "database" });
+  await apiCall<Created>(page, "POST", `/systems/${sys.id}/datasets`, { name: "orders", kind: "table" });
 
   await page.goto("/import");
   const file = Buffer.from(
@@ -65,7 +66,6 @@ test("US-1801: non-standard Fields CSV on header row 4 auto-matches, shows 3 sam
   const scan = await new AxeBuilder({ page }).include(".column-mapper").analyze();
   expect(scan.violations).toEqual([]);
 
-  await page.getByLabel("Create missing systems and datasets").check();
   await page.getByRole("button", { name: "Preview" }).click();
   await expect(page.getByRole("status").filter({ hasText: "3 new fields" })).toBeVisible();
   await page.getByRole("button", { name: "Import 3 rows" }).click();
