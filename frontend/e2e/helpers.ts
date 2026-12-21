@@ -159,7 +159,7 @@ export async function apiCall<T>(page: Page, method: string, path: string, body?
  * the selected grid row. Selects the row (by its target path) unless its panel is already open.
  */
 export async function editRow(page: Page, path: string) {
-  const panel = page.getByRole("dialog", { name: path, exact: true });
+  const panel = page.getByRole("complementary", { name: `Edit mapping for ${path}`, exact: true });
   if (await panel.count()) return;
   await page.getByRole("table", { name: /^Mappings from/ }).locator(`tr[data-path="${path}"]`).click();
   await expect(panel).toBeVisible();

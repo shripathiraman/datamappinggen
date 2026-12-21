@@ -69,7 +69,7 @@ async function seedFlow(page: Page) {
 const grid = (page: Page) => page.getByRole("table", { name: /^Mappings from/ });
 const gridBox = (page: Page) => page.locator(".mapping-grid-wrap");
 const row = (page: Page, path: string) => grid(page).locator(`tr[data-path="${path}"]`);
-const panel = (page: Page) => page.getByRole("dialog").filter({ has: page.locator(".mapping-panel") });
+const panel = (page: Page) => page.getByRole("complementary", { name: /^Edit mapping for/ });
 const source = (page: Page, path: string) => page.getByRole("combobox", { name: `Source for ${path}`, exact: true });
 const chips = (page: Page, path: string) => page.getByRole("list", { name: `Sources of ${path}`, exact: true }).getByRole("listitem");
 const sidewaysOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -126,10 +126,11 @@ test("US-2003 AC1+AC2: at 1366x768 at least 15 one-line rows show, and the row i
   await expect(panel(page).getByRole("list", { name: `Picked sources of ${TARGETS[1]}` }).getByRole("listitem")).toHaveCount(3);
   await expect(panel(page).getByRole("textbox", { name: `Note for ${TARGETS[1]}` })).toHaveValue(/order team/);
   // The right-side detail drawer opens docked to the right edge without squeezing the grid.
+  await settleAnimations(page);
   const [gBefore, p] = [(await gridBox(page).boundingBox())!, (await panel(page).boundingBox())!];
   expect(Math.round(p.x + p.width)).toBe(LAPTOP.width);
   expect(gBefore.width).toBeGreaterThan(600);
-  await panel(page).getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Close row editor" }).click();
   await expect(panel(page)).toHaveCount(0);
   await expect(busy).toBeFocused();
 });
@@ -248,6 +249,7 @@ for (const viewport of [TABLET, LAPTOP, DESKTOP]) {
     await expect(panel(page)).toBeVisible();
     expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
     expect(await gridBox(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await settleAnimations(page);
     const p = (await panel(page).boundingBox())!;
     // At every viewport width, the right-side detail drawer docks to the right edge of the screen.
     await expect(panel(page)).toBeInViewport({ ratio: 1 });

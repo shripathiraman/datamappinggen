@@ -113,7 +113,7 @@ test("US-2201 + BUG-219 + BUG-220: the mapping grid flags sensitive fields, expr
 
   // AC4: the side panel shows the badge on the field and its picked source.
   await editRow(page, "email_address");
-  const panel = page.getByRole("dialog", { name: "email_address", exact: true });
+  const panel = page.getByRole("complementary", { name: "Edit mapping for email_address", exact: true });
   await expect(panel.locator(".mapping-panel__title").getByText("Sensitive")).toBeVisible();
   await expect(panel.getByRole("list", { name: "Picked sources of email_address" }).getByText("Sensitive")).toBeVisible();
 

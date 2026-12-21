@@ -662,14 +662,27 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .row-status__icon { display: inline-flex; color: var(--text-2); }
 .row-status__icon--warn, .row-status__icon--question { color: var(--warn); }
 .mapping-panel {
-  display: grid; gap: var(--space-4); align-content: start;
+  position: fixed; inset-block: 0; inset-inline-end: 0; top: 0; z-index: 40;
+  width: min(520px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh;
+  display: flex; flex-direction: column;
+  background: var(--surface); border-inline-start: 1px solid var(--border);
+  box-shadow: -8px 0 24px var(--shadow);
+  animation: drawer-in 200ms var(--ease);
   /* BUG-220: a long unbroken dataset name must not widen the panel past the drawer. */
-  min-width: 0; grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
 }
-.mapping-panel__title { display: grid; gap: var(--space-1); min-width: 0; }
+.mapping-panel__title { display: grid; gap: var(--space-1); flex: 1; min-width: 0; }
+.mapping-panel__title h3 { margin: 0; font-size: var(--step-1); overflow-wrap: anywhere; }
 .mapping-panel__title p { margin: 0; font-size: var(--step--1); overflow-wrap: anywhere; }
+.mapping-panel__body { display: grid; gap: var(--space-4); align-content: start; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .mapping-panel__group { display: grid; gap: var(--space-2); min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .mapping-panel__label { margin: 0; font-size: var(--step--1); font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .mapping-panel { width: 100vw; border-inline-start: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mapping-panel { animation: none; }
+}
 .tag--question { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text); background: var(--warn-wash); border-color: var(--warn); }
 .open-questions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .open-questions__item { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-inline-start: 3px solid var(--warn); border-radius: var(--radius-sm); background: var(--surface); }
