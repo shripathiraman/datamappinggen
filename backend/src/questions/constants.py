@@ -5,6 +5,8 @@ class QuestionStatus(StrEnum):
     """Lifecycle status of an open question (US-2101). Closing keeps the record as history."""
 
     OPEN = "open"
+    IN_PROGRESS = "in_progress"  # someone is working on the answer
+    DEFERRED = "deferred"  # parked for later; still unanswered
     ANSWERED = "answered"
     CLOSED = "closed"
     WONT_FIX = "wont_fix"
@@ -21,7 +23,9 @@ class QuestionTargetType(StrEnum):
 
 
 # Statuses that still need an answer: they block completeness and show as "open" counts.
-UNRESOLVED_STATUSES = frozenset({QuestionStatus.OPEN})
+UNRESOLVED_STATUSES = frozenset(
+    {QuestionStatus.OPEN, QuestionStatus.IN_PROGRESS, QuestionStatus.DEFERRED}
+)
 UNRESOLVED_STATUS_VALUES = tuple(sorted(s.value for s in UNRESOLVED_STATUSES))
 
 RESOLVED_STATUSES = frozenset(

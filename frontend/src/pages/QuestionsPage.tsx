@@ -17,6 +17,9 @@ import { buildDrawerPagination, Dialog, useScrollSelectedIntoView } from "../com
 import { OverdueBadge, QuestionStatusTag } from "../components/QuestionBadges";
 import { flowUrl, hopUrl, mappingUrl } from "../routes";
 
+/** Status filter value for every status that still needs an answer. */
+const UNRESOLVED_FILTER = "unresolved";
+
 /** How long the Owner box waits after the last keystroke before it filters. */
 const OWNER_DEBOUNCE_MS = 300;
 /** How long "Question saved." stays on screen. */
@@ -70,7 +73,8 @@ export function QuestionsPage() {
   // The Owner box types into local state; the URL (and so the API) follows after a pause.
   const [ownerDraft, setOwnerDraft] = useState(owner);
   const ownerTimer = useRef<number | undefined>(undefined);
-  const status = (params.get("status") ?? "") as QuestionStatus | "";
+  // "unresolved" is a group filter (open, in progress, deferred); anything else is one status.
+  const status = (params.get("status") ?? "") as QuestionStatus | typeof UNRESOLVED_FILTER | "";
 
   const selected = items?.find((q) => q.id === selectedId) ?? null;
   const tbodyRef = useScrollSelectedIntoView(selected?.id ?? null);
@@ -147,7 +151,8 @@ export function QuestionsPage() {
         flow_id: flowId || undefined,
         system_id: systemId || undefined,
         owner: owner || undefined,
-        status: status || undefined,
+        status: status && status !== UNRESOLVED_FILTER ? status : undefined,
+        unresolved: status === UNRESOLVED_FILTER || undefined,
       })
       .then(
         (list) => {
@@ -253,6 +258,7 @@ export function QuestionsPage() {
             <span className="field__label">Status</span>
             <select value={status} onChange={(e) => setFilter("status", e.target.value)}>
               <option value="">All statuses</option>
+              <option value={UNRESOLVED_FILTER}>All unresolved</option>
               {QUESTION_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {QUESTION_STATUS_LABELS[s]}

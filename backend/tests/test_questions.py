@@ -558,3 +558,34 @@ async def test_home_completeness_matches_the_flow_page(admin: AsyncClient) -> No
     ws = (await admin.get("/api/workspace")).json()
     recent = next(f for f in ws["recent_flows"] if f["id"] == c.flow["id"])
     assert recent["mapped"] == sum(h["mapped"] for h in flow["hops"])
+
+
+async def test_in_progress_and_deferred_stay_unresolved(admin: AsyncClient) -> None:
+    """2026-12-21 decision: In progress and Deferred block completeness like Open, and the
+    unresolved filter returns all three."""
+    c = await chain(admin)
+    await map_both_hops(admin, c)
+    before = (await admin.get(f"/api/flows/{c.flow['id']}")).json()["hops"][1]["mapped"]
+    row = _row((await admin.get(c.hop(1))).json(), c.fields[2]["email"])
+    assert row is not None
+    q = (
+        await admin.post(f"/api/mappings/{row['id']}/questions", json={"text": "Lowercase?"})
+    ).json()
+    for status in ("in_progress", "deferred"):
+        r = await admin.patch(f"/api/questions/{q['id']}", json={"status": status})
+        assert r.status_code == 200 and r.json()["answered_at"] is None, r.text
+        hops = (await admin.get(f"/api/flows/{c.flow['id']}")).json()["hops"]
+        assert hops[1]["mapped"] == before - 1
+        listed = (
+            await admin.get(
+                "/api/questions", params={"flow_id": c.flow["id"], "unresolved": "true"}
+            )
+        ).json()["questions"]
+        assert [x["status"] for x in listed] == [status]
+    await admin.patch(f"/api/questions/{q['id']}", json={"status": "closed"})
+    hops = (await admin.get(f"/api/flows/{c.flow['id']}")).json()["hops"]
+    assert hops[1]["mapped"] == before
+    listed = (
+        await admin.get("/api/questions", params={"flow_id": c.flow["id"], "unresolved": "true"})
+    ).json()["questions"]
+    assert listed == []

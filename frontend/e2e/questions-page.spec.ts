@@ -123,3 +123,20 @@ test("Flow page: a question can be asked on a row that has no mapping yet", asyn
   await expect(page.getByRole("list", { name: "Questions on this row" }).getByText("Which status codes exist?")).toBeVisible();
   await expect(page.locator('tr[data-path="status"]')).toBeVisible();
 });
+
+test("Questions page: In progress and Deferred show under All unresolved, not under Open", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { project, flow } = await seed(page);
+  await page.goto(`/questions?project_id=${project.id}&flow_id=${flow.id}`);
+  await table(page).getByRole("button", { name: "Orders: Who signs off the order flow?" }).click();
+  await drawer(page).getByRole("combobox", { name: "Status for question: Who signs off the order flow?" }).selectOption("In progress");
+  await drawer(page).getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Question saved.")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("combobox", { name: "Status" }).selectOption("All unresolved");
+  await expect(table(page).getByRole("row")).toHaveCount(3);
+  await expect(table(page).getByText("In progress", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Status" }).selectOption("Open");
+  await expect(table(page).getByRole("row")).toHaveCount(2);
+});
