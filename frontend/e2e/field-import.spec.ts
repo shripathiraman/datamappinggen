@@ -91,11 +91,11 @@ test("unknown systems are errors unless create missing is ticked", async ({ page
   expect(systems.find((s) => s.name === system)?.kind).toBe("database");
 });
 
-test("a file with a bad header is refused with a clear message", async ({ page }) => {
+test("a file with an unrecognized header keeps Preview disabled until required fields are mapped", async ({ page }) => {
   await openImport(page);
-  await chooseFile(page, Buffer.from("system,dataset,path,datatype\r\nCRM,c,x,int\r\n"));
-  await page.getByRole("button", { name: "Preview" }).click();
-  await expect(page.getByRole("alert")).toContainText('Unknown columns in the header: "datatype"');
+  await chooseFile(page, Buffer.from("system,dataset,path,unknown_col\r\nCRM,c,x,int\r\n"));
+  await expect(page.getByRole("alert")).toContainText("Map required field before previewing: data_type");
+  await expect(page.getByRole("button", { name: "Preview" })).toBeDisabled();
   await settleAnimations(page);
 });
 

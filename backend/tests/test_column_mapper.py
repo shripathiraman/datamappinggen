@@ -53,15 +53,19 @@ def test_auto_match_headers_fields_exact_normalized_and_synonym():
 
 
 def test_auto_match_headers_mappings_and_missing_required():
-    headers = ["From Field", "Business Rule", "Remarks"]
+    headers = ["From Field", "TARGET_PATH", "Business Rule", "Remarks"]
     matches = auto_match_headers(headers, TemplateKind.MAPPINGS)
     assert matches == [
         ("source_paths", "synonym"),
+        ("target_path", "normalized"),
         ("rule", "synonym"),
         ("note", "synonym"),
     ]
     mapped = {target for target, _ in matches if target is not None}
-    assert missing_required_columns(TemplateKind.MAPPINGS, mapped) == ["target_path"]
+    assert missing_required_columns(TemplateKind.MAPPINGS, mapped) == []
+
+    missing = missing_required_columns(TemplateKind.MAPPINGS, {"source_paths"})
+    assert missing == ["target_path"]
 
 
 def test_apply_column_map_by_index_and_ignore_and_decimals():
@@ -69,6 +73,7 @@ def test_apply_column_map_by_index_and_ignore_and_decimals():
         header=["app", "col", "extra", "len"],
         rows=[
             Row(5, ["CRM", "email", "skip-me", "25.5"], frozenset({3})),
+            Row(6, ["CRM", "phone"], frozenset()),
         ],
     )
     mapped = apply_column_map(
@@ -77,7 +82,24 @@ def test_apply_column_map_by_index_and_ignore_and_decimals():
         TemplateKind.FIELDS,
     )
     assert mapped.header == ["system", "path", "length"]
-    assert mapped.rows == [Row(5, ["CRM", "email", "25.5"], frozenset({2}))]
+    assert mapped.rows == [
+        Row(5, ["CRM", "email", "25.5"], frozenset({2})),
+        Row(6, ["CRM", "phone", ""], frozenset()),
+    ]
+
+
+def test_apply_column_map_by_header_name_and_normalized_name():
+    table = Table(
+        header=["source system", "table name", "ignore_me"],
+        rows=[Row(2, ["CRM", "orders", "x"])],
+    )
+    mapped = apply_column_map(
+        table,
+        {"source system": "system", "Table_Name": "dataset", "ignore_me": "ignore"},
+        TemplateKind.FIELDS,
+    )
+    assert mapped.header == ["system", "dataset"]
+    assert mapped.rows == [Row(2, ["CRM", "orders"])]
 
 
 def test_apply_column_map_rejects_duplicate_and_unknown_targets():
@@ -94,6 +116,32 @@ def test_parse_column_map_param():
     assert parse_column_map_param('{"0": "path", "1": null}') == {"0": "path", "1": ""}
     with pytest.raises(ImportFileInvalid, match="valid JSON"):
         parse_column_map_param("{not json")
+    with pytest.raises(ImportFileInvalid, match="JSON object"):
+        parse_column_map_param('["path"]')
+    with pytest.raises(ImportFileInvalid, match="must be strings"):
+        parse_column_map_param('{"0": 123}')
+
+
+def test_inspect_validation_errors():
+    with pytest.raises(ImportFileInvalid, match="empty"):
+        inspect_table(b"   ", "Fields")
+    with pytest.raises(ImportFileInvalid, match=r"old \.xls"):
+        inspect_table(b"\xd0\xcf\x11\xe0\x00\x00", "Fields")
+    with pytest.raises(ImportFileInvalid, match="Header row must be 1 or greater"):
+        inspect_table(b"a,b\n1,2\n", "Fields", header_row=0)
+    with pytest.raises(ImportFileInvalid, match="Header row must be 1 or greater"):
+        read_table(b"a,b\n1,2\n", "Fields", header_row=0)
+    with pytest.raises(ImportFileInvalid, match="Row 2 is empty"):
+        inspect_table(b"banner\n   \na,b\n", "Fields", header_row=2)
+    with pytest.raises(ImportFileInvalid, match="Row 10 could not be found"):
+        inspect_table(b"a,b\n1,2\n", "Fields", header_row=10)
+    with pytest.raises(ImportFileInvalid, match="no sheet named"):
+        inspect_table(
+            _xlsx_bytes({"Sheet1": [["a", "b"]]}),
+            "Fields",
+            sheet="Missing",
+            header_row=1,
+        )
 
 
 def test_inspect_and_read_xlsx_with_header_row_4_and_sheet_choice():
