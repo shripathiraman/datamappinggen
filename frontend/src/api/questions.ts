@@ -11,6 +11,13 @@ export const QUESTION_STATUS_LABELS: Record<QuestionStatus, string> = {
   wont_fix: "Won't fix",
 };
 
+/** Every status, in the order the status pickers list them. */
+export const QUESTION_STATUSES = Object.keys(QUESTION_STATUS_LABELS) as QuestionStatus[];
+
+/** Statuses that still need an answer: they block completeness (mirrors the API). */
+const UNRESOLVED: ReadonlySet<QuestionStatus> = new Set(["open"]);
+export const isUnresolved = (status: QuestionStatus) => UNRESOLVED.has(status);
+
 export const QUESTION_TARGET_LABELS: Record<QuestionTargetType, string> = {
   mapping: "Row",
   hop: "Hop",
@@ -64,6 +71,8 @@ export type QuestionTarget =
   | { type: "mapping"; id: string }
   | { type: "flow"; id: string }
   | { type: "hop"; flowId: string; sourceNodeId: string; targetNodeId: string }
+  /** A hop's target field with no mapping yet: asking creates the (unmapped) row first. */
+  | { type: "row"; flowId: string; sourceNodeId: string; targetNodeId: string; fieldId: string }
   | { type: "field"; id: string }
   | { type: "dataset"; id: string };
 
@@ -75,6 +84,8 @@ function targetPath(target: QuestionTarget): string {
       return `/flows/${target.id}/questions`;
     case "hop":
       return `/flows/${target.flowId}/hops/${target.sourceNodeId}/${target.targetNodeId}/questions`;
+    case "row":
+      return `/flows/${target.flowId}/hops/${target.sourceNodeId}/${target.targetNodeId}/targets/${target.fieldId}/questions`;
     case "field":
       return `/fields/${target.id}/questions`;
     case "dataset":
@@ -86,6 +97,8 @@ export function targetKey(target: QuestionTarget): string {
   switch (target.type) {
     case "hop":
       return `hop:${target.flowId}:${target.sourceNodeId}:${target.targetNodeId}`;
+    case "row":
+      return `row:${target.flowId}:${target.sourceNodeId}:${target.targetNodeId}:${target.fieldId}`;
     default:
       return `${target.type}:${target.id}`;
   }
@@ -122,9 +135,17 @@ function queryString(filters: QuestionFilters): string {
   return qs ? `?${qs}` : "";
 }
 
+/** GET /questions: at most 500 rows; ``truncated`` says more matched the filters. */
+export interface GlobalQuestionList {
+  questions: GlobalQuestion[];
+  truncated: boolean;
+}
+
 export const questionApi = {
-  listAll: (filters: QuestionFilters = {}) => api<GlobalQuestion[]>(`/questions${queryString(filters)}`),
-  list: (target: QuestionTarget) => api<Question[]>(targetPath(target)),
+  listAll: (filters: QuestionFilters = {}) => api<GlobalQuestionList>(`/questions${queryString(filters)}`),
+  // A row with no mapping has no questions yet (and no list endpoint).
+  list: (target: QuestionTarget) =>
+    target.type === "row" ? Promise.resolve<Question[]>([]) : api<Question[]>(targetPath(target)),
   create: (target: QuestionTarget, body: string | QuestionCreate) =>
     api<Question>(targetPath(target), {
       method: "POST",

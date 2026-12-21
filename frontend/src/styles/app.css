@@ -1139,3 +1139,19 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 .tag--sensitive { display: inline-flex; align-items: center; gap: 3px; color: var(--danger-text); background: var(--danger-wash); border-color: var(--danger); white-space: nowrap; vertical-align: middle; }
 .tag--sensitive-compact { padding: 0 4px; font-size: 11px; line-height: 16px; }
 .tag--sensitive svg { flex: none; }
+
+/* E21 questions (review 2026-12-21): shared layout for the Questions page, row panel and drawers. */
+.tag--overdue { color: var(--danger-text); background: var(--danger-wash); border-color: var(--danger); white-space: nowrap; }
+.tag-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.question-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-3); align-items: end; padding: var(--space-3) var(--space-4); }
+.question-filters > * { min-inline-size: 0; }
+.question-filters :is(input, select) { inline-size: 100%; }
+.question-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.question-text { margin: 0; overflow-wrap: anywhere; }
+.question-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); font-size: var(--step--1); color: var(--text-2); }
+.question-ask { padding-block-end: var(--space-3); border-block-end: 1px solid var(--border); }
+.page__count { font-size: var(--step-1); font-weight: 400; color: var(--text-2); }
+.cell-truncate { max-inline-size: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-meta { font-size: var(--step--1); color: var(--text-2); }
+.cell-nowrap { white-space: nowrap; }
+.btn-link { padding: 0; border: 0; background: none; font: inherit; text-align: start; cursor: pointer; }

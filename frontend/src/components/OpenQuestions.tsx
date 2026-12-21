@@ -1,3 +1,4 @@
+import { OverdueBadge } from "./QuestionBadges";
 import { CircleHelp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -141,20 +142,12 @@ export function OpenQuestions({ flowId, nodes, edges = [], canWrite = false, ref
             </p>
           )}
           {canWrite && (
-            <div
-              className="stack stack--tight"
-              style={{
-                paddingBottom: "0.75rem",
-                borderBottom: "1px solid var(--border)",
-                marginBottom: "0.25rem",
-              }}
-            >
-              <label htmlFor="flow-question-scope" className="muted" style={{ fontSize: "0.82rem" }}>
+            <div className="stack stack--tight question-ask">
+              <label htmlFor="flow-question-scope" className="field__label">
                 Ask about this flow or a hop
               </label>
               <select
                 id="flow-question-scope"
-                aria-label="Question target"
                 value={scope}
                 onChange={(e) => setScope(e.target.value)}
               >
@@ -174,7 +167,7 @@ export function OpenQuestions({ flowId, nodes, edges = [], canWrite = false, ref
                 value={newText}
                 onChange={(e) => setNewText(e.target.value)}
               />
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <div className="actions">
                 <button
                   type="button"
                   className="btn btn--secondary btn--sm"
@@ -199,9 +192,9 @@ export function OpenQuestions({ flowId, nodes, edges = [], canWrite = false, ref
                   <li key={key} className="open-questions__item">
                     <span>
                       <CircleHelp aria-hidden size={14} />{" "}
-                      <span className="tag" style={{ marginRight: "0.35rem" }}>
+                      <span className="tag">
                         {QUESTION_TARGET_LABELS[kind]}
-                      </span>
+                      </span>{" "}
                       {kind === "mapping" && q.mapping_id && q.source_node_id && q.target_node_id ? (
                         <>
                           <Link
@@ -235,11 +228,9 @@ export function OpenQuestions({ flowId, nodes, edges = [], canWrite = false, ref
                     </span>
                     {(q.text ?? q.note) && <p className="open-questions__note">{q.text ?? q.note}</p>}
                     {(q.question_id || q.owner_user || q.owner_text || q.due_date) && (
-                      <div className="muted" style={{ fontSize: "0.78rem", display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
+                      <div className="question-meta">
                         {q.overdue && (
-                          <span className="tag" data-overdue="true" style={{ color: "var(--danger, #b42318)", borderColor: "var(--danger, #b42318)" }}>
-                            Overdue
-                          </span>
+                          <OverdueBadge />
                         )}
                         {q.days_open !== undefined && <span>{q.days_open}d open</span>}
                         {(q.owner_user || q.owner_text) && (

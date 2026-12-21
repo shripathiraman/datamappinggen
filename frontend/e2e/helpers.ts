@@ -245,6 +245,7 @@ export function keyRoutes(ids: SeededIds): string[] {
     "/catalogue",
     "/import",
     "/impact",
+    "/questions",
     "/search?q=customer",
     "/users",
   ];
