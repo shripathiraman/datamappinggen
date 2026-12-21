@@ -47,6 +47,16 @@ class Table:
     rows: list[Row]
 
 
+@dataclass(frozen=True)
+class InspectResult:
+    format: Literal["xlsx", "csv"]
+    sheets: list[str]
+    sheet: str
+    header_row: int
+    headers: list[str]
+    sample_rows: list[list[str]]
+
+
 # Told how many rows an importer has checked so far (US-504 progress).
 OnRow = Callable[[int], Awaitable[None]]
 # How often an importer hands the event loop back while checking rows. Rows whose system,
@@ -67,16 +77,39 @@ def file_format(body: bytes) -> Literal["xlsx", "csv"]:
     return "xlsx" if body.startswith(_ZIP) else "csv"
 
 
-def read_table(body: bytes, sheet: str) -> Table:
+def read_table(body: bytes, sheet: str, header_row: int | None = None) -> Table:
     if not body.strip():
         raise ImportFileInvalid("The file is empty.")
     if body.startswith(_OLE):
         raise ImportFileInvalid(
             "This is an old .xls workbook. Save it as Excel Workbook (.xlsx) or CSV UTF-8."
         )
+    if header_row is not None and header_row < 1:
+        raise ImportFileInvalid("Header row must be 1 or greater.")
     if body.startswith(_ZIP):
-        return _read_xlsx(body, sheet)
-    return _read_csv(body)
+        return _read_xlsx(body, sheet, header_row)
+    return _read_csv(body, header_row)
+
+
+def inspect_table(
+    body: bytes,
+    default_sheet: str,
+    sheet: str | None = None,
+    header_row: int = 1,
+    sample_limit: int = 3,
+) -> InspectResult:
+    """US-1801: inspect sheets, headers at ``header_row`` (1-based), and sample data rows."""
+    if not body.strip():
+        raise ImportFileInvalid("The file is empty.")
+    if body.startswith(_OLE):
+        raise ImportFileInvalid(
+            "This is an old .xls workbook. Save it as Excel Workbook (.xlsx) or CSV UTF-8."
+        )
+    if header_row < 1:
+        raise ImportFileInvalid("Header row must be 1 or greater.")
+    if body.startswith(_ZIP):
+        return _inspect_xlsx(body, default_sheet, sheet, header_row, sample_limit)
+    return _inspect_csv(body, header_row, sample_limit)
 
 
 def _text(v: object) -> str:
@@ -120,7 +153,7 @@ def _xlsx_rows(ws) -> Iterator[Row]:
         yield Row(number, [_text(v) for v in values], decimals)
 
 
-def _read_xlsx(body: bytes, sheet: str) -> Table:
+def _read_xlsx(body: bytes, sheet: str, header_row: int | None = None) -> Table:
     _check_unzipped_size(body)
     try:
         wb = load_workbook(io.BytesIO(body), read_only=True, data_only=True)
@@ -128,14 +161,14 @@ def _read_xlsx(body: bytes, sheet: str) -> Table:
         raise ImportFileInvalid(_NOT_EXCEL) from e
     try:
         names = wb.sheetnames
-        # The template's data sheet; otherwise the first sheet that isn't the guide.
+        # The requested/template data sheet; otherwise the first sheet that isn't the guide.
         name = sheet if sheet in names else next((n for n in names if n != "README"), None)
         if name is None:
             raise ImportFileInvalid(f"The workbook has no {sheet} sheet.")
         ws = wb[name]
         if not hasattr(ws, "iter_rows"):  # a chart sheet
             raise ImportFileInvalid(f'Sheet "{name}" is a chart, not a table of rows.')
-        return _table(_xlsx_rows(ws))
+        return _table(_xlsx_rows(ws), header_row=header_row)
     except ImportFileInvalid:
         raise
     except Exception as e:  # broken sheet XML surfaces as many different exception types
@@ -144,7 +177,53 @@ def _read_xlsx(body: bytes, sheet: str) -> Table:
         wb.close()
 
 
-def _read_csv(body: bytes) -> Table:
+def _inspect_xlsx(
+    body: bytes,
+    default_sheet: str,
+    sheet: str | None,
+    header_row: int,
+    sample_limit: int,
+) -> InspectResult:
+    _check_unzipped_size(body)
+    try:
+        wb = load_workbook(io.BytesIO(body), read_only=True, data_only=True)
+    except Exception as e:
+        raise ImportFileInvalid(_NOT_EXCEL) from e
+    try:
+        names = list(wb.sheetnames)
+        if sheet is not None:
+            if sheet not in names:
+                raise ImportFileInvalid(f'The workbook has no sheet named "{sheet}".')
+            name = sheet
+        else:
+            name = (
+                default_sheet
+                if default_sheet in names
+                else next((n for n in names if n != "README"), names[0] if names else None)
+            )
+        if name is None:
+            raise ImportFileInvalid("The workbook has no readable sheets.")
+        ws = wb[name]
+        if not hasattr(ws, "iter_rows"):
+            raise ImportFileInvalid(f'Sheet "{name}" is a chart, not a table of rows.')
+        headers, samples = _extract_inspect(_xlsx_rows(ws), header_row, sample_limit)
+        return InspectResult(
+            format="xlsx",
+            sheets=names,
+            sheet=name,
+            header_row=header_row,
+            headers=headers,
+            sample_rows=samples,
+        )
+    except ImportFileInvalid:
+        raise
+    except Exception as e:
+        raise ImportFileInvalid(_NOT_EXCEL) from e
+    finally:
+        wb.close()
+
+
+def _read_csv(body: bytes, header_row: int | None = None) -> Table:
     try:
         text = body.decode("utf-8-sig")
     except UnicodeDecodeError as e:
@@ -157,20 +236,85 @@ def _read_csv(body: bytes) -> Table:
     delimiter = max((",", ";", "\t"), key=first.count)
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
     try:
-        return _table(Row(reader.line_num, cells) for cells in reader)
+        return _table((Row(reader.line_num, cells) for cells in reader), header_row=header_row)
     except csv.Error as e:
         raise ImportFileInvalid(
             f"Line {reader.line_num} of the CSV file can't be read: {e}."
         ) from e
 
 
-def _table(lines: Iterable[Row]) -> Table:
+def _inspect_csv(body: bytes, header_row: int, sample_limit: int) -> InspectResult:
+    try:
+        text = body.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise ImportFileInvalid(
+            "This file isn't UTF-8 text. In Excel use Save As, then CSV UTF-8, "
+            "or upload the .xlsx file."
+        ) from e
+    first = next((line for line in text.splitlines() if line.strip()), "")
+    delimiter = max((",", ";", "\t"), key=first.count)
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+    try:
+        headers, samples = _extract_inspect(
+            (Row(reader.line_num, cells) for cells in reader), header_row, sample_limit
+        )
+    except csv.Error as e:
+        raise ImportFileInvalid(
+            f"Line {reader.line_num} of the CSV file can't be read: {e}."
+        ) from e
+    return InspectResult(
+        format="csv",
+        sheets=["CSV"],
+        sheet="CSV",
+        header_row=header_row,
+        headers=headers,
+        sample_rows=samples,
+    )
+
+
+def _extract_inspect(
+    lines: Iterable[Row], header_row: int, sample_limit: int
+) -> tuple[list[str], list[list[str]]]:
+    headers: list[str] | None = None
+    samples: list[list[str]] = []
+    for line in lines:
+        if line.number < header_row:
+            continue
+        if headers is None:
+            if line.number > header_row:
+                break
+            cells = list(line.cells)
+            while cells and not cells[-1].strip():
+                cells.pop()
+            if len(cells) > MAX_COLUMNS:
+                raise ImportFileInvalid(f"The header has more than {MAX_COLUMNS} columns.")
+            if not any(c.strip() for c in cells):
+                raise ImportFileInvalid(f"Row {header_row} is empty and has no column headers.")
+            headers = [c.strip() for c in cells]
+            continue
+        if not any(c.strip() for c in line.cells):
+            continue
+        samples.append([line.cells[i] if i < len(line.cells) else "" for i in range(len(headers))])
+        if len(samples) >= sample_limit:
+            break
+    if headers is None:
+        raise ImportFileInvalid(f"Row {header_row} could not be found in the file.")
+    return headers, samples
+
+
+def _table(lines: Iterable[Row], header_row: int | None = None) -> Table:
     header: list[str] | None = None
     rows: list[Row] = []
     for line in lines:
+        if header_row is not None and line.number < header_row:
+            continue
         cells = line.cells
         if header is None:
+            if header_row is not None and line.number > header_row:
+                break
             if not any(c.strip() for c in cells):
+                if header_row is not None:
+                    raise ImportFileInvalid(f"Row {header_row} is empty and has no column headers.")
                 continue  # blank lines above the header
             while cells and not cells[-1].strip():
                 cells = cells[:-1]
@@ -186,5 +330,7 @@ def _table(lines: Iterable[Row]) -> Table:
             )
         rows.append(line)
     if header is None:
+        if header_row is not None:
+            raise ImportFileInvalid(f"Row {header_row} could not be found in the file.")
         raise ImportFileInvalid("The file has no header row.")
     return Table(header=header, rows=rows)

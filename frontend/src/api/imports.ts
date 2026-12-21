@@ -90,11 +90,66 @@ export interface ImportJob<R> {
   error_report_url: string | null;
 }
 
-export const fieldImportJobUrl = (preview: boolean, createMissing: boolean) =>
-  `/imports/jobs/fields?preview=${preview}&create_missing=${createMissing}`;
+export interface ImportMappingOptions {
+  sheet?: string | null;
+  headerRow?: number | null;
+  columnMap?: Record<string, string> | null;
+}
 
-export const mappingImportJobUrl = (flowId: string, sourceNodeId: string, targetNodeId: string, preview: boolean, createMissing: boolean) =>
-  `/imports/jobs/flows/${flowId}/hops/${sourceNodeId}/${targetNodeId}/mappings?preview=${preview}&create_missing=${createMissing}`;
+function appendMappingParams(url: string, options?: ImportMappingOptions): string {
+  if (!options) return url;
+  const params = new URLSearchParams();
+  if (options.sheet) params.set("sheet", options.sheet);
+  if (options.headerRow && options.headerRow >= 1) params.set("header_row", String(options.headerRow));
+  if (options.columnMap && Object.keys(options.columnMap).length > 0) {
+    params.set("column_map", JSON.stringify(options.columnMap));
+  }
+  const qs = params.toString();
+  return qs ? `${url}&${qs}` : url;
+}
+
+export const inspectImportUrl = (kind: TemplateKind, sheet?: string | null, headerRow = 1) => {
+  const params = new URLSearchParams({ kind, header_row: String(headerRow) });
+  if (sheet) params.set("sheet", sheet);
+  return `/imports/inspect?${params.toString()}`;
+};
+
+export interface InspectColumn {
+  index: number;
+  header: string;
+  normalized: string;
+  samples: string[];
+  suggested_target: string | null;
+  match_kind: "exact" | "normalized" | "synonym" | null;
+}
+
+export interface InspectTargetColumn {
+  name: string;
+  required: boolean;
+}
+
+export interface ImportInspectResult {
+  kind: TemplateKind;
+  format: "xlsx" | "csv";
+  sheets: string[];
+  sheet: string;
+  header_row: number;
+  columns: InspectColumn[];
+  target_columns: InspectTargetColumn[];
+  missing_required: string[];
+}
+
+export const fieldImportJobUrl = (preview: boolean, createMissing: boolean, options?: ImportMappingOptions) =>
+  appendMappingParams(`/imports/jobs/fields?preview=${preview}&create_missing=${createMissing}`, options);
+
+export const mappingImportJobUrl = (
+  flowId: string,
+  sourceNodeId: string,
+  targetNodeId: string,
+  preview: boolean,
+  createMissing: boolean,
+  options?: ImportMappingOptions,
+) => appendMappingParams(`/imports/jobs/flows/${flowId}/hops/${sourceNodeId}/${targetNodeId}/mappings?preview=${preview}&create_missing=${createMissing}`, options);
 
 export const importJobUrl = (id: string) => `/imports/jobs/${id}`;
 
