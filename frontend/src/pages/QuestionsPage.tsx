@@ -332,7 +332,8 @@ export function QuestionsPage() {
                         <button
                           type="button"
                           className="btn-link table__link"
-                          aria-label={`Open question: ${q.text}`}
+                          // Starts with the visible text (WCAG 2.5.3), then says which question it opens.
+                          aria-label={`${q.target_label ?? QUESTION_TARGET_LABELS[q.target_type]}: ${q.text}`}
                           onClick={() => setSelectedId(q.id)}
                         >
                           <code>{q.target_label ?? QUESTION_TARGET_LABELS[q.target_type]}</code>

@@ -57,9 +57,15 @@ test("Questions page: no sideways scroll at 768/1366/1920 and passes axe with th
       .toBeLessThanOrEqual(0);
   }
   await page.setViewportSize(VIEWPORTS[0]);
-  await table(page).getByRole("button", { name: "Open question: Who signs off the order flow?" }).click();
+  await table(page).getByRole("button", { name: "Orders: Who signs off the order flow?" }).click();
   await expect(drawer(page)).toBeVisible();
   await settleAnimations(page);
+  // The page behind the drawer is checked too (the drawer can make it inert).
+  await page.keyboard.press("Escape");
+  await expect(drawer(page)).toBeHidden();
+  await settleAnimations(page);
+  const page_axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(page_axe.violations.map((v) => `${v.id} (${v.nodes.length})`)).toEqual([]);
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(axe.violations.map((v) => `${v.id} (${v.nodes.length})`)).toEqual([]);
 });
@@ -72,7 +78,7 @@ test("Questions page: open a question by keyboard, answer it, and keep the drawe
   const flowRow = table(page).getByRole("row").filter({ hasText: "Who signs off the order flow?" });
   await expect(flowRow.locator('[data-overdue="true"]')).toHaveText("Overdue");
 
-  const open = table(page).getByRole("button", { name: "Open question: Who signs off the order flow?" });
+  const open = table(page).getByRole("button", { name: "Orders: Who signs off the order flow?" });
   await open.focus();
   await page.keyboard.press("Enter");
   await expect(drawer(page)).toBeVisible();
