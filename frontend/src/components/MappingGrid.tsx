@@ -20,7 +20,7 @@ import {
 } from "../api/mappings";
 import { completeness, flowEdges, selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
-import { Dialog } from "./Dialog";
+import { Dialog, useScrollSelectedIntoView } from "./Dialog";
 import { MappingImport } from "./MappingImport";
 import { RowQuestions } from "./RowQuestions";
 import { SensitiveBadge } from "./SensitiveBadge";
@@ -223,6 +223,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   /** Asks the panel to move focus into its editor (Enter on a row, Tab from the last row's source). */
   const [focusRequest, setFocusRequest] = useState<{ id: string; n: number } | null>(null);
   const rowEls = useRef(new Map<number, HTMLTableRowElement>());
+  const tbodyRef = useScrollSelectedIntoView(selectedId);
   /** Latest save number per row: an older save's answer or rollback must not undo a newer save. */
   const saveSeq = useRef(new Map<string, number>());
   /** What the server last confirmed per row: a failed save goes back to this. */
@@ -622,7 +623,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
           </ul>
         </div>
       )}
-      <div className={`mapping-workspace${selectedRow ? " mapping-workspace--with-panel" : ""}`}>
+      <div className="mapping-workspace">
         <div className="table-wrap mapping-grid-wrap">
           <table className="table mapping-grid" aria-label={`Mappings from ${shortName(source)} to ${shortName(target)}`}>
             <colgroup>
@@ -641,7 +642,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
                 <th scope="col">Status</th>
               </tr>
             </thead>
-            <tbody onPaste={onRowPaste}>
+            <tbody ref={tbodyRef} onPaste={onRowPaste}>
               {rows.map((row, i) => {
                 const f = row.field;
                 const m = mappings.get(f.id);
@@ -844,8 +845,9 @@ interface PanelProps {
 }
 
 /**
- * US-2003: the selected row's editor. Transformation and rule, sources and note are edited here,
- * so each grid row stays one line. Esc (when nothing is being typed) goes back to the row.
+ * US-2003: the selected row's editor in a non-modal right-side detail drawer matching the US-1203
+ * drawer chrome (full height, sticky header, record pager, slide-in motion). Keeping it non-modal
+ * lets the grid stay full-width with zero reflow while Arrow keys and direct row clicks keep working.
  */
 function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose, index, total, onStep }: PanelProps) {
   const f = row.field;
@@ -873,7 +875,7 @@ function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending
         }
       }}
     >
-      <div className="mapping-panel__head">
+      <div className="dialog__head">
         <div className="mapping-panel__title">
           <h3 id={headingId}>
             <span className="sr-only">Edit mapping for </span>
@@ -916,78 +918,80 @@ function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending
               </button>
             </div>
           )}
-          <button type="button" className="btn btn--ghost btn--sm mapping-panel__close" aria-label="Close row editor" onClick={onClose}>
+          <button type="button" className="btn btn--ghost btn--icon mapping-panel__close" aria-label="Close row editor" onClick={onClose}>
             <X aria-hidden size={18} />
           </button>
         </div>
       </div>
-      <Tabs
-        key={f.id}
-        label={`Sections for ${f.path}`}
-        tabs={[
-          {
-            name: "Mapping",
-            panel: (
-              <div className="stack">
-                <div className="mapping-panel__group">
-                  <p className="mapping-panel__label">Transformation</p>
-                  <TransformCell
-                    field={f}
-                    value={value}
-                    readOnly={!canWrite}
-                    pending={pending}
-                    legacy={legacy}
-                    onChange={onEdit}
-                    savedRule={mapping?.rule ?? null}
-                    onDiscard={onDiscard}
-                  />
-                </div>
-                <div className="mapping-panel__group">
-                  <p className="mapping-panel__label">Source fields ({hop.source_node.dataset?.name})</p>
-                  {NO_SOURCE.has(value.transform_type) ? (
-                    <span className="muted">{value.transform_type === "constant" ? "No source: a constant" : "No source: not needed"}</span>
-                  ) : (
-                    <SourceCell
-                      row={row}
-                      sources={hop.source_fields}
-                      sourceById={sourceById}
-                      selected={value.source_field_ids}
-                      emptyText={noSourceText(value)}
-                      emptyTitle={value.rule}
+      <div className="dialog__body mapping-panel__body">
+        <Tabs
+          key={f.id}
+          label={`Sections for ${f.path}`}
+          tabs={[
+            {
+              name: "Mapping",
+              panel: (
+                <div className="stack">
+                  <div className="mapping-panel__group">
+                    <p className="mapping-panel__label">Transformation</p>
+                    <TransformCell
+                      field={f}
+                      value={value}
                       readOnly={!canWrite}
-                      busy={busy}
-                      error={error}
-                      onChange={(ids) => onEdit({ source_field_ids: ids })}
-                      onPaste={onPaste}
-                      onTabNext={onTabNext}
+                      pending={pending}
+                      legacy={legacy}
+                      onChange={onEdit}
+                      savedRule={mapping?.rule ?? null}
+                      onDiscard={onDiscard}
                     />
-                  )}
-                  {NO_SOURCE.has(value.transform_type) && error && <span className="source-cell__error">{error}</span>}
-                  {mapping && !draft && <Warnings target={f.path} warnings={mapping.warnings} sourceById={sourceById} />}
+                  </div>
+                  <div className="mapping-panel__group">
+                    <p className="mapping-panel__label">Source fields ({hop.source_node.dataset?.name})</p>
+                    {NO_SOURCE.has(value.transform_type) ? (
+                      <span className="muted">{value.transform_type === "constant" ? "No source: a constant" : "No source: not needed"}</span>
+                    ) : (
+                      <SourceCell
+                        row={row}
+                        sources={hop.source_fields}
+                        sourceById={sourceById}
+                        selected={value.source_field_ids}
+                        emptyText={noSourceText(value)}
+                        emptyTitle={value.rule}
+                        readOnly={!canWrite}
+                        busy={busy}
+                        error={error}
+                        onChange={(ids) => onEdit({ source_field_ids: ids })}
+                        onPaste={onPaste}
+                        onTabNext={onTabNext}
+                      />
+                    )}
+                    {NO_SOURCE.has(value.transform_type) && error && <span className="source-cell__error">{error}</span>}
+                    {mapping && !draft && <Warnings target={f.path} warnings={mapping.warnings} sourceById={sourceById} />}
+                  </div>
+                  <div className="mapping-panel__group">
+                    <p className="mapping-panel__label">Notes</p>
+                    <NoteCell field={f} note={mapping?.note ?? null} openQuestion={mapping?.open_question ?? false} readOnly={!canWrite} onChange={onAnnotate} />
+                  </div>
                 </div>
-                <div className="mapping-panel__group">
-                  <p className="mapping-panel__label">Notes</p>
-                  <NoteCell field={f} note={mapping?.note ?? null} openQuestion={mapping?.open_question ?? false} readOnly={!canWrite} onChange={onAnnotate} />
-                </div>
-              </div>
-            ),
-          },
-          {
-            name:
-              mapping && (mapping.question_count ?? 0) > 0
-                ? `Questions (${mapping.open_question_count ?? 0})`
-                : "Questions",
-            panel: (
-              <RowQuestions
-                mappingId={mapping && !mapping.id.startsWith("draft:") ? mapping.id : null}
-                row={{ flowId, sourceNodeId: hop.source_node.id, targetNodeId: hop.target_node.id, fieldId: f.id }}
-                readOnly={!canWrite}
-                onChanged={onQuestionChanged}
-              />
-            ),
-          },
-        ]}
-      />
+              ),
+            },
+            {
+              name:
+                mapping && (mapping.question_count ?? 0) > 0
+                  ? `Questions (${mapping.open_question_count ?? 0})`
+                  : "Questions",
+              panel: (
+                <RowQuestions
+                  mappingId={mapping && !mapping.id.startsWith("draft:") ? mapping.id : null}
+                  row={{ flowId, sourceNodeId: hop.source_node.id, targetNodeId: hop.target_node.id, fieldId: f.id }}
+                  readOnly={!canWrite}
+                  onChanged={onQuestionChanged}
+                />
+              ),
+            },
+          ]}
+        />
+      </div>
     </aside>
   );
 }

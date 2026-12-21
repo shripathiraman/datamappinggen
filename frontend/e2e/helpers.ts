@@ -161,7 +161,8 @@ export async function apiCall<T>(page: Page, method: string, path: string, body?
 export async function editRow(page: Page, path: string) {
   const panel = page.getByRole("complementary", { name: `Edit mapping for ${path}`, exact: true });
   if (await panel.count()) return;
-  await page.getByRole("table", { name: /^Mappings from/ }).locator(`tr[data-path="${path}"]`).click();
+  // Click the row header (target field name on the left) so an already-open right-side drawer never intercepts the click.
+  await page.getByRole("table", { name: /^Mappings from/ }).locator(`tr[data-path="${path}"]`).getByRole("rowheader").click();
   await expect(panel).toBeVisible();
 }
 

@@ -123,6 +123,7 @@ test("US-406 AC1+AC2: accept normalized-name suggestions only for unmapped rows"
   await expect(chips(page, "customer.email")).toHaveText(["email"]);
   await expect(page.getByRole("button", { name: "Apply all 1 suggestions" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Close row editor" }).click();
   await page.getByRole("button", { name: "Apply all 1 suggestions" }).click();
   await expect(page.getByRole("status").getByText("Applied 1 name suggestion.")).toBeVisible();
   await expect(chips(page, "CustomerId")).toHaveText(["customer_id"]);
