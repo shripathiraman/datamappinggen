@@ -13,7 +13,7 @@ from src.catalogue.schemas import FieldUsage, FlowRef, MappingRef, NodeRef
 from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
 from src.projects.models import Flow, FlowNode, Project
-from src.questions.constants import QuestionStatus
+from src.questions.constants import UNRESOLVED_STATUS_VALUES
 from src.questions.models import Question
 
 Pair = tuple[uuid.UUID, uuid.UUID]
@@ -60,16 +60,15 @@ def _is_leaf(field: type[Field] = Field) -> ColumnElement[bool]:
     return ~select(child.id).where(child.parent_field_id == field.id).exists()
 
 
-async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, tuple[int, int]]:
-    """US-304/403/2104: (mapped, not needed) LEAF target fields per (source, target) node pair of
-    the flow. One mapping is one target field (unique per hop), whatever its type; a
-    ``not_needed`` row counts as not needed, every other type as mapped, except a direct row
-    with no sources (US-405) or any row with an Open question record (US-2104)."""
+def hop_count_exprs() -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """US-304/403/2104: (mapped, not needed) conditions on a Mapping row, shared by every
+    completeness count. A ``not_needed`` row counts as not needed, every other type as mapped,
+    except a direct row with no sources (US-405) or any row with an Open question (US-2104)."""
     has_open_question = (
         select(Question.id)
         .where(
             Question.mapping_id == Mapping.id,
-            Question.status == QuestionStatus.OPEN.value,
+            Question.status.in_(UNRESOLVED_STATUS_VALUES),
         )
         .exists()
     )
@@ -80,6 +79,13 @@ async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, tuple[i
         & ~has_open_question
         & ((Mapping.transform_type != TransformType.DIRECT.value) | has_source.exists())
     )
+    return mapped, not_needed
+
+
+async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, tuple[int, int]]:
+    """US-304/403/2104: (mapped, not needed) LEAF target fields per (source, target) node pair of
+    the flow. One mapping is one target field (unique per hop); see ``hop_count_exprs``."""
+    mapped, not_needed = hop_count_exprs()
     rows = await db.execute(
         select(
             Mapping.source_node_id,

@@ -120,8 +120,10 @@ class MappingRow(CustomModel):
     )
     open_question: bool | None = Field(
         default=None,
-        description="US-405. Left out: the row keeps its flag. A direct row with no sources "
-        "is kept (unmapped) while it has a note or an open question.",
+        description="US-2106. true asks for an Open question on the row (text = its note, or "
+        "'Open question'), unless it already has an unresolved one; the row is then kept even "
+        "if unmapped. false or left out changes nothing: questions are closed on the question "
+        "itself, never through this flag.",
     )
 
 

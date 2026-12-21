@@ -6,7 +6,7 @@ from src.audit import AuditActor
 from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.questions import service
 from src.questions.constants import QuestionStatus
-from src.questions.schemas import GlobalQuestionOut, QuestionCreate, QuestionOut, QuestionUpdate
+from src.questions.schemas import GlobalQuestionList, QuestionCreate, QuestionOut, QuestionUpdate
 
 router = APIRouter(tags=["questions"])
 
@@ -25,6 +25,26 @@ async def create_mapping_question(
 ) -> QuestionOut:
     """US-2101: ask a new question on a mapping row."""
     return await service.create_mapping_question(db, mapping_id, body, user.id)
+
+
+@router.post(
+    "/flows/{flow_id}/hops/{source_node_id}/{target_node_id}/targets/{target_field_id}/questions",
+    response_model=QuestionOut,
+    status_code=201,
+)
+async def create_row_question(
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    target_field_id: uuid.UUID,
+    body: QuestionCreate,
+    user: Writer,
+    db: DbSession,
+) -> QuestionOut:
+    """Ask about a hop's target field, even one with no mapping yet (it gets a placeholder)."""
+    return await service.create_row_question(
+        db, flow_id, source_node_id, target_node_id, target_field_id, body, user.id
+    )
 
 
 @router.get("/flows/{flow_id}/questions", response_model=list[QuestionOut])
@@ -109,7 +129,7 @@ async def create_dataset_question(
     return await service.create_dataset_question(db, dataset_id, body, user.id)
 
 
-@router.get("/questions", response_model=list[GlobalQuestionOut])
+@router.get("/questions", response_model=GlobalQuestionList)
 async def list_all_questions(
     _: CurrentUser,
     db: DbSession,
@@ -119,8 +139,9 @@ async def list_all_questions(
     owner: str | None = None,
     owner_user_id: uuid.UUID | None = None,
     status: QuestionStatus | None = None,
-) -> list[GlobalQuestionOut]:
-    """US-2105: list questions across the workspace with optional filters."""
+) -> GlobalQuestionList:
+    """US-2105: list questions across the workspace with optional filters (at most 500,
+    unresolved and overdue first; ``truncated`` says more matched)."""
     return await service.list_all_questions(
         db,
         project_id=project_id,

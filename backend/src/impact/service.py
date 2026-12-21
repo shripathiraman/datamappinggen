@@ -18,7 +18,7 @@ from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
 from src.projects.exceptions import FlowNotFound
 from src.projects.models import Flow, FlowNode, Project
-from src.questions.constants import QuestionStatus
+from src.questions.constants import UNRESOLVED_STATUS_VALUES
 from src.questions.models import Question
 
 IMPACT_SHEET = "Impact report"
@@ -59,7 +59,7 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
         select(Question.id)
         .where(
             Question.mapping_id == Mapping.id,
-            Question.status == QuestionStatus.OPEN.value,
+            Question.status.in_(UNRESOLVED_STATUS_VALUES),
         )
         .correlate(Mapping)
         .exists()

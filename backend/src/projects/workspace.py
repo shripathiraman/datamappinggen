@@ -9,8 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalogue.models import Dataset, Field, System
 from src.mappings import queries
-from src.mappings.constants import TransformType
-from src.mappings.models import Mapping, MappingSource
+from src.mappings.models import Mapping
 from src.projects import sample_data
 from src.projects.constants import FlowStatus
 from src.projects.flows import completeness
@@ -24,7 +23,7 @@ from src.projects.schemas import (
     WorkspaceScenarioFlow,
     WorkspaceSummary,
 )
-from src.questions.constants import QuestionStatus
+from src.questions.constants import UNRESOLVED_STATUS_VALUES
 from src.questions.models import Question
 
 
@@ -69,12 +68,8 @@ async def get_workspace_summary(db: AsyncSession, *, is_admin: bool) -> Workspac
 
     field_totals = await queries.field_counts(db, dataset_ids)
 
-    # Bulk hop counts across all flows (matching queries.hop_counts leaf-field semantics).
-    not_needed_expr = Mapping.transform_type == TransformType.NOT_NEEDED.value
-    has_source = select(MappingSource.mapping_id).where(MappingSource.mapping_id == Mapping.id)
-    mapped_expr = ~not_needed_expr & (
-        (Mapping.transform_type != TransformType.DIRECT.value) | has_source.exists()
-    )
+    # Bulk hop counts across all flows, same conditions as queries.hop_counts (US-2104).
+    mapped_expr, not_needed_expr = queries.hop_count_exprs()
     hop_rows = (
         await db.execute(
             select(
@@ -98,7 +93,7 @@ async def get_workspace_summary(db: AsyncSession, *, is_admin: bool) -> Workspac
         await db.execute(
             select(Mapping.flow_id, func.count())
             .join(Question, Question.mapping_id == Mapping.id)
-            .where(Question.status == QuestionStatus.OPEN.value)
+            .where(Question.status.in_(UNRESOLVED_STATUS_VALUES))
             .group_by(Mapping.flow_id)
         )
     ).all()
@@ -107,7 +102,7 @@ async def get_workspace_summary(db: AsyncSession, *, is_admin: bool) -> Workspac
             select(Question.flow_id, func.count())
             .where(
                 Question.flow_id.is_not(None),
-                Question.status == QuestionStatus.OPEN.value,
+                Question.status.in_(UNRESOLVED_STATUS_VALUES),
             )
             .group_by(Question.flow_id)
         )
@@ -120,7 +115,7 @@ async def get_workspace_summary(db: AsyncSession, *, is_admin: bool) -> Workspac
         await db.scalar(
             select(func.count())
             .select_from(Question)
-            .where(Question.status == QuestionStatus.OPEN.value)
+            .where(Question.status.in_(UNRESOLVED_STATUS_VALUES))
         )
         or 0
     )

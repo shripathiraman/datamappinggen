@@ -3,8 +3,9 @@
 import uuid
 from datetime import UTC, date, datetime
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.audit import AuditActor, load_audit_info
 from src.auth.models import User
@@ -14,10 +15,27 @@ from src.mappings.exceptions import MappingNotFound
 from src.mappings.models import Mapping
 from src.projects.exceptions import FlowNotFound
 from src.projects.models import Flow, FlowNode, Project
-from src.questions.constants import RESOLVED_STATUSES, QuestionStatus, QuestionTargetType
+from src.questions.constants import (
+    MAX_LIST_QUESTIONS,
+    RESOLVED_STATUSES,
+    UNRESOLVED_STATUS_VALUES,
+    UNRESOLVED_STATUSES,
+    QuestionStatus,
+    QuestionTargetType,
+)
 from src.questions.exceptions import InvalidQuestionOwner, QuestionNotFound
 from src.questions.models import Question
-from src.questions.schemas import GlobalQuestionOut, QuestionCreate, QuestionOut, QuestionUpdate
+from src.questions.schemas import (
+    GlobalQuestionList,
+    GlobalQuestionOut,
+    QuestionCreate,
+    QuestionOut,
+    QuestionUpdate,
+)
+
+
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _clean(text: str | None) -> str | None:
@@ -39,7 +57,9 @@ def compute_days_open(
 ) -> int:
     """Whole days a question has been open (frozen once resolved)."""
     ref = now or datetime.now(UTC)
-    end = answered_at if (status != QuestionStatus.OPEN.value and answered_at is not None) else ref
+    end = (
+        answered_at if (status not in UNRESOLVED_STATUS_VALUES and answered_at is not None) else ref
+    )
     asked = asked_at if asked_at.tzinfo is not None else asked_at.replace(tzinfo=UTC)
     end_aware = end if end.tzinfo is not None else end.replace(tzinfo=UTC)
     return max(0, (end_aware - asked).days)
@@ -47,7 +67,7 @@ def compute_days_open(
 
 def is_overdue(status: str, due_date: date | None, today: date | None = None) -> bool:
     """True when an open question is past its due date."""
-    if status != QuestionStatus.OPEN.value or due_date is None:
+    if status not in UNRESOLVED_STATUS_VALUES or due_date is None:
         return False
     return due_date < (today or datetime.now(UTC).date())
 
@@ -69,20 +89,77 @@ async def list_all_questions(
     owner: str | None = None,
     owner_user_id: uuid.UUID | None = None,
     status: QuestionStatus | None = None,
-) -> list[GlobalQuestionOut]:
-    """US-2105: list questions across the workspace with optional filters."""
-    query = select(Question).order_by(*_order_by_open())
+    limit: int = MAX_LIST_QUESTIONS,
+) -> GlobalQuestionList:
+    """US-2105: list questions across the workspace with optional filters, unresolved and
+    overdue first. Filters run in SQL; at most ``limit`` rows come back (``truncated`` says
+    more matched). A dataset or field question belongs to every flow that uses its dataset."""
+    m = aliased(Mapping)
+    fld = aliased(Field)
+    ds = aliased(Dataset)
+    owner_user = aliased(User)
+    eff_flow = func.coalesce(Question.flow_id, m.flow_id)
+    eff_dataset = func.coalesce(Question.dataset_id, fld.dataset_id)
+    query = (
+        select(Question)
+        .outerjoin(m, m.id == Question.mapping_id)
+        .outerjoin(fld, fld.id == func.coalesce(Question.field_id, m.target_field_id))
+        .outerjoin(ds, ds.id == eff_dataset)
+        .outerjoin(owner_user, owner_user.id == Question.owner_user_id)
+    )
     if status is not None:
         query = query.where(Question.status == status.value)
     if owner_user_id is not None:
         query = query.where(Question.owner_user_id == owner_user_id)
+    if system_id is not None:
+        query = query.where(ds.system_id == system_id)
+    if flow_id is not None:
+        uses_dataset = (
+            select(FlowNode.id)
+            .where(FlowNode.flow_id == flow_id, FlowNode.dataset_id == eff_dataset)
+            .exists()
+        )
+        query = query.where(or_(eff_flow == flow_id, uses_dataset))
+    if project_id is not None:
+        in_project = (
+            select(Flow.id).where(Flow.id == eff_flow, Flow.project_id == project_id).exists()
+        )
+        dataset_in_project = (
+            select(FlowNode.id)
+            .join(Flow, Flow.id == FlowNode.flow_id)
+            .where(FlowNode.dataset_id == eff_dataset, Flow.project_id == project_id)
+            .exists()
+        )
+        query = query.where(or_(in_project, dataset_in_project))
+    owner_needle = _clean(owner)
+    if owner_needle is not None:
+        if owner_needle.casefold() == "unassigned":
+            query = query.where(Question.owner_user_id.is_(None), Question.owner_text.is_(None))
+        else:
+            pattern = f"%{_escape_like(owner_needle)}%"
+            query = query.where(
+                or_(
+                    owner_user.username.ilike(pattern, escape="\\"),
+                    Question.owner_text.ilike(pattern, escape="\\"),
+                )
+            )
+    unresolved = Question.status.in_(UNRESOLVED_STATUS_VALUES)
+    overdue = unresolved & (Question.due_date < datetime.now(UTC).date())
+    query = query.order_by(
+        case((unresolved, 0), else_=1),
+        case((overdue, 0), else_=1),
+        Question.asked_at.desc(),
+        Question.id,
+    ).limit(limit + 1)
     questions = list(await db.scalars(query))
+    truncated = len(questions) > limit
+    questions = questions[:limit]
     if not questions:
-        return []
+        return GlobalQuestionList(questions=[], truncated=False)
 
     base_outs = await _to_outs(db, questions)
 
-    # Batch-load target context for mapping, flow, hop, dataset, and field targets.
+    # Batch-load the context shown on each row (no filtering here: the query did that).
     mapping_ids = {q.mapping_id for q in questions if q.mapping_id}
     mappings: dict[uuid.UUID, Mapping] = {}
     if mapping_ids:
@@ -110,22 +187,6 @@ async def list_all_questions(
         datasets = {
             d.id: d for d in (await db.scalars(select(Dataset).where(Dataset.id.in_(dataset_ids))))
         }
-
-    # Map datasets -> flows that use them (so filtering by project/flow finds shared questions).
-    ds_to_flow_ids: dict[uuid.UUID, set[uuid.UUID]] = {}
-    if dataset_ids:
-        node_rows = await db.execute(
-            select(FlowNode.dataset_id, FlowNode.flow_id).where(
-                FlowNode.dataset_id.in_(dataset_ids)
-            )
-        )
-        for ds_id, fl_id in node_rows.all():
-            if ds_id is not None:
-                ds_to_flow_ids.setdefault(ds_id, set()).add(fl_id)
-                if fl_id not in flows:
-                    flow_obj = await db.get(Flow, fl_id)
-                    if flow_obj is not None:
-                        flows[fl_id] = flow_obj
 
     project_ids = {f.project_id for f in flows.values()}
     projects: dict[uuid.UUID, Project] = {}
@@ -155,7 +216,6 @@ async def list_all_questions(
             ).all()
         }
 
-    owner_needle = _clean(owner)
     results: list[GlobalQuestionOut] = []
     for q, out in zip(questions, base_outs, strict=True):
         m = mappings.get(q.mapping_id) if q.mapping_id else None
@@ -167,32 +227,6 @@ async def list_all_questions(
         ds = datasets.get(ds_id) if ds_id else None
         sys_obj = systems.get(ds.system_id) if ds else None
         proj = projects.get(fl.project_id) if fl else None
-
-        related_flows: set[uuid.UUID] = set()
-        if fl_id is not None:
-            related_flows.add(fl_id)
-        if ds_id is not None:
-            related_flows |= ds_to_flow_ids.get(ds_id, set())
-
-        if flow_id is not None and flow_id not in related_flows:
-            continue
-        if project_id is not None:
-            related_projects = {flows[fid].project_id for fid in related_flows if fid in flows}
-            if project_id not in related_projects:
-                continue
-        if system_id is not None and (ds is None or ds.system_id != system_id):
-            continue
-        if owner_needle is not None:
-            lower = owner_needle.casefold()
-            if lower == "unassigned":
-                if out.owner_user is not None or out.owner_text is not None:
-                    continue
-            else:
-                owner_name = (
-                    out.owner_user.username if out.owner_user else (out.owner_text or "")
-                ).casefold()
-                if lower not in owner_name:
-                    continue
 
         label = out.target_label
         if out.target_type == QuestionTargetType.MAPPING and fld:
@@ -236,14 +270,7 @@ async def list_all_questions(
             )
         )
 
-    results.sort(
-        key=lambda item: (
-            0 if item.status == QuestionStatus.OPEN else 1,
-            0 if item.overdue else 1,
-            -item.asked_at.timestamp(),
-        )
-    )
-    return results
+    return GlobalQuestionList(questions=results, truncated=truncated)
 
 
 async def _resolve_owner(
@@ -299,7 +326,7 @@ async def _to_outs(db: AsyncSession, questions: list[Question]) -> list[Question
 
 
 def _order_by_open():
-    is_open_first = case((Question.status == QuestionStatus.OPEN.value, 0), else_=1)
+    is_open_first = case((Question.status.in_(UNRESOLVED_STATUS_VALUES), 0), else_=1)
     return (is_open_first, Question.asked_at.desc(), Question.id)
 
 
@@ -312,7 +339,7 @@ async def question_counts_for_mappings(
     rows = await db.execute(
         select(
             Question.mapping_id,
-            func.count().filter(Question.status == QuestionStatus.OPEN.value),
+            func.count().filter(Question.status.in_(UNRESOLVED_STATUS_VALUES)),
             func.count(),
         )
         .where(Question.mapping_id.in_(mapping_ids))
@@ -379,6 +406,56 @@ async def create_mapping_question(
 ) -> QuestionOut:
     if await db.get(Mapping, mapping_id) is None:
         raise MappingNotFound()
+    return await _create_question(
+        db,
+        target_type=QuestionTargetType.MAPPING,
+        mapping_id=mapping_id,
+        data=data,
+        actor_id=actor_id,
+    )
+
+
+async def create_row_question(
+    db: AsyncSession,
+    flow_id: uuid.UUID,
+    source_node_id: uuid.UUID,
+    target_node_id: uuid.UUID,
+    target_field_id: uuid.UUID,
+    data: QuestionCreate,
+    actor_id: uuid.UUID,
+) -> QuestionOut:
+    """Ask about a target field of a hop, mapped or not. An unmapped field gets a placeholder
+    row first (the same one a note makes, US-405), so the question has a row to live on."""
+    from src.mappings.schemas import HopSave, MappingRow
+    from src.mappings.service import write_hop
+
+    mapping_id = await db.scalar(
+        select(Mapping.id).where(
+            Mapping.flow_id == flow_id,
+            Mapping.source_node_id == source_node_id,
+            Mapping.target_node_id == target_node_id,
+            Mapping.target_field_id == target_field_id,
+        )
+    )
+    if mapping_id is None:
+        # Checks the hop and that the field is on its target side; keeps the row, adds no
+        # question of its own.
+        await write_hop(
+            db,
+            flow_id,
+            source_node_id,
+            target_node_id,
+            HopSave(rows=[MappingRow(target_field_id=target_field_id, open_question=True)]),
+            question_fallback=None,
+        )
+        mapping_id = await db.scalar(
+            select(Mapping.id).where(
+                Mapping.flow_id == flow_id,
+                Mapping.source_node_id == source_node_id,
+                Mapping.target_node_id == target_node_id,
+                Mapping.target_field_id == target_field_id,
+            )
+        )
     return await _create_question(
         db,
         target_type=QuestionTargetType.MAPPING,
@@ -547,7 +624,8 @@ async def update_question(
     if data.text is not None:
         question.text = data.text
 
-    answer_touched = "answer" in data.model_fields_set
+    # Only a changed answer re-stamps who answered and when: the drawer sends the whole form.
+    answer_touched = "answer" in data.model_fields_set and _clean(data.answer) != question.answer
     if answer_touched:
         question.answer = _clean(data.answer)
         if question.answer is not None:
@@ -562,6 +640,10 @@ async def update_question(
         if data.status in RESOLVED_STATUSES and question.answered_at is None:
             question.answered_by_id = actor_id
             question.answered_at = now
+        elif data.status in UNRESOLVED_STATUSES and question.answer is None:
+            # Reopened with no answer: it is unanswered again, so days open keeps counting.
+            question.answered_by_id = None
+            question.answered_at = None
 
     owner_user_set = "owner_user_id" in data.model_fields_set
     owner_text_set = "owner_text" in data.model_fields_set
