@@ -32,8 +32,10 @@ from src.mappings.schemas import (
     OpenQuestion,
 )
 from src.projects.exceptions import FlowNotFound, NodeNotFound
+from src.projects.hop_notes import write_note
 from src.projects.models import Flow, FlowEdge, FlowNode
 from src.projects.nodes import node_outs
+from src.projects.schemas import HopNotesUpdate
 from src.questions.constants import (
     DEFAULT_QUESTION_TEXT,
     UNRESOLVED_STATUS_VALUES,
@@ -192,6 +194,20 @@ async def get_hop(
         target_fields=target_fields,
         mappings=await _mapping_outs(db, mappings, source_fields, target_fields),
     )
+
+
+async def save_hop_notes(
+    db: AsyncSession,
+    flow_id: uuid.UUID,
+    source_id: uuid.UUID,
+    target_id: uuid.UUID,
+    data: HopNotesUpdate,
+) -> None:
+    """US-2203: set a hop's filter and join note. Its nodes need no dataset for that."""
+    await _hop_nodes(db, flow_id, source_id, target_id, lock=True)
+    changes = {f"{key}_text": value for key, value in data.model_dump(exclude_unset=True).items()}
+    await write_note(db, flow_id, (source_id, target_id), changes)
+    await db.commit()
 
 
 def _name_key(name: str) -> str:

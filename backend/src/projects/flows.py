@@ -12,6 +12,7 @@ from src.audit import load_audit_info
 from src.catalogue.exceptions import DatasetNotFound
 from src.mappings import queries
 from src.mappings.models import Mapping, MappingSource
+from src.projects import hop_notes
 from src.projects.constants import SCENARIO_TEMPLATES
 from src.projects.edges import edge_outs
 from src.projects.exceptions import (
@@ -20,7 +21,7 @@ from src.projects.exceptions import (
     FlowNotFound,
     ProjectNotFound,
 )
-from src.projects.models import Flow, FlowEdge, FlowNode, Project
+from src.projects.models import Flow, FlowEdge, FlowNode, HopNote, Project
 from src.projects.nodes import node_outs
 from src.projects.schemas import (
     EdgeOut,
@@ -97,8 +98,10 @@ async def hop_summaries(
         if edges is not None
         else list(pairwise(nodes))
     )
+    notes = await hop_notes.flow_notes(db, flow_id)
     hops = []
     for s, t in pairs:
+        note = notes.get((s.id, t.id))
         mapped, not_needed = counts.get((s.id, t.id), (0, 0))
         total = None if t.dataset_id is None else totals.get(t.dataset_id, 0)
         hops.append(
@@ -109,6 +112,8 @@ async def hop_summaries(
                 not_needed=not_needed,
                 total=total,
                 percent=completeness(mapped + not_needed, total),
+                filter=note.filter_text if note else None,
+                join=note.join_text if note else None,
             )
         )
     return hops
@@ -255,7 +260,8 @@ def _copy_name(name: str, taken: set[str]) -> str:
 
 async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> Flow:
     """US-305: copies a flow, its nodes (same dataset links) and its mappings (same catalogue
-    fields, sources in order, transform type and rule) into the same or another project.
+    fields, sources in order, transform type and rule) and its hop notes
+    into the same or another project.
 
     The source flow row is locked FOR SHARE, so node and mapping writes (which lock it FOR
     UPDATE) wait and the copy is a consistent snapshot. The copy starts as a draft; its audit
@@ -310,7 +316,17 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
                 source_node_id=node_ids[e.source_node_id],
                 target_node_id=node_ids[e.target_node_id],
                 edge_label=e.edge_label,
-                condition_expr=e.condition_expr,
+            )
+        )
+
+    for note in (await hop_notes.flow_notes(db, source.id)).values():
+        db.add(
+            HopNote(
+                flow_id=copy.id,
+                source_node_id=node_ids[note.source_node_id],
+                target_node_id=node_ids[note.target_node_id],
+                filter_text=note.filter_text,
+                join_text=note.join_text,
             )
         )
 

@@ -139,6 +139,8 @@ async function fakeMappings(page: Page, pattern: string) {
         detail: {
           message: "This change deletes 2 mappings. Confirm to go ahead.",
           mapping_count: 2,
+          note_count: 0,
+          confirm_count: 2,
           mappings: [
             { id: "m1", flow, target_path: "order_id" },
             { id: "m2", flow, target_path: "customer.email" },

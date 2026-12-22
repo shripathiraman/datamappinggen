@@ -6,7 +6,7 @@ from pydantic import Field
 
 from src.audit import AuditInfo
 from src.catalogue.schemas import OptionalText
-from src.projects.constants import FlowStatus, NodeType
+from src.projects.constants import MAX_HOP_NOTE_LENGTH, FlowStatus, NodeType
 from src.schemas import CustomModel, Name
 
 
@@ -129,7 +129,22 @@ class EdgeCreate(CustomModel):
     source_node_id: uuid.UUID
     target_node_id: uuid.UUID
     edge_label: OptionalText = Field(default=None, max_length=128)
-    condition_expr: OptionalText = Field(default=None, max_length=2000)
+    condition_expr: OptionalText = Field(
+        default=None,
+        max_length=MAX_HOP_NOTE_LENGTH,
+        description="The hop's filter (US-2203). Left out when replacing edges: the hop keeps it.",
+    )
+
+
+class HopNotesUpdate(CustomModel):
+    """US-2203: change a hop's filter and join note. Left out: kept. Null or blank clears it."""
+
+    filter: OptionalText = Field(
+        default=None, max_length=MAX_HOP_NOTE_LENGTH, description="Which rows the hop moves"
+    )
+    join: OptionalText = Field(
+        default=None, max_length=MAX_HOP_NOTE_LENGTH, description="How the hop's tables are joined"
+    )
 
 
 class EdgeUpdate(CustomModel):
@@ -178,6 +193,8 @@ class HopSummary(CustomModel):
         description="US-403: (mapped + not_needed) / total, a whole percent rounded down; "
         "null while total is null or 0"
     )
+    filter: str | None = Field(default=None, description="US-2203: which rows the hop moves")
+    join: str | None = Field(default=None, description="US-2203: how its tables are joined")
 
 
 class FlowOut(FlowSummary):

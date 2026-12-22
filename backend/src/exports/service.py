@@ -122,6 +122,8 @@ async def export_flow_xlsx(db: AsyncSession, flow_id: uuid.UUID) -> tuple[bytes,
                     "Not needed",
                     "Total",
                     "Completeness",
+                    "Filter",
+                    "Join",
                 )
             ]
         )
@@ -136,6 +138,8 @@ async def export_flow_xlsx(db: AsyncSession, flow_id: uuid.UUID) -> tuple[bytes,
                     _text_cell(summary, str(h.not_needed)),
                     _text_cell(summary, str(h.total) if h.total is not None else ""),
                     _text_cell(summary, f"{h.percent}%" if h.percent is not None else ""),
+                    _text_cell(summary, h.filter or ""),
+                    _text_cell(summary, h.join or ""),
                 ]
             )
 
@@ -195,6 +199,8 @@ async def export_project_xlsx(db: AsyncSession, project_id: uuid.UUID) -> tuple[
                     "Not needed",
                     "Total",
                     "Completeness",
+                    "Filter",
+                    "Join",
                 )
             ]
         )
@@ -211,6 +217,8 @@ async def export_project_xlsx(db: AsyncSession, project_id: uuid.UUID) -> tuple[
                     _text_cell(summary, str(h.not_needed)),
                     _text_cell(summary, str(h.total) if h.total is not None else ""),
                     _text_cell(summary, f"{h.percent}%" if h.percent is not None else ""),
+                    _text_cell(summary, h.filter or ""),
+                    _text_cell(summary, h.join or ""),
                 ]
             )
 

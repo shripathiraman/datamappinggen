@@ -21,6 +21,7 @@ import {
 import { completeness, flowEdges, selectedHop } from "../api/flows";
 import type { Flow, FlowNode } from "../api/types";
 import { Dialog, useScrollSelectedIntoView } from "./Dialog";
+import { HopNotes, HopNotesForm } from "./HopNotes";
 import { MappingImport } from "./MappingImport";
 import { RowQuestions } from "./RowQuestions";
 import { SensitiveBadge } from "./SensitiveBadge";
@@ -120,19 +121,23 @@ interface SectionProps {
   onCounts?: (targetNodeId: string, mapped: number, notNeeded: number, total: number, sourceNodeId?: string) => void;
   /** Called after each save the server confirmed, so the flow's Open questions list can follow. */
   onSaved?: () => void;
+  /** US-2203: the flow after its hop's notes changed. */
+  onNotes: (f: Flow) => void;
 }
 
 /**
  * US-401: the mapping grid of the selected hop. The hop lives in the URL (`?hop=<target node id>`),
  * so "Open mapping" links and the flow diagram's hops (US-304) land on it.
  */
-export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(function MappingSection({ flow, canWrite, onCounts, onSaved }, headingRef) {
+export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(function MappingSection({ flow, canWrite, onCounts, onSaved, onNotes }, headingRef) {
   const [params] = useSearchParams();
   const selected = selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src"));
   const highlight = params.get("mapping");
   // US-503: import a mappings file into the selected hop; each import reloads the grid.
   const [importing, setImporting] = useState(false);
   const [imports, setImports] = useState(0);
+  const [editingNotes, setEditingNotes] = useState(false);
+  const hop = selected && flow.hops.find((h) => h.source_node_id === selected[0].id && h.target_node_id === selected[1].id);
   const canImport = canWrite && selected !== undefined && selected[0].dataset !== null && selected[1].dataset !== null;
 
   return (
@@ -149,13 +154,38 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
             </span>
           )}
         </h2>
-        {canImport && (
-          <button type="button" className="btn btn--secondary btn--sm" onClick={() => setImporting(true)}>
-            <FileUp aria-hidden size={16} />
-            Import from file
-          </button>
-        )}
+        <div className="actions">
+          {canWrite && hop && (
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => setEditingNotes(true)}>
+              {hop.filter || hop.join ? "Edit filter and join" : "Add filter and join"}
+            </button>
+          )}
+          {canImport && (
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => setImporting(true)}>
+              <FileUp aria-hidden size={16} />
+              Import from file
+            </button>
+          )}
+        </div>
       </div>
+      {hop && <HopNotes hop={hop} />}
+      {selected && hop && (
+        <Dialog
+          open={editingNotes}
+          variant="drawer"
+          title={`Filter and join: ${shortName(selected[0])} to ${shortName(selected[1])}`}
+          onClose={() => setEditingNotes(false)}
+        >
+          <HopNotesForm
+            flowId={flow.id}
+            hop={hop}
+            onSaved={(f) => {
+              setEditingNotes(false);
+              onNotes(f);
+            }}
+          />
+        </Dialog>
+      )}
       {selected && (
         <Dialog open={importing} wide title={`Import mappings: ${shortName(selected[0])} to ${shortName(selected[1])}`} onClose={() => setImporting(false)}>
           <MappingImport

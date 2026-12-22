@@ -41,22 +41,25 @@ export function MappingWarning({
   onCancel: () => void;
 }) {
   const n = detail.mapping_count;
+  const what = [n > 0 && `${n} mapping${n === 1 ? "" : "s"}`, detail.note_count > 0 && "the notes"].filter(Boolean).join(" and ");
   return (
     <div className="alert alert--warn stack stack--tight" role="alert">
       <p>{detail.message}</p>
-      <ul className="blockers" aria-label="Mappings that will be deleted">
-        {detail.mappings.map((m) => (
-          <li key={m.id}>
-            {m.flow.name} → <code>{m.target_path}</code>
-          </li>
-        ))}
-      </ul>
+      {n > 0 && (
+        <ul className="blockers" aria-label="Mappings that will be deleted">
+          {detail.mappings.map((m) => (
+            <li key={m.id}>
+              {m.flow.name} → <code>{m.target_path}</code>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="actions">
         <button type="button" className="btn btn--secondary" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
         <button type="button" className="btn btn--danger" disabled={busy} onClick={onConfirm}>
-          {busy ? "Working…" : `Yes, delete ${n} mapping${n === 1 ? "" : "s"}`}
+          {busy ? "Working…" : `Yes, delete ${what}`}
         </button>
       </div>
     </div>

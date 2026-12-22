@@ -1181,6 +1181,10 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 /* A tall diagram scrolls inside its own box instead of pushing the grid down. */
 .flow-strip__diagram .flow-canvas { max-height: 220px; overflow: auto; }
 .flow-strip__diagram .flow-card__body { gap: 0; padding-block: var(--space-1); line-height: 1.35; }
+.hop-notes { display: grid; gap: var(--space-1); margin: 0; font-size: var(--step--1); }
+.hop-notes > div { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: var(--space-2); }
+.hop-notes dt { font-weight: 600; color: var(--text-2); }
+.hop-notes dd { margin: 0; max-height: 4.5em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); }
 /* Keyboard tips sit beside the grid count and fold open on demand. */
 .grid-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); }
 .grid-summary > p { margin: 0; }

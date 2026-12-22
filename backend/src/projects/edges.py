@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from src.mappings import queries
+from src.projects import hop_notes
 from src.projects.exceptions import (
     EdgeExists,
     EdgeNotFound,
@@ -66,13 +67,15 @@ async def flow_edges(db: AsyncSession, flow_id: uuid.UUID) -> list[FlowEdge]:
 
 async def edge_outs(db: AsyncSession, flow_id: uuid.UUID) -> list[EdgeOut]:
     rows = await flow_edges(db, flow_id)
+    notes = await hop_notes.flow_notes(db, flow_id)
+    filters = {pair: n.filter_text for pair, n in notes.items()}
     return [
         EdgeOut(
             id=e.id,
             source_node_id=e.source_node_id,
             target_node_id=e.target_node_id,
             edge_label=e.edge_label,
-            condition_expr=e.condition_expr,
+            condition_expr=filters.get((e.source_node_id, e.target_node_id)),
         )
         for e in rows
     ]
@@ -104,14 +107,22 @@ def materialise_chain(db: AsyncSession, flow: Flow, order: list[uuid.UUID]) -> N
     flow.branching = True
 
 
-async def _guard_pairs(db: AsyncSession, pairs: set[Pair], confirm: int | None) -> None:
+async def guard_pairs(
+    db: AsyncSession, pairs: set[Pair], confirm: int | None, *, keep_notes: bool = False
+) -> None:
+    """US-303 AC2 / US-2203: refuse unless the caller confirmed exactly the mappings and hop
+    notes this change deletes. ``keep_notes`` is for a change that breaks the mappings of hops
+    that stay (a relinked dataset): their filter and join notes stay too."""
     if not pairs:
         return
     mappings = await queries.mappings_between(db, pairs)
-    if mappings and confirm != len(mappings):
+    notes = 0 if keep_notes else await hop_notes.count_between(db, pairs)
+    if (mappings or notes) and confirm != len(mappings) + notes:
         await db.rollback()
-        raise NodeChangeDropsMappings(mappings)
+        raise NodeChangeDropsMappings(mappings, notes)
     await queries.delete_mappings_between(db, pairs)
+    if not keep_notes:
+        await hop_notes.delete_between(db, pairs)
 
 
 async def add_edge(db: AsyncSession, flow_id: uuid.UUID, data: EdgeCreate) -> FlowEdge:
@@ -141,9 +152,10 @@ async def add_edge(db: AsyncSession, flow_id: uuid.UUID, data: EdgeCreate) -> Fl
         source_node_id=data.source_node_id,
         target_node_id=data.target_node_id,
         edge_label=data.edge_label,
-        condition_expr=data.condition_expr,
     )
     db.add(edge)
+    if data.condition_expr is not None:
+        await hop_notes.write_note(db, flow_id, pair, {"filter_text": data.condition_expr})
     flow.branching = True
     await db.commit()
     return edge
@@ -179,7 +191,7 @@ async def set_edges(
         else set(pairwise(ordered_nodes))
     )
     gone = old_pairs - seen
-    await _guard_pairs(db, gone, confirm)
+    await guard_pairs(db, gone, confirm)
 
     await db.execute(delete(FlowEdge).where(FlowEdge.flow_id == flow_id))
     for item in edges_in:
@@ -189,9 +201,12 @@ async def set_edges(
                 source_node_id=item.source_node_id,
                 target_node_id=item.target_node_id,
                 edge_label=item.edge_label,
-                condition_expr=item.condition_expr,
             )
         )
+        # Left out: the hop keeps its filter, so a relabel or a removal elsewhere never loses it.
+        if "condition_expr" in item.model_fields_set:
+            pair = (item.source_node_id, item.target_node_id)
+            await hop_notes.write_note(db, flow_id, pair, {"filter_text": item.condition_expr})
     # Even an empty list keeps the flow branching: its nodes are then simply unconnected,
     # rather than silently turning back into an implicit chain.
     flow.branching = True
@@ -205,7 +220,7 @@ async def delete_edge(
     edge = await db.get(FlowEdge, edge_id)
     if edge is None or edge.flow_id != flow_id:
         raise EdgeNotFound()
-    await _guard_pairs(db, {(edge.source_node_id, edge.target_node_id)}, confirm)
+    await guard_pairs(db, {(edge.source_node_id, edge.target_node_id)}, confirm)
     await db.delete(edge)
     await db.commit()
 
