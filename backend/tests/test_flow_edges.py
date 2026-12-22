@@ -289,7 +289,7 @@ async def test_branching_flow_export_and_workspace_use_edges(admin: AsyncClient)
     x = await admin.get(f"/api/flows/{flow['id']}/export.xlsx")
     assert x.status_code == 200, x.text
     wb = load_workbook(io.BytesIO(x.content))
-    assert len([n for n in wb.sheetnames if n != "Summary"]) == 3
+    assert len([n for n in wb.sheetnames if n not in ("Unused source fields", "Summary")]) == 3
 
     ws = await admin.get("/api/workspace")
     assert ws.status_code == 200

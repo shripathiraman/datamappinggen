@@ -201,7 +201,11 @@ async def test_dataset_export_has_the_sensitive_column(admin: AsyncClient) -> No
 
 async def _hop_sheets(content: bytes) -> list[list[tuple]]:
     wb = load_workbook(io.BytesIO(content))
-    return [list(wb[n].iter_rows(values_only=True)) for n in wb.sheetnames if n != "Summary"]
+    return [
+        list(wb[n].iter_rows(values_only=True))
+        for n in wb.sheetnames
+        if n not in ("Unused source fields", "Summary")
+    ]
 
 
 async def test_flow_and_project_exports_flag_rows_with_sensitive_data(admin: AsyncClient) -> None:

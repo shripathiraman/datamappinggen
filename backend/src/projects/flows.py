@@ -87,6 +87,7 @@ async def hop_summaries(
     branching flow's edges (possibly empty), or None for a linear flow, whose hops are the
     adjacent ``nodes`` in chain order."""
     counts = await queries.hop_counts(db, flow_id)
+    used = await queries.used_source_counts(db, flow_id)
     totals = await queries.field_counts(db, {n.dataset_id for n in nodes if n.dataset_id})
     by_id = {n.id: n for n in nodes}
     pairs = (
@@ -112,6 +113,9 @@ async def hop_summaries(
                 not_needed=not_needed,
                 total=total,
                 percent=completeness(mapped + not_needed, total),
+                unused_sources=None
+                if s.dataset_id is None
+                else totals.get(s.dataset_id, 0) - used.get((s.id, t.id), 0),
                 filter=note.filter_text if note else None,
                 join=note.join_text if note else None,
             )

@@ -193,6 +193,10 @@ class HopSummary(CustomModel):
         description="US-403: (mapped + not_needed) / total, a whole percent rounded down; "
         "null while total is null or 0"
     )
+    unused_sources: int | None = Field(
+        description="US-2204: leaf source fields no mapping of the hop reads; for information "
+        "only. Null while the source node has no dataset"
+    )
     filter: str | None = Field(default=None, description="US-2203: which rows the hop moves")
     join: str | None = Field(default=None, description="US-2203: how its tables are joined")
 
