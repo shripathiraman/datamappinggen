@@ -58,7 +58,7 @@ test("preview marks rows new, update or error, then import writes only the valid
   const before = await apiCall<{ path: string }[]>(page, "GET", `/datasets/${dataset.id}/fields`);
   expect(before.map((f) => f.path)).toEqual(["id"]);
 
-  await page.getByRole("checkbox", { name: "Show only rows with errors" }).check();
+  await page.getByRole("tab", { name: /^Errors/ }).click();
   await expect(rows).toHaveCount(1);
 
   const scan = await new AxeBuilder({ page }).analyze();

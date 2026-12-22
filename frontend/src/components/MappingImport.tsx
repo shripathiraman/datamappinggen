@@ -1,5 +1,5 @@
 import { Upload } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { errorText } from "../api/client";
 import { MAX_ROWS_SHOWN, mappingImportJobUrl, type ImportJob, type MappingImportResult, type MappingImportRow, type MappingImportStatus } from "../api/imports";
 import { ColumnMapper, type ColumnMapperState } from "./ColumnMapper";
@@ -60,13 +60,15 @@ interface Props {
   onImported: () => void;
   /** US-1803: notifies the parent modal while an import commit is actively running. */
   onCommittingChange?: (committing: boolean) => void;
+  /** US-1804: optional link rendered inside the green completion banner. */
+  completionLink?: ReactNode;
 }
 
 /**
  * US-503: upload a mappings file (template US-501) into this hop, preview what each row will do,
  * then import the valid rows. The file is sent again on import and checked afresh.
  */
-export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = null, onImported, onCommittingChange }: Props) {
+export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = null, onImported, onCommittingChange, completionLink }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [createMissing, setCreateMissing] = useState(false);
   const [result, setResult] = useState<MappingImportResult | null>(null);
@@ -79,7 +81,8 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
     onCommittingChange?.(busy === "import");
     return () => onCommittingChange?.(false);
   }, [busy, onCommittingChange]);
-  const [problemsOnly, setProblemsOnly] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | MappingImportStatus>("all");
+  const [settingStale, setSettingStale] = useState(false);
   const [mapper, setMapper] = useState<ColumnMapperState>({ options: {}, missingRequired: [], isReady: false, isStandard: false });
 
   const onMapperChange = useCallback((state: ColumnMapperState) => {
@@ -90,19 +93,22 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
     setResult(null);
     setJob(null);
     setError(null);
-    setProblemsOnly(false);
+    setStatusFilter("all");
+    setSettingStale(false);
   };
 
   async function send(preview: boolean) {
     if (!file) return;
     setBusy(preview ? "preview" : "import");
     setError(null);
+    if (preview) setSettingStale(false);
     try {
       const options = mapper.isStandard ? undefined : mapper.options;
       const job = await run(mappingImportJobUrl(flowId, sourceNodeId, targetNodeId, preview, createMissing, options), file);
       const r = job.result;
       setJob(job);
       setResult(r);
+      setStatusFilter("all");
       if (!preview) {
         setFile(null);
         if (r && r.counts.new + r.counts.update > 0) onImported();
@@ -122,8 +128,19 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
     void send(true);
   };
 
+  const hasPreview = Boolean(result && !result.committed);
   const writable = result && !result.committed ? result.counts.new + result.counts.update : 0;
-  const rows = result ? (problemsOnly ? result.rows.filter((r) => r.status === "error" || r.status === "skip") : result.rows) : [];
+  const rows = result ? (statusFilter === "all" ? result.rows : result.rows.filter((r) => r.status === statusFilter)) : [];
+  const filterTabs: { key: "all" | MappingImportStatus; label: string; count: number }[] = result
+    ? [
+        { key: "all", label: "All", count: result.rows.length },
+        { key: "new", label: "New", count: result.counts.new },
+        { key: "update", label: "Update", count: result.counts.update },
+        { key: "unchanged", label: "Unchanged", count: result.counts.unchanged },
+        { key: "skip", label: "Skipped", count: result.counts.skip },
+        { key: "error", label: "Errors", count: result.counts.error },
+      ]
+    : [];
 
   return (
     <div className="stack stack--tight">
@@ -149,9 +166,14 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
           checked={createMissing}
           onChange={(e) => {
             setCreateMissing(e.target.checked);
-            if (result && !result.committed) reset();
+            if (result && !result.committed) setSettingStale(true);
           }}
         />
+        {settingStale && (
+          <p className="alert alert--warn" role="status">
+            Setting changed — click <strong>Re-check preview</strong> to refresh row statuses.
+          </p>
+        )}
         {file && (
           <ColumnMapper
             key={`${file.name}:${file.size}:${file.lastModified}`}
@@ -163,8 +185,12 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
           />
         )}
         <div className="actions">
-          <button type="submit" className="btn btn--secondary" disabled={!file || busy !== null || !mapper.isReady}>
-            {busy === "preview" ? "Checking…" : "Preview"}
+          <button
+            type="submit"
+            className={hasPreview ? "btn btn--secondary" : "btn btn--primary"}
+            disabled={!file || busy !== null || !mapper.isReady}
+          >
+            {busy === "preview" ? "Checking…" : hasPreview ? "Re-check preview" : "Preview"}
           </button>
         </div>
       </form>
@@ -179,9 +205,23 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
 
       {result && (
         <div className="stack stack--tight">
-          <div role="status" className={result.committed ? "alert alert--ok" : undefined}>
-            <p className={result.committed ? undefined : "import-summary"}>{summary(result)}</p>
-          </div>
+          {!result.committed ? (
+            <div className="import-commit-bar">
+              <div role="status">
+                <p className="import-summary">{summary(result)}</p>
+                {result.counts.error > 0 && writable > 0 && <p className="muted">Rows with errors are skipped.</p>}
+              </div>
+              <button type="button" className="btn btn--primary" disabled={busy !== null || writable === 0} onClick={() => void send(false)}>
+                <Upload aria-hidden size={18} />
+                {busy === "import" ? "Importing…" : writable === 0 ? "Nothing to import" : `Import ${plural(writable, "row")}`}
+              </button>
+            </div>
+          ) : (
+            <div role="status" className="alert alert--ok">
+              <p>{summary(result)}</p>
+              {completionLink && <p>{completionLink}</p>}
+            </div>
+          )}
 
           {job && <ErrorReportLink job={job} />}
 
@@ -189,15 +229,26 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
             <p className="muted">The file has a header but no rows.</p>
           ) : (
             <>
-              {result.counts.error + result.counts.skip > 0 && (
-                <CheckboxField data-no-dirty="" label="Show only rows with errors or skipped" checked={problemsOnly} onChange={(e) => setProblemsOnly(e.target.checked)} />
-              )}
+              <div className="import-filters" role="tablist" aria-label="Filter rows by status">
+                {filterTabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === tab.key}
+                    className={`import-filter${statusFilter === tab.key ? " is-active" : ""}`}
+                    onClick={() => setStatusFilter(tab.key)}
+                  >
+                    {tab.label} <span className="table__num">{tab.count.toLocaleString("en-US")}</span>
+                  </button>
+                ))}
+              </div>
               <div className="table-wrap">
                 <table className="table import-rows">
                   <caption className="sr-only">{result.committed ? "Import result" : "Import preview"}, one row per row of the file</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Row</th>
+                      <th scope="col" className="table__num">Row</th>
                       <th scope="col">Status</th>
                       <th scope="col">Target</th>
                       <th scope="col">Sources</th>
@@ -208,7 +259,7 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
                   <tbody>
                     {rows.slice(0, MAX_ROWS_SHOWN).map((r) => (
                       <tr key={r.row} className={r.status === "error" ? "import-rows__error" : undefined}>
-                        <td>{r.row}</td>
+                        <td className="table__num">{r.row}</td>
                         <td>
                           <span className={`import-status import-status--${r.status}`}>{STATUS_LABEL[r.status]}</span>
                         </td>
@@ -239,16 +290,6 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
                 </p>
               )}
             </>
-          )}
-
-          {!result.committed && (
-            <div className="actions">
-              {result.counts.error > 0 && writable > 0 && <p className="muted">Rows with errors are skipped.</p>}
-              <button type="button" className="btn btn--primary" disabled={busy !== null || writable === 0} onClick={() => void send(false)}>
-                <Upload aria-hidden size={18} />
-                {busy === "import" ? "Importing…" : writable === 0 ? "Nothing to import" : `Import ${plural(writable, "row")}`}
-              </button>
-            </div>
           )}
         </div>
       )}
