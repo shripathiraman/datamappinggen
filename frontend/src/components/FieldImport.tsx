@@ -1,8 +1,9 @@
 import { Upload } from "lucide-react";
-import { useCallback, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { errorText } from "../api/client";
+import { api, errorText } from "../api/client";
 import { MAX_ROWS_SHOWN, fieldImportJobUrl, type FieldImportResult, type FieldImportRow, type ImportJob, type ImportRowStatus } from "../api/imports";
+import type { Project } from "../api/types";
 import { ColumnMapper, type ColumnMapperState } from "./ColumnMapper";
 import { ErrorReportLink } from "./ErrorReportLink";
 import { CheckboxField } from "./Field";
@@ -75,7 +76,21 @@ export function FieldImport() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"preview" | "import" | null>(null);
   const [errorsOnly, setErrorsOnly] = useState(false);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState<string>("");
+  const projectSelectId = useId();
   const [mapper, setMapper] = useState<ColumnMapperState>({ options: {}, missingRequired: [], isReady: false, isStandard: false });
+
+  useEffect(() => {
+    let active = true;
+    api<Project[]>("/projects").then(
+      (list) => active && setProjects(list),
+      () => active && setProjects([]),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const onMapperChange = useCallback((state: ColumnMapperState) => {
     setMapper(state);
@@ -152,11 +167,31 @@ export function FieldImport() {
             if (result && !result.committed) reset();
           }}
         />
+        {projects.length > 0 && (
+          <div className="field">
+            <label htmlFor={projectSelectId}>Project (for import profiles)</label>
+            <select
+              id={projectSelectId}
+              data-no-dirty=""
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+            >
+              <option value="">Global profiles only</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {file && (
           <ColumnMapper
             key={`${file.name}:${file.size}:${file.lastModified}`}
             kind="fields"
             file={file}
+            projectId={projectId || null}
+            importOptions={{ create_missing: createMissing }}
             onChange={onMapperChange}
           />
         )}

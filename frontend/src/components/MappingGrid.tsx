@@ -162,6 +162,7 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
             flowId={flow.id}
             sourceNodeId={selected[0].id}
             targetNodeId={selected[1].id}
+            projectId={flow.project_id}
             onImported={() => {
               setImports((n) => n + 1);
               onSaved?.();

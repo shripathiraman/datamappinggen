@@ -54,6 +54,7 @@ interface Props {
   flowId: string;
   sourceNodeId: string;
   targetNodeId: string;
+  projectId?: string | null;
   /** Called after an import saved something, so the grid can reload. */
   onImported: () => void;
 }
@@ -62,7 +63,7 @@ interface Props {
  * US-503: upload a mappings file (template US-501) into this hop, preview what each row will do,
  * then import the valid rows. The file is sent again on import and checked afresh.
  */
-export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }: Props) {
+export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = null, onImported }: Props) {
   const fileId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -153,6 +154,8 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, onImported }
             key={`${file.name}:${file.size}:${file.lastModified}`}
             kind="mappings"
             file={file}
+            projectId={projectId}
+            importOptions={{ create_missing: createMissing }}
             onChange={onMapperChange}
           />
         )}

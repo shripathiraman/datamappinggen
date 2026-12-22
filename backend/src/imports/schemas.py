@@ -1,5 +1,7 @@
 import uuid
-from typing import Literal
+from typing import Any, Literal
+
+from pydantic import Field
 
 from src.imports.templates import TemplateKind
 from src.schemas import CustomModel
@@ -110,7 +112,7 @@ class InspectColumnOut(CustomModel):
     normalized: str
     samples: list[str]
     suggested_target: str | None
-    match_kind: Literal["exact", "normalized", "synonym"] | None
+    match_kind: Literal["exact", "normalized", "synonym", "profile"] | None
 
 
 class InspectTargetColumnOut(CustomModel):
@@ -119,7 +121,7 @@ class InspectTargetColumnOut(CustomModel):
 
 
 class ImportInspectOut(CustomModel):
-    """US-1801: inspection metadata returned before previewing a non-standard spreadsheet."""
+    """US-1801/US-1802: inspection metadata returned before previewing a spreadsheet."""
 
     kind: TemplateKind
     format: Literal["xlsx", "csv"]
@@ -129,3 +131,44 @@ class ImportInspectOut(CustomModel):
     columns: list[InspectColumnOut]
     target_columns: list[InspectTargetColumnOut]
     missing_required: list[str]
+    unmatched_headers: list[str] = Field(default_factory=list)
+    profile_id: uuid.UUID | None = None
+
+
+class ImportProfileCreate(CustomModel):
+    """US-1802: create a project-scoped reusable import profile."""
+
+    name: str = Field(min_length=1, max_length=128)
+    import_kind: TemplateKind
+    project_id: uuid.UUID
+    sheet_selector: str | None = Field(default=None, max_length=128)
+    header_row: int = Field(default=1, ge=1)
+    column_map: dict[str, str] = Field(default_factory=dict)
+    defaults: dict[str, Any] = Field(default_factory=dict)
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+class ImportProfileUpdate(CustomModel):
+    """US-1802: update an existing import profile."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    sheet_selector: str | None = Field(default=None, max_length=128)
+    header_row: int | None = Field(default=None, ge=1)
+    column_map: dict[str, str] | None = None
+    defaults: dict[str, Any] | None = None
+    options: dict[str, Any] | None = None
+
+
+class ImportProfileOut(CustomModel):
+    """US-1802: saved project-scoped or global import profile."""
+
+    id: uuid.UUID
+    name: str
+    import_kind: TemplateKind
+    scope: Literal["project", "global"]
+    project_id: uuid.UUID | None
+    sheet_selector: str | None
+    header_row: int
+    column_map: dict[str, str]
+    defaults: dict[str, Any]
+    options: dict[str, Any]
