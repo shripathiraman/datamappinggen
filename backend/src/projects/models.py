@@ -130,10 +130,34 @@ class FlowEdge(AuditMixin, Base):
         ForeignKey("flow_node.id", ondelete="CASCADE")
     )
     edge_label: Mapped[str | None] = mapped_column(String(128))
-    condition_expr: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
         UniqueConstraint("flow_id", "source_node_id", "target_node_id", name="flow_edge_pair_key"),
         Index("flow_edge_flow_id_idx", flow_id),
         CheckConstraint("source_node_id <> target_node_id", name="flow_edge_distinct_nodes"),
+    )
+
+
+class HopNote(AuditMixin, Base):
+    """US-2203: which rows a hop moves (``filter_text``) and how its tables are joined
+    (``join_text``). Keyed by the hop's node pair, like mappings, so linear and branching flows
+    store it the same way; a branching connection's condition is this filter."""
+
+    __tablename__ = "flow_hop_note"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    flow_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("flow.id", ondelete="CASCADE"))
+    source_node_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("flow_node.id", ondelete="CASCADE")
+    )
+    target_node_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("flow_node.id", ondelete="CASCADE")
+    )
+    filter_text: Mapped[str | None] = mapped_column(Text)
+    join_text: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        UniqueConstraint("source_node_id", "target_node_id", name="flow_hop_note_pair_key"),
+        Index("flow_hop_note_flow_id_idx", flow_id),
+        Index("flow_hop_note_target_node_id_idx", target_node_id),
     )

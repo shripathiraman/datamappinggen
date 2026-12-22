@@ -8,7 +8,8 @@ Rules every change here keeps:
 * Mappings join two ADJACENT nodes (PRD: Flow → Nodes → Fields → Mappings between adjacent
   nodes). Any change that ends an adjacency (move, remove, insert between two nodes) or that
   swaps a node's dataset breaks the mappings of those pairs. The caller sees them in a 409 and
-  repeats the call with ``?confirm=<count>`` to go ahead (AC2).
+  repeats the call with ``?confirm=<count>`` to go ahead (AC2). The filter and join notes of a
+  pair that stops being a hop (US-2203) go the same way.
 """
 
 import uuid
@@ -21,13 +22,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalogue.exceptions import DatasetNotFound
 from src.catalogue.models import Dataset, System
-from src.catalogue.schemas import MappingRef
-from src.mappings import queries
-from src.projects.edges import materialise_chain
+from src.projects.edges import guard_pairs, materialise_chain
 from src.projects.exceptions import (
     FlowNotFound,
     InvalidNodeChange,
-    NodeChangeDropsMappings,
     NodeNotFound,
 )
 from src.projects.models import Flow, FlowEdge, FlowNode
@@ -54,16 +52,6 @@ def broken_pairs(
     for node_id in relinked:
         gone |= {p for p in old if node_id in p}
     return gone
-
-
-async def mappings_between(db: AsyncSession, pairs: set[Pair]) -> list[MappingRef]:
-    """Mappings whose source and target node form one of ``pairs`` (E4)."""
-    return await queries.mappings_between(db, pairs)
-
-
-async def delete_mappings_between(db: AsyncSession, pairs: set[Pair]) -> None:
-    """Deletes the mappings of ``pairs`` inside the caller's transaction."""
-    await queries.delete_mappings_between(db, pairs)
 
 
 async def node_outs(db: AsyncSession, flow_id: uuid.UUID) -> list[NodeOut]:
@@ -136,17 +124,6 @@ async def _explicit_edge_pairs(db: AsyncSession, flow_id: uuid.UUID) -> set[Pair
     return {(s, t) for s, t in rows.all()}
 
 
-async def _guard(db: AsyncSession, pairs: set[Pair], confirm: int | None) -> None:
-    """AC2: refuse unless the caller confirmed exactly the mappings this change deletes."""
-    if not pairs:
-        return
-    mappings = await mappings_between(db, pairs)
-    if mappings and confirm != len(mappings):
-        await db.rollback()
-        raise NodeChangeDropsMappings(mappings)
-    await delete_mappings_between(db, pairs)
-
-
 def _renumber(chain: list[FlowNode]) -> None:
     for i, node in enumerate(chain, start=1):
         node.position = i
@@ -186,7 +163,7 @@ async def add_node(
     before = [n.id for n in chain]
     chain.insert(position - 1, node)
     if await _explicit_edge_pairs(db, flow_id) is None:
-        await _guard(db, broken_pairs(before, [n.id for n in chain]), confirm)
+        await guard_pairs(db, broken_pairs(before, [n.id for n in chain]), confirm)
     db.add(node)
     _renumber(chain)
     await _commit(db)
@@ -242,7 +219,7 @@ async def update_node(
         else:
             order = [n.id for n in await _chain(db, flow_id)]
             gone = broken_pairs(order, order, relinked=[node.id])
-        await _guard(db, gone, confirm)
+        await guard_pairs(db, gone, confirm, keep_notes=True)
     for key, value in changes.items():
         setattr(node, key, value.value if key == "node_type" else value)
     await _commit(db)
@@ -261,7 +238,7 @@ async def reorder_nodes(
         )
     before = [n.id for n in chain]
     if await _explicit_edge_pairs(db, flow_id) is None:
-        await _guard(db, broken_pairs(before, data.node_ids), confirm)
+        await guard_pairs(db, broken_pairs(before, data.node_ids), confirm)
     _renumber([by_id[i] for i in data.node_ids])
     await _commit(db)
     return flow_id
@@ -290,7 +267,7 @@ async def delete_node(
         if explicit is not None
         else broken_pairs(before, [n.id for n in chain])
     )
-    await _guard(db, gone, confirm)
+    await guard_pairs(db, gone, confirm)
     await db.delete(node)
     await db.flush()
     _renumber(chain)

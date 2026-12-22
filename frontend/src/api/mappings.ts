@@ -1,6 +1,6 @@
 import { api } from "./client";
 import type { QuestionStatus, QuestionTargetType } from "./questions";
-import type { AuditActor, AuditInfo, FlowNode } from "./types";
+import type { AuditActor, AuditInfo, Flow, FlowNode } from "./types";
 
 /** US-401: a field of a hop's source or target dataset. */
 export interface HopField {
@@ -158,6 +158,9 @@ export const hopApi = {
     api<MappingSuggestion[]>(`${hopPath(flowId, sourceId, targetId)}/suggestions`),
   save: (flowId: string, sourceId: string, targetId: string, rows: MappingRow[]) =>
     api<Hop>(`${hopPath(flowId, sourceId, targetId)}/mappings`, { method: "PUT", body: { rows } }),
+  /** US-2203: blank clears a note. */
+  saveNotes: (flowId: string, sourceId: string, targetId: string, notes: { filter: string; join: string }) =>
+    api<Flow>(`${hopPath(flowId, sourceId, targetId)}/notes`, { method: "PATCH", body: notes }),
   openQuestions: (flowId: string) => api<OpenQuestion[]>(`/flows/${flowId}/open-questions`),
 };
 

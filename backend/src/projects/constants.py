@@ -28,3 +28,6 @@ SCENARIO_TEMPLATES: dict[int, tuple[str, tuple[NodeType, ...]]] = {
     5: ("API → API", (NodeType.API, NodeType.API)),
 }
 SCENARIOS = tuple(SCENARIO_TEMPLATES)
+
+# US-2203: a hop's filter and its join note, each.
+MAX_HOP_NOTE_LENGTH = 4000

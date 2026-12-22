@@ -169,11 +169,13 @@ ConfirmMappings = Annotated[
     int | None,
     Query(
         ge=0,
-        description="How many mappings the user agreed to delete with this change "
-        "(from the 409). Must match the current count.",
+        description="How many mappings and hop notes the user agreed to delete with this change "
+        "(``confirm_count`` in the 409). Must match the current count.",
     ),
 ]
-_DROPS = {409: {"description": "The change deletes mappings and confirm isn't their count"}}
+_DROPS = {
+    409: {"description": "The change deletes mappings or hop notes and confirm isn't their count"}
+}
 
 
 @flows_router.post(

@@ -38,7 +38,7 @@ export function useNodeCalls(onFlow: (f: Flow, message: string) => void) {
     error,
     pending,
     run: (call: NodeCall, done: string) => run(call, done),
-    confirm: () => (pending ? run(pending.call, pending.done, pending.detail.mapping_count) : Promise.resolve(false)),
+    confirm: () => (pending ? run(pending.call, pending.done, pending.detail.confirm_count) : Promise.resolve(false)),
     cancel: () => setPending(null),
     clearError: () => setError(null),
   };

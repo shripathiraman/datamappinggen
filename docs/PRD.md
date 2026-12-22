@@ -205,7 +205,8 @@ Approved by Shripathi on 2026-12-22 as an epic with user stories. Building has n
 | **Mapping** | flow_id, source_node_id, target_node_id, target_field_id, source_field_ids[], transform_type (incl. `not_needed`, US-403), rule (the reason when not needed), note, open_question (US-405; a direct row with no sources is kept, unmapped, while it has either) | Only between adjacent nodes |
 | **Connection** | name, engine, host, port, database, username, encrypted secret | See ADR-0003 |
 | **User** | username, password hash, role (`admin`, `editor`, `viewer`) | See ADR-0004 |
-| **FlowEdge** | flow_id, source_node_id, target_node_id, label, condition_expr | Directed hop edge (MVP2); supports `N:1` and `1:N` branching without cycles (ADR-0005) ; `Flow.branching` marks a flow whose hops are its edges |
+| **FlowEdge** | flow_id, source_node_id, target_node_id, label | Directed hop edge (MVP2); supports `N:1` and `1:N` branching without cycles (ADR-0005) ; `Flow.branching` marks a flow whose hops are its edges |
+| **HopNote** | flow_id, source_node_id, target_node_id, filter_text, join_text | US-2203: filter and join note of a hop, in linear and branching flows; a connection's condition (`condition_expr` in the API) is this filter |
 | **HopTransformStep** | flow_id, target_node_id, position, step_type (`join`, `filter`, `aggregate`, `split`), step_spec (`JSONB`), summary | Dataset-level operations executed per hop (MVP2; ADR-0005) |
 | **MappingRule** | project_id (nullable if global), scope (`project`, `global`), name, rule_type (`calculate`, `lookup`, `concat`, `constant`, `expression`, `split`), description | Project-scoped by default; promotable to `global` by admin (MVP2; ADR-0006) |
 | **MappingRuleVersion** | rule_id, version (int), status (`draft`, `published`, `deprecated`), rule_spec (`JSONB`), summary, input_signature, output_signature | Immutable version pinned by `Mapping.rule_version_id` (MVP2; ADR-0006) |

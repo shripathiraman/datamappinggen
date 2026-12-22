@@ -340,6 +340,10 @@ export interface MappingDropDetail {
   message: string;
   mapping_count: number;
   mappings: MappingRef[];
+  /** US-2203: hops whose filter and join notes go too. */
+  note_count: number;
+  /** What `?confirm=` must be: mappings plus notes. */
+  confirm_count: number;
 }
 
 export interface FlowSummary {
@@ -366,6 +370,9 @@ export interface FlowHop {
   total: number | null;
   /** US-403: (mapped + not_needed) / total, whole percent rounded down; null while total is null or 0. */
   percent: number | null;
+  /** US-2203: which rows the hop moves, and how its tables are joined. */
+  filter: string | null;
+  join: string | null;
 }
 
 export interface FlowEdge {

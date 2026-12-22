@@ -62,14 +62,21 @@ class InvalidNodeChange(Conflict):
 class NodeChangeDropsMappings(Conflict):
     """US-303 AC2: moving, removing, inserting next to or relinking a node breaks the mappings
     of the node pairs that stop being adjacent. The caller must confirm how many it saw
-    (``?confirm=<n>``); a count that no longer matches is refused, like a project delete."""
+    (``?confirm=<n>``); a count that no longer matches is refused, like a project delete.
+    US-2203: the filter and join notes of those pairs count too, one per hop."""
 
-    def __init__(self, mappings: list[Any]) -> None:
+    def __init__(self, mappings: list[Any], note_count: int) -> None:
         super().__init__()
-        n = len(mappings)
+        n, k = len(mappings), note_count
+        parts = []
+        if n:
+            parts.append(f"{n} mapping{'s' if n != 1 else ''}")
+        if k:
+            parts.append(f"the filter and join notes of {k} hop{'s' if k != 1 else ''}")
         self.detail = {
-            "message": f"This change deletes {n} mapping{'s' if n != 1 else ''}. "
-            "Confirm to go ahead.",
+            "message": f"This change deletes {' and '.join(parts)}. Confirm to go ahead.",
             "mapping_count": n,
             "mappings": [m.model_dump(mode="json") for m in mappings],
+            "note_count": k,
+            "confirm_count": n + k,
         }

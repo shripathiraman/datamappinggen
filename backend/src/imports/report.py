@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 
 from src.imports.reader import Row, Table
@@ -51,7 +52,8 @@ def error_report(table: Table, errors: dict[int, list[str]]) -> ErrorReport:
 
 
 def _text_cell(ws, value: str, bold: bool = False) -> WriteOnlyCell:
-    cell = WriteOnlyCell(ws, value=value)
+    # Excel refuses control characters, such as the line break Word pastes (\x0b).
+    cell = WriteOnlyCell(ws, value=ILLEGAL_CHARACTERS_RE.sub(" ", value))
     # Always text: a cell such as "=a+b" (an expression rule) must not become a formula,
     # and 007 must stay 007.
     cell.data_type = "s"

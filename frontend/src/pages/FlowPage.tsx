@@ -421,6 +421,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
           canWrite={canWrite}
           onCounts={onCounts}
           onSaved={onMappingSaved}
+          onNotes={(f) => onFlow(f, "Saved the filter and join notes.")}
         />
       )}
 
@@ -790,7 +791,7 @@ function CloneForm({
       <p>
         Copies {flow.nodes.length} node{flow.nodes.length === 1 ? "" : "s"} with
         their datasets and {mappings} mapping{mappings === 1 ? "" : "s"}, with
-        their transformations. The copy uses the same catalogue fields and
+        their transformations, plus the filter and join notes. The copy uses the same catalogue fields and
         starts as a draft.
       </p>
       {error && (
