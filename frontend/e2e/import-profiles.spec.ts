@@ -61,7 +61,7 @@ test("US-1802: save project-scoped import profile, isolate across projects, dete
     "utf8",
   );
   await page.getByLabel("Fields file").setInputFiles({ name: "vendor_v2.csv", mimeType: "text/csv", buffer: driftedFile });
-  await page.getByLabel("Import profile").selectOption(saved!.id);
+  await page.getByLabel("Import profile", { exact: true }).selectOption(saved!.id);
   await expect(page.getByRole("status").filter({ hasText: "Is_PII" })).toBeVisible();
   const mapper = page.getByRole("table", { name: /Map incoming spreadsheet columns/ });
   await expect(mapper.getByRole("row", { name: /AttrCode/ })).toContainText("Profile match");
@@ -84,7 +84,7 @@ test("US-1802: save project-scoped import profile, isolate across projects, dete
   await page.goto("/import");
   await page.getByLabel("Project (for import profiles)").selectOption(projectA.id);
   await page.getByLabel("Fields file").setInputFiles({ name: "vendor_v2.csv", mimeType: "text/csv", buffer: driftedFile });
-  await page.getByLabel("Import profile").selectOption(saved!.id);
+  await page.getByLabel("Import profile", { exact: true }).selectOption(saved!.id);
   await page.getByRole("button", { name: "Promote to Global" }).click();
   await expect(page.getByRole("status").filter({ hasText: `Promoted "${profileName}" to Global.` })).toBeVisible();
 
