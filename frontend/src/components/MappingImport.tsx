@@ -1,10 +1,11 @@
 import { Upload } from "lucide-react";
-import { useCallback, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../api/client";
 import { MAX_ROWS_SHOWN, mappingImportJobUrl, type ImportJob, type MappingImportResult, type MappingImportRow, type MappingImportStatus } from "../api/imports";
 import { ColumnMapper, type ColumnMapperState } from "./ColumnMapper";
 import { ErrorReportLink } from "./ErrorReportLink";
 import { CheckboxField } from "./Field";
+import { FileDropzone } from "./FileDropzone";
 import { ImportProgress } from "./ImportProgress";
 import { useImportJob } from "./useImportJob";
 
@@ -57,15 +58,15 @@ interface Props {
   projectId?: string | null;
   /** Called after an import saved something, so the grid can reload. */
   onImported: () => void;
+  /** US-1803: notifies the parent modal while an import commit is actively running. */
+  onCommittingChange?: (committing: boolean) => void;
 }
 
 /**
  * US-503: upload a mappings file (template US-501) into this hop, preview what each row will do,
  * then import the valid rows. The file is sent again on import and checked afresh.
  */
-export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = null, onImported }: Props) {
-  const fileId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
+export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = null, onImported, onCommittingChange }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [createMissing, setCreateMissing] = useState(false);
   const [result, setResult] = useState<MappingImportResult | null>(null);
@@ -73,6 +74,11 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
   const { run, progress, isUnmounted } = useImportJob<MappingImportResult>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"preview" | "import" | null>(null);
+
+  useEffect(() => {
+    onCommittingChange?.(busy === "import");
+    return () => onCommittingChange?.(false);
+  }, [busy, onCommittingChange]);
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [mapper, setMapper] = useState<ColumnMapperState>({ options: {}, missingRequired: [], isReady: false, isStandard: false });
 
@@ -99,7 +105,6 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
       setResult(r);
       if (!preview) {
         setFile(null);
-        if (inputRef.current) inputRef.current.value = "";
         if (r && r.counts.new + r.counts.update > 0) onImported();
       }
     } catch (e) {
@@ -127,20 +132,18 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
         empty row never removes a saved mapping.
       </p>
       <form className="import-upload" onSubmit={onPreview}>
-        <div className="field">
-          <label htmlFor={fileId}>Mappings file</label>
-          <input
-            id={fileId}
-            ref={inputRef}
-            type="file"
-            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              reset();
-            }}
-          />
-        </div>
+        <FileDropzone
+          label="Mappings file"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          file={file}
+          disabled={busy !== null}
+          onSelect={(next) => {
+            setFile(next);
+            reset();
+          }}
+        />
         <CheckboxField
+          data-no-dirty=""
           label="Create missing fields"
           hint='Adds fields the file names but the datasets lack, with data type "unknown". Leave unticked to report them as errors.'
           checked={createMissing}
@@ -187,7 +190,7 @@ export function MappingImport({ flowId, sourceNodeId, targetNodeId, projectId = 
           ) : (
             <>
               {result.counts.error + result.counts.skip > 0 && (
-                <CheckboxField label="Show only rows with errors or skipped" checked={problemsOnly} onChange={(e) => setProblemsOnly(e.target.checked)} />
+                <CheckboxField data-no-dirty="" label="Show only rows with errors or skipped" checked={problemsOnly} onChange={(e) => setProblemsOnly(e.target.checked)} />
               )}
               <div className="table-wrap">
                 <table className="table import-rows">

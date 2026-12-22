@@ -1,5 +1,5 @@
 import { Upload } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api, errorText } from "../api/client";
 import { MAX_ROWS_SHOWN, fieldImportJobUrl, type FieldImportResult, type FieldImportRow, type ImportJob, type ImportRowStatus } from "../api/imports";
@@ -7,6 +7,7 @@ import type { Project } from "../api/types";
 import { ColumnMapper, type ColumnMapperState } from "./ColumnMapper";
 import { ErrorReportLink } from "./ErrorReportLink";
 import { CheckboxField } from "./Field";
+import { FileDropzone } from "./FileDropzone";
 import { ImportProgress } from "./ImportProgress";
 import { useImportJob } from "./useImportJob";
 
@@ -61,13 +62,18 @@ function RowNotes({ row }: { row: FieldImportRow }) {
   );
 }
 
+interface Props {
+  /** When true, rendered inside the centered wide modal (omits duplicate outer heading). */
+  inModal?: boolean;
+  /** US-1803: notifies the parent modal while an import commit is actively running. */
+  onCommittingChange?: (committing: boolean) => void;
+}
+
 /**
  * US-502: upload an Excel or CSV file of catalogue fields, preview what each row will do,
  * then import the valid rows. The file is sent again on import and checked afresh.
  */
-export function FieldImport() {
-  const fileId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
+export function FieldImport({ inModal = false, onCommittingChange }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [createMissing, setCreateMissing] = useState(false);
   const [result, setResult] = useState<FieldImportResult | null>(null);
@@ -75,6 +81,11 @@ export function FieldImport() {
   const { run, progress, isUnmounted } = useImportJob<FieldImportResult>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"preview" | "import" | null>(null);
+
+  useEffect(() => {
+    onCommittingChange?.(busy === "import");
+    return () => onCommittingChange?.(false);
+  }, [busy, onCommittingChange]);
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<string>("");
@@ -114,7 +125,6 @@ export function FieldImport() {
       setResult(job.result);
       if (!preview) {
         setFile(null);
-        if (inputRef.current) inputRef.current.value = "";
       }
     } catch (e) {
       if (isUnmounted(e)) return;
@@ -134,31 +144,24 @@ export function FieldImport() {
   const writable = result && !result.committed ? result.counts.new + result.counts.update : 0;
   const rows = result ? (errorsOnly ? result.rows.filter((r) => r.status === "error") : result.rows) : [];
 
-  return (
-    <section className="import-template" aria-labelledby="field-import">
-      <div>
-        <h2 id="field-import" className="section-title">
-          Import catalogue fields
-        </h2>
-        <p className="muted">
-          Upload a filled-in fields template (.xlsx or .csv, up to 20 MB and 50,000 rows). You see what each row will do before anything is saved, and big files show their progress while they are checked.
-        </p>
-      </div>
+  const content = (
+    <>
+      <p className="muted">
+        Upload a fields file (.xlsx or .csv, up to 20 MB and 50,000 rows). You see what each row will do before anything is saved, and big files show their progress while they are checked.
+      </p>
       <form className="import-upload" onSubmit={onPreview}>
-        <div className="field">
-          <label htmlFor={fileId}>Fields file</label>
-          <input
-            id={fileId}
-            ref={inputRef}
-            type="file"
-            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              reset();
-            }}
-          />
-        </div>
+        <FileDropzone
+          label="Fields file"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          file={file}
+          disabled={busy !== null}
+          onSelect={(next) => {
+            setFile(next);
+            reset();
+          }}
+        />
         <CheckboxField
+          data-no-dirty=""
           label="Create missing systems and datasets"
           hint="Uses the system_kind and dataset_kind columns. Leave unticked to report unknown names as errors."
           checked={createMissing}
@@ -229,7 +232,7 @@ export function FieldImport() {
           ) : (
             <>
               {result.counts.error > 0 && (
-                <CheckboxField label="Show only rows with errors" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
+                <CheckboxField data-no-dirty="" label="Show only rows with errors" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
               )}
               <div className="table-wrap">
                 <table className="table import-rows">
@@ -284,6 +287,16 @@ export function FieldImport() {
           )}
         </div>
       )}
+    </>
+  );
+
+  if (inModal) return <div className="stack stack--tight">{content}</div>;
+  return (
+    <section className="import-template" aria-labelledby="field-import">
+      <h2 id="field-import" className="section-title">
+        Import catalogue fields
+      </h2>
+      {content}
     </section>
   );
 }

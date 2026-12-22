@@ -16,6 +16,8 @@ const csv = (header: string, rows: string[]) => Buffer.from("\uFEFF" + [header, 
 async function openImport(page: Page) {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Import" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Import" })).toBeVisible();
+  await page.getByRole("button", { name: "Import catalogue fields" }).click();
+  await expect(page.getByRole("dialog", { name: "Import catalogue fields" })).toBeVisible();
 }
 
 async function seedDataset(page: Page) {

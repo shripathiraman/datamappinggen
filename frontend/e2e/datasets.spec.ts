@@ -65,6 +65,10 @@ test("US-202: editor edits and deletes a dataset; viewer sees it read-only", asy
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").getByText("Saved Create order.")).toBeVisible();
   await page.keyboard.press("Escape");
+  if (await dialog.isVisible()) {
+    await dialog.getByRole("button", { name: "Discard changes" }).click();
+  }
+  await expect(dialog).toBeHidden();
 
   await page.getByRole("button", { name: "Edit Old feed" }).click();
   dialog = page.getByRole("dialog", { name: "Old feed" });

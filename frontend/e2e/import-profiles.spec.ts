@@ -18,6 +18,7 @@ test("US-1802: save project-scoped import profile, isolate across projects, dete
   const profileName = unique("VendorCRM");
 
   await page.goto("/import");
+  await page.getByRole("button", { name: "Import catalogue fields" }).click();
   await page.getByLabel("Project (for import profiles)").selectOption(projectA.id);
 
   const initialFile = Buffer.from(
@@ -82,6 +83,7 @@ test("US-1802: save project-scoped import profile, isolate across projects, dete
   await signOut(page);
   await signIn(page, ADMIN.username, ADMIN.password);
   await page.goto("/import");
+  await page.getByRole("button", { name: "Import catalogue fields" }).click();
   await page.getByLabel("Project (for import profiles)").selectOption(projectA.id);
   await page.getByLabel("Fields file").setInputFiles({ name: "vendor_v2.csv", mimeType: "text/csv", buffer: driftedFile });
   await page.getByLabel("Import profile", { exact: true }).selectOption(saved!.id);
