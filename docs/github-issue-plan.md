@@ -36,8 +36,8 @@
 | E19 | Workspace command center & onboarding | MVP2 | 1 | [#192](https://github.com/shripathiraman/datamappinggen/issues/192) | Closed |
 | E20 | Works on any screen | MVP2 | 6 | [#203](https://github.com/shripathiraman/datamappinggen/issues/203) | Closed |
 | E21 | Open questions redesign | MVP2 | 8 | [#210](https://github.com/shripathiraman/datamappinggen/issues/210) | Open |
-| E22 | Capture and lineage gaps | MVP2 | 7 | [#226](https://github.com/shripathiraman/datamappinggen/issues/226) | Open |
-| E23 | Lineage diagram | MVP2 | 6 | [#270](https://github.com/shripathiraman/datamappinggen/issues/270) | Open |
+| E22 | Capture and lineage gaps | MVP2 | 8 | [#226](https://github.com/shripathiraman/datamappinggen/issues/226) | Open |
+| E23 | Lineage diagram | MVP2 | 11 | [#270](https://github.com/shripathiraman/datamappinggen/issues/270) | Open |
 
 ## Story issues
 
@@ -143,14 +143,20 @@
 | US-2205 Search inside mapping rules, notes and open questions | E22 Capture and lineage gaps | P1 | MVP2 | [#231](https://github.com/shripathiraman/datamappinggen/issues/231) | Open |
 | US-2206 Lineage Excel download and end-to-end flow view | E22 Capture and lineage gaps | P1 | MVP2 | [#232](https://github.com/shripathiraman/datamappinggen/issues/232) | Open |
 | US-2207 Business name on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#239](https://github.com/shripathiraman/datamappinggen/issues/239) | Open |
+| US-2208 Connect two datasets from the lineage page | E22 Capture and lineage gaps | P2 | Later | [#283](https://github.com/shripathiraman/datamappinggen/issues/283) | Open |
 | US-2301 Lineage for a whole dataset | E23 Lineage diagram | P0 | MVP2 | [#271](https://github.com/shripathiraman/datamappinggen/issues/271) | Open |
 | US-2302 Diagram view with dataset cards | E23 Lineage diagram | P0 | MVP2 | [#272](https://github.com/shripathiraman/datamappinggen/issues/272) | Open |
 | US-2303 Column-to-column lines and path highlight | E23 Lineage diagram | P0 | MVP2 | [#273](https://github.com/shripathiraman/datamappinggen/issues/273) | Open |
 | US-2304 See the rule behind a line | E23 Lineage diagram | P0 | MVP2 | [#274](https://github.com/shripathiraman/datamappinggen/issues/274) | Open |
 | US-2305 Zoom, mini-map and column search | E23 Lineage diagram | P1 | MVP2 | [#275](https://github.com/shripathiraman/datamappinggen/issues/275) | Open |
 | US-2306 Usable on big lineages, by keyboard and on a tablet | E23 Lineage diagram | P1 | MVP2 | [#276](https://github.com/shripathiraman/datamappinggen/issues/276) | Open |
+| US-2307 Lineage page for all flows, a project or a flow | E23 Lineage diagram | P0 | MVP2 | [#278](https://github.com/shripathiraman/datamappinggen/issues/278) | Open |
+| US-2308 Sensitive path, hop labels and layers | E23 Lineage diagram | P1 | MVP2 | [#279](https://github.com/shripathiraman/datamappinggen/issues/279) | Open |
+| US-2309 Side panel for datasets, hops and column traces | E23 Lineage diagram | P1 | MVP2 | [#280](https://github.com/shripathiraman/datamappinggen/issues/280) | Open |
+| US-2310 Depth limit and Focus here | E23 Lineage diagram | P1 | MVP2 | [#281](https://github.com/shripathiraman/datamappinggen/issues/281) | Open |
+| US-2311 Move cards and reset the layout | E23 Lineage diagram | P2 | Later | [#282](https://github.com/shripathiraman/datamappinggen/issues/282) | Open |
 
-**Totals:** 23 epics (E1–E23). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories, all done) and E21 (5 stories) added. Scope check 2026-12-19: E22 (7 stories, incl. US-2207 business name) and US-1504 added. Updated 2026-12-20: E21 expanded to 8 stories (`US-2106` import, `US-2107` impact/sample/clone, `US-2108` Option B legacy flag removal); `US-1504` and `US-2201` synced as Closed. Updated 2026-12-22: E23 Lineage diagram (6 stories) added; other rows were not re-synced.
+**Totals:** 23 epics (E1–E23). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories, all done) and E21 (5 stories) added. Scope check 2026-12-19: E22 (7 stories, incl. US-2207 business name) and US-1504 added. Updated 2026-12-20: E21 expanded to 8 stories (`US-2106` import, `US-2107` impact/sample/clone, `US-2108` Option B legacy flag removal); `US-1504` and `US-2201` synced as Closed. Updated 2026-12-22: E23 Lineage diagram added with 6 stories, then extended to 11 from Shripathi's prototype, and `US-2208` added to E22; other rows were not re-synced.
 
 ## Bug issues
 

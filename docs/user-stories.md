@@ -799,10 +799,18 @@ As a **BA**, I want to give a field a business name next to its technical name s
 - Global and catalogue search match the business name; the catalogue, mapping grid and side panel show it beside the technical name. [API][UI]
 - Flow, dataset, project, impact and lineage Excel exports have a Business name column. [API]
 
+### US-2208 Connect two datasets from the lineage page — P2 (Later)
+Issue [#283](https://github.com/shripathiraman/datamappinggen/issues/283). Depends on US-2307. Kept out of E23, whose pages only read data.
+As a **BA**, I want to connect two datasets from the lineage page so that I can record a missing link where I notice it.
+- Editors and admins have **Connect assets**: pick a source dataset, a target dataset and a project, with an optional flow name and connection label. Viewers don't see it. [API][UI]
+- Columns with matching names are listed as suggestions (US-406). Nothing is mapped until the user confirms each row or the whole list. [API][UI]
+- Creating the connection makes one new draft flow with only the confirmed mappings, and opens it. [API][UI]
+- If a flow already connects the two datasets, the user is told and can open it instead. [API][UI]
+
 ---
 
 ## E23 — Lineage diagram (MVP2)
-Epic issue [#270](https://github.com/shripathiraman/datamappinggen/issues/270). A picture of the lineage the app already records: dataset cards laid out left to right, joined column to column. Read-only, drawn from saved mappings, no database change. Technical choices are in [ADR-0008](adr/0008-lineage-diagram-library.md). Out of scope: owners, tiers, domains, data products, a time filter, and Impact Analysis as a tab here (it has its own page). Build in the order listed.
+Epic issue [#270](https://github.com/shripathiraman/datamappinggen/issues/270). A picture of the lineage the app already records: dataset cards laid out left to right, joined column to column. Read-only, drawn from saved mappings, no database change. The screen is reused from Shripathi's working prototype of this app; see [ADR-0009](adr/0009-reuse-prototype-lineage-screen.md). Out of scope: owners, tiers, domains, data products, a time filter, and Impact Analysis as a tab here (it has its own page). Creating flows from the diagram is US-2208 in E22. Build order: US-2301 to US-2304, US-2307, US-2309, US-2308, US-2310, US-2305, US-2306. US-2311 is Later.
 
 ### US-2301 Lineage for a whole dataset — P0
 Issue [#271](https://github.com/shripathiraman/datamappinggen/issues/271).
@@ -821,6 +829,7 @@ As a **tech lead**, I want to see the datasets in a lineage as cards from left t
 - Each dataset appears once, as a card with its name, system and kind. The starting dataset is marked **Start**, its sources sit to the left and its targets to the right. [UI]
 - A card lists only the columns that take part in this lineage, with a count. Above 15 it shows the first 15 and **Show N more**; **Show all columns** adds the unmapped ones, muted. Nested fields show their full path. [UI]
 - Sensitive and "missing in source" columns show the same badges as in the catalogue. [UI]
+- Before the prototype screen is moved over, its drawing code is tried with 50 datasets and 500 lines. If it can't meet US-2306, React Flow is used instead (ADR-0009). [UI]
 - With no mappings, the page says so and links to the dataset instead of showing an empty canvas. Viewers can use everything here. [UI]
 
 ### US-2303 Column-to-column lines and path highlight — P0
@@ -830,7 +839,7 @@ As a **tech lead**, I want to click a column and see its full path so that I can
 - Clicking a column highlights every column and line upstream and downstream of it and dims the rest. Clicking it again, clicking the background or pressing Escape clears it. [UI]
 - The highlighted column is kept in the URL, so a shared link opens the same picture. [UI]
 - A line to a column hidden behind **Show N more** ends at that row, never at nothing. [UI]
-- A cycle is a dashed line with a **Cycle** label, so its meaning does not rest on colour alone. [UI]
+- A cycle is a dotted line with a **Cycle** label, so its meaning does not rest on colour alone. [UI]
 
 ### US-2304 See the rule behind a line — P0
 Issue [#274](https://github.com/shripathiraman/datamappinggen/issues/274). Depends on US-2303.
@@ -856,3 +865,41 @@ As **any user**, I want the diagram to stay quick and reachable without a mouse 
 - Columns, lines and controls can be reached and used by keyboard with a visible focus ring; the Table view is the full text alternative. [UI]
 - At 768, 1366 and 1920 px the page does not scroll sideways, and it passes the axe check in light and dark themes. [UI]
 - The diagram code loads only when the diagram is opened, so other pages do not get slower. [UI]
+
+### US-2307 Lineage page for all flows, a project or a flow — P0
+Issue [#278](https://github.com/shripathiraman/datamappinggen/issues/278). Depends on US-2303.
+As a **tech lead**, I want a Lineage page in the main menu so that I see how flows connect without first picking a field.
+- Every signed-in user has **Lineage** in the main menu. It opens a page showing all flows as dataset cards, closed to their headers until the user opens the columns. [UI]
+- A **Scope** list narrows the page to one project, one flow, one dataset or one field. The scope is kept in the URL. [API][UI]
+- The flow page has a **Lineage graph** button that opens this page for that flow. [UI]
+- A dataset used by more than one flow appears once, with a **Shared (N flows)** badge. With one flow in scope, hops that belong to other flows are drawn dashed. [API][UI]
+- With no flows yet, the page says so and links to Projects. [UI]
+
+### US-2308 Sensitive path, hop labels and layers — P1
+Issue [#279](https://github.com/shripathiraman/datamappinggen/issues/279). Depends on US-2307.
+As a **tech lead**, I want to switch extra details on and off so that I can read one thing at a time, such as where personal data goes.
+- **Highlight sensitive (PII)** marks every line with a sensitive field at either end in red, with the sensitive badge on the column so the meaning does not rest on colour alone. [UI]
+- Each hop shows its flow name and mapping progress, for example "7/7", using the same completeness rule as the flow page, including open questions. [API][UI]
+- Lines other than `direct` show their transformation type. [UI]
+- A **Layers** menu shows or hides columns, links between flows, transformation labels, progress and the sensitive highlight. The choice is kept while the user stays on the page. [UI]
+
+### US-2309 Side panel for datasets, hops and column traces — P1
+Issue [#280](https://github.com/shripathiraman/datamappinggen/issues/280). Depends on US-2304 and US-2307.
+As a **tech lead**, I want the side panel to explain whatever I click so that I don't have to leave the diagram for details.
+- With nothing selected, the panel shows an overview: number of datasets, hops, shared datasets and mappings, a line legend, and lists of shared datasets and flows that jump to them. [UI]
+- Clicking a dataset shows its flows, the hops before and after it with progress, and its columns, with links to the dataset and its Impact report. [UI]
+- Clicking a hop label shows all its mappings with rules, the fields marked not needed with their reason, the number of open questions, and **Open mapping**. [UI]
+- Clicking a column lists its upstream and downstream steps with hop number, flow and rule, and a **Clear trace** button. [UI]
+
+### US-2310 Depth limit and Focus here — P1
+Issue [#281](https://github.com/shripathiraman/datamappinggen/issues/281). Depends on US-2307.
+As a **tech lead**, I want to limit how far the diagram reaches so that a dataset used everywhere stays readable.
+- With a flow, dataset or field in scope, **Depth** offers 1, 2, 3, 5 or all hops in each direction and is kept in the URL. For all flows or a project it is disabled. [API][UI]
+- When the depth hides further steps, the last card says that more lineage exists. [API][UI]
+- **Focus here** in the dataset panel makes that dataset the scope; the browser's Back button returns to the previous view. [UI]
+
+### US-2311 Move cards and reset the layout — P2 (Later)
+Issue [#282](https://github.com/shripathiraman/datamappinggen/issues/282). Depends on US-2302.
+As **any user**, I want to drag cards so that I can untangle a crowded picture before sharing my screen.
+- Dragging a card moves it and its lines follow. **Reset layout** puts every card back. [UI]
+- Positions are not saved: reloading the page returns to the automatic layout. [UI]
