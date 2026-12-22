@@ -122,6 +122,14 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
   - Provide quick filters for **Side** (`Reads from` / `Writes to`, matching row badges), **Project / Flow**, **Transform type**, and **Open questions only**, synced to URL search params (`side`, `flow`, `transform`, `open`) merged without overwriting `?field=` on `DatasetDetailPage`. Clarify when unique mapping count differs from table row count (same mapping touching both sides).
   - Use directional side badges (`Reads from` / `Writes to`), `.num` (`tabular-nums`) on summary counts, a stable loading skeleton (avoiding bare `<h1>` layout jumps), and an `inline-flex` gap + `overflow-wrap: anywhere` around `source → target` paths in the Mapping column.
 
+## Lineage diagram (E23, planned)
+
+- **Look:** reuse the tokens and card style of the flow diagram (`.flow-card`), so the two diagrams look alike in light and dark themes. React Flow's default styling is overridden, not mixed in.
+- **Card:** dataset name first, system and kind below, then the column rows. The starting dataset has a **Start** badge. Unmapped columns shown by **Show all columns** are muted.
+- **Lines:** `--border-strong` by default, `--accent` on the highlighted path, everything else dimmed. Cycles are dashed and labelled **Cycle**; state never rests on colour alone.
+- **Rule panel:** the standard right-side detail drawer (US-1203), not a pop-up on the canvas.
+- **Page:** `.page--wide`. The diagram pans inside its own box and never makes the page scroll sideways at 768 px or wider.
+
 ## Workspace Command Center (`/`, E19 / US-1901)
 
 - **Role- & state-aware landing layout**: Replace static placeholder text on `/` (`HomePage.tsx`) with a live command center: greeting (`Welcome, {display_name || username}`), role-tailored quick actions (`editor`/`admin` vs. `viewer`), clickable 4-card KPI strip (`.kpi-grid` with `.num` tabular figures), **Continue working** recent flows table (`.table__num`), **Attention needed** queue (open questions, `missing_in_source` schema drift), and interactive 5-scenario template cards.
