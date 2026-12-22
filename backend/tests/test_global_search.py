@@ -146,6 +146,7 @@ async def test_whitespace_query_and_validation(admin: AsyncClient) -> None:
         "datasets": {"items": [], "truncated": False},
         "fields": {"items": [], "truncated": False},
         "flows": {"items": [], "truncated": False},
+        "mappings": {"items": [], "truncated": False},
     }
 
     assert (await admin.get("/api/search")).status_code == 422

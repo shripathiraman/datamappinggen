@@ -140,7 +140,7 @@
 | US-2202 Allowed values on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#228](https://github.com/shripathiraman/datamappinggen/issues/228) | Open |
 | US-2203 Filter and join note on every hop | E22 Capture and lineage gaps | P1 | MVP2 | [#229](https://github.com/shripathiraman/datamappinggen/issues/229) | Closed |
 | US-2204 Source fields not used in a hop | E22 Capture and lineage gaps | P1 | MVP2 | [#230](https://github.com/shripathiraman/datamappinggen/issues/230) | Closed |
-| US-2205 Search inside mapping rules, notes and open questions | E22 Capture and lineage gaps | P1 | MVP2 | [#231](https://github.com/shripathiraman/datamappinggen/issues/231) | Open |
+| US-2205 Search inside mapping rules, notes and open questions | E22 Capture and lineage gaps | P1 | MVP2 | [#231](https://github.com/shripathiraman/datamappinggen/issues/231) | Closed |
 | US-2206 Lineage Excel download and end-to-end flow view | E22 Capture and lineage gaps | P1 | MVP2 | [#232](https://github.com/shripathiraman/datamappinggen/issues/232) | Open |
 | US-2207 Business name on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#239](https://github.com/shripathiraman/datamappinggen/issues/239) | Open |
 | US-2208 Connect two datasets from the lineage page | E22 Capture and lineage gaps | P2 | Later | [#283](https://github.com/shripathiraman/datamappinggen/issues/283) | Open |

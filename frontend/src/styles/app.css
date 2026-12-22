@@ -820,6 +820,7 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 }
 .global-search__item:hover, .global-search__item:focus-visible { background: var(--bg); }
 .global-search__item-main { min-width: 0; overflow-wrap: anywhere; }
+.global-search__snippet { display: block; color: var(--text-2); font-size: 0.78rem; }
 .global-search__meta { color: var(--text-2); font-family: var(--mono); font-size: 0.78rem; white-space: nowrap; }
 .global-search__footer { border-top: 1px solid var(--border); padding: var(--space-2) var(--space-3); }
 .global-search__all {

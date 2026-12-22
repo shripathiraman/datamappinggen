@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from pydantic import Field
 
@@ -52,10 +53,28 @@ class FlowSearchHit(CustomModel):
     description: str | None
 
 
+class MappingSearchHit(CustomModel):
+    """US-2205: one matching text on a mapping row or on a hop."""
+
+    id: uuid.UUID = Field(description="Of the mapping, question or hop note that holds the text")
+    kind: Literal["rule", "note", "question", "filter", "join"]
+    snippet: str = Field(description="The text around the match, on one line")
+    project_name: str
+    flow_id: uuid.UUID
+    flow_name: str
+    source_node_id: uuid.UUID
+    source_name: str
+    target_node_id: uuid.UUID
+    target_name: str
+    mapping_id: uuid.UUID | None = Field(description="Null when the text is about the whole hop")
+    target_path: str | None
+
+
 class GlobalSearchResult(CustomModel):
-    """US-701: grouped search hits across systems, datasets, fields and flows."""
+    """US-701: grouped search hits across systems, datasets, fields, flows and mapping texts."""
 
     systems: SearchGroup[SystemSearchHit] = Field(default_factory=SearchGroup)
     datasets: SearchGroup[DatasetSearchHit] = Field(default_factory=SearchGroup)
     fields: SearchGroup[FieldSearchHit] = Field(default_factory=SearchGroup)
     flows: SearchGroup[FlowSearchHit] = Field(default_factory=SearchGroup)
+    mappings: SearchGroup[MappingSearchHit] = Field(default_factory=SearchGroup)
