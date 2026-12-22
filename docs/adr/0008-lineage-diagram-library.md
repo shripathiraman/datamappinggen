@@ -1,6 +1,6 @@
 # ADR-0008: React Flow for the lineage diagram
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0009](0009-reuse-prototype-lineage-screen.md) on 2026-12-22 (React Flow stays the fallback)
 - **Date:** 2026-12-22
 - **Deciders:** Shripathi
 - **Milestone:** MVP2 (E23)
