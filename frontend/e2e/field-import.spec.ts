@@ -106,7 +106,9 @@ test("viewers don't see the upload", async ({ page }) => {
   await createUser(page, { ...viewer, role: "Viewer" });
   await signOut(page);
   await signIn(page, viewer.username, viewer.password);
-  await openImport(page);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Import" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Import" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Catalogue fields" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import catalogue fields" })).toHaveCount(0);
   await expect(page.getByLabel("Fields file")).toHaveCount(0);
 });
