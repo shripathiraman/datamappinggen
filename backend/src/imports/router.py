@@ -12,8 +12,8 @@ from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.auth.dependencies import CurrentUser, DbSession, Writer
-from src.imports import jobs, report
+from src.auth.dependencies import Admin, CurrentUser, DbSession, Writer
+from src.imports import jobs, profiles, report
 from src.imports.exceptions import (
     CatalogueChangedDuringImport,
     CatalogueChangedDuringPreview,
@@ -24,8 +24,6 @@ from src.imports.exceptions import (
 from src.imports.fields import FieldImporter, ImportOutcome
 from src.imports.mapper import (
     apply_column_map,
-    auto_match_headers,
-    missing_required_columns,
     normalize_header,
     parse_column_map_param,
 )
@@ -37,6 +35,9 @@ from src.imports.schemas import (
     FieldImportRow,
     ImportInspectOut,
     ImportJobOut,
+    ImportProfileCreate,
+    ImportProfileOut,
+    ImportProfileUpdate,
     InspectColumnOut,
     InspectTargetColumnOut,
     MappingImportCounts,
@@ -164,17 +165,32 @@ ColumnMapParam = Annotated[
 async def inspect_import_file(
     request: Request,
     _: Writer,
+    db: DbSession,
     kind: TemplateKind,
     sheet: SheetParam = None,
     header_row: Annotated[int, Query(ge=1)] = 1,
+    profile_id: uuid.UUID | None = None,
 ) -> ImportInspectOut:
-    """US-1801: inspect an uploaded workbook/CSV, return sheets, headers, 3 sample rows, and
-    auto-matched target columns before running preview/validation."""
+    """US-1801/US-1802: inspect an uploaded workbook/CSV, return sheets, headers, 3 sample rows,
+    and auto-matched or saved-profile target columns before running preview/validation."""
+    profile_column_map: dict[str, str] | None = None
+    effective_sheet = sheet
+    effective_header_row = header_row
+    if profile_id is not None:
+        profile = await profiles.get_profile(db, profile_id)
+        profile_column_map = profile.column_map
+        if effective_sheet is None and profile.sheet_selector:
+            effective_sheet = profile.sheet_selector
+        if header_row == 1 and profile.header_row != 1:
+            effective_header_row = profile.header_row
     body = await _read_body(request)
     template = TEMPLATES[kind]
-    info = await asyncio.to_thread(inspect_table, body, template.sheet, sheet, header_row, 3)
-    matches = auto_match_headers(info.headers, kind)
-    mapped_targets = {target for target, _ in matches if target is not None}
+    info = await asyncio.to_thread(
+        inspect_table, body, template.sheet, effective_sheet, effective_header_row, 3
+    )
+    matches, missing, unmatched = profiles.inspect_headers_with_optional_profile(
+        info.headers, kind, profile_column_map
+    )
     columns = [
         InspectColumnOut(
             index=i,
@@ -196,8 +212,59 @@ async def inspect_import_file(
         target_columns=[
             InspectTargetColumnOut(name=c.name, required=c.required) for c in template.columns
         ],
-        missing_required=missing_required_columns(kind, mapped_targets),
+        missing_required=missing,
+        unmatched_headers=unmatched,
+        profile_id=profile_id,
     )
+
+
+# --- US-1802 reusable import profiles ---------------------------------------------------------
+
+
+@router.get("/profiles", response_model=list[ImportProfileOut])
+async def list_import_profiles(
+    _: CurrentUser,
+    db: DbSession,
+    kind: TemplateKind | None = None,
+    project_id: uuid.UUID | None = None,
+) -> list[ImportProfileOut]:
+    """US-1802: list global profiles plus private profiles belonging only to ``project_id``."""
+    rows = await profiles.list_profiles(db, kind=kind, project_id=project_id)
+    return [ImportProfileOut.model_validate(r) for r in rows]
+
+
+@router.post("/profiles", response_model=ImportProfileOut, status_code=201)
+async def create_import_profile(
+    data: ImportProfileCreate, _: Writer, db: DbSession
+) -> ImportProfileOut:
+    """US-1802: save a reusable project-scoped import profile."""
+    row = await profiles.create_profile(db, data)
+    return ImportProfileOut.model_validate(row)
+
+
+@router.patch("/profiles/{profile_id}", response_model=ImportProfileOut)
+async def update_import_profile(
+    profile_id: uuid.UUID, data: ImportProfileUpdate, _: Writer, db: DbSession
+) -> ImportProfileOut:
+    """US-1802: update an existing import profile."""
+    row = await profiles.update_profile(db, profile_id, data)
+    return ImportProfileOut.model_validate(row)
+
+
+@router.delete("/profiles/{profile_id}", status_code=204)
+async def delete_import_profile(profile_id: uuid.UUID, _: Writer, db: DbSession) -> Response:
+    """US-1802: delete an import profile."""
+    await profiles.delete_profile(db, profile_id)
+    return Response(status_code=204)
+
+
+@router.post("/profiles/{profile_id}/promote", response_model=ImportProfileOut)
+async def promote_import_profile(
+    profile_id: uuid.UUID, _: Admin, db: DbSession
+) -> ImportProfileOut:
+    """US-1802: admin-only promotion of a project-scoped import profile to Global."""
+    row = await profiles.promote_profile(db, profile_id)
+    return ImportProfileOut.model_validate(row)
 
 
 async def _read_body(request: Request) -> bytes:

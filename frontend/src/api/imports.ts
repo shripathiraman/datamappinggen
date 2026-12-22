@@ -108,11 +108,44 @@ function appendMappingParams(url: string, options?: ImportMappingOptions): strin
   return qs ? `${url}&${qs}` : url;
 }
 
-export const inspectImportUrl = (kind: TemplateKind, sheet?: string | null, headerRow = 1) => {
+export const inspectImportUrl = (kind: TemplateKind, sheet?: string | null, headerRow = 1, profileId?: string | null) => {
   const params = new URLSearchParams({ kind, header_row: String(headerRow) });
   if (sheet) params.set("sheet", sheet);
+  if (profileId) params.set("profile_id", profileId);
   return `/imports/inspect?${params.toString()}`;
 };
+
+export interface ImportProfile {
+  id: string;
+  name: string;
+  import_kind: TemplateKind;
+  scope: "project" | "global";
+  project_id: string | null;
+  sheet_selector: string | null;
+  header_row: number;
+  column_map: Record<string, string>;
+  defaults: Record<string, unknown>;
+  options: Record<string, unknown>;
+}
+
+export interface ImportProfileCreate {
+  name: string;
+  import_kind: TemplateKind;
+  project_id: string;
+  sheet_selector?: string | null;
+  header_row: number;
+  column_map: Record<string, string>;
+  defaults?: Record<string, unknown>;
+  options?: Record<string, unknown>;
+}
+
+export const importProfilesUrl = (kind: TemplateKind, projectId?: string | null) => {
+  const params = new URLSearchParams({ kind });
+  if (projectId) params.set("project_id", projectId);
+  return `/imports/profiles?${params.toString()}`;
+};
+
+export const promoteImportProfileUrl = (id: string) => `/imports/profiles/${id}/promote`;
 
 export interface InspectColumn {
   index: number;
@@ -120,7 +153,7 @@ export interface InspectColumn {
   normalized: string;
   samples: string[];
   suggested_target: string | null;
-  match_kind: "exact" | "normalized" | "synonym" | null;
+  match_kind: "exact" | "normalized" | "synonym" | "profile" | null;
 }
 
 export interface InspectTargetColumn {
@@ -137,6 +170,8 @@ export interface ImportInspectResult {
   columns: InspectColumn[];
   target_columns: InspectTargetColumn[];
   missing_required: string[];
+  unmatched_headers?: string[];
+  profile_id?: string | null;
 }
 
 export const fieldImportJobUrl = (preview: boolean, createMissing: boolean, options?: ImportMappingOptions) =>

@@ -151,7 +151,7 @@ export function HopMappingImport() {
       )}
       {hop && linked && (
         <>
-          <MappingImport key={hopKey(hop)} flowId={flowId} sourceNodeId={hop[0].id} targetNodeId={hop[1].id} onImported={() => undefined} />
+          <MappingImport key={hopKey(hop)} flowId={flowId} sourceNodeId={hop[0].id} targetNodeId={hop[1].id} projectId={projectId || null} onImported={() => undefined} />
           <p>
             <Link to={hopUrl(flowId, hop[1].id, null, hop[0].id)}>Open this hop's mappings</Link>
           </p>

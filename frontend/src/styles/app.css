@@ -707,10 +707,10 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .import-rows td { vertical-align: top; }
 .import-rows code { word-break: break-all; }
 
-/* US-1801 column mapper */
+/* US-1801/US-1802 column mapper & import profiles */
 .import-upload:has(.column-mapper) { max-width: none; }
 .column-mapper { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); max-width: 100%; }
-.column-mapper__controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.column-mapper__profiles, .column-mapper__save-row, .column-mapper__controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
 .column-mapper__header-row { width: 8rem; }
 .column-mapper__table select { min-width: 11rem; }
 .column-mapper__samples { display: flex; flex-wrap: wrap; gap: var(--space-1); }
