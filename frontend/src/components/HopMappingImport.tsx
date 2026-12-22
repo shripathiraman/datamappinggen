@@ -163,10 +163,8 @@ export function HopMappingImport({ inModal = false, onCommittingChange }: Props)
             projectId={projectId || null}
             onImported={() => undefined}
             onCommittingChange={onCommittingChange}
+            completionLink={<Link to={hopUrl(flowId, hop[1].id, null, hop[0].id)}>Open this hop&apos;s mappings</Link>}
           />
-          <p>
-            <Link to={hopUrl(flowId, hop[1].id, null, hop[0].id)}>Open this hop's mappings</Link>
-          </p>
         </>
       )}
     </>

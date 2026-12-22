@@ -52,9 +52,11 @@ export function ImportPage() {
       )}
 
       {!templates && !error && (
-        <p className="muted" role="status">
-          Loading templates…
-        </p>
+        <div className="import-skeleton stack" role="status" aria-label="Loading templates">
+          <div className="import-skeleton__bar" />
+          <div className="import-skeleton__block" />
+          <div className="import-skeleton__block" />
+        </div>
       )}
       {error && (
         <p className="alert alert--error" role="alert">
@@ -128,7 +130,7 @@ export function ImportPage() {
                         </span>
                       )}
                     </td>
-                    <td>{c.example ? <code>{c.example}</code> : <span className="muted">None</span>}</td>
+                    <td>{c.example ? <code>{c.example}</code> : <span className="muted">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
