@@ -23,6 +23,7 @@ test("US-1801: non-standard Fields CSV on header row 4 auto-matches, shows 3 sam
   await apiCall<Created>(page, "POST", `/systems/${sys.id}/datasets`, { name: "orders", kind: "table" });
 
   await page.goto("/import");
+  await page.getByRole("button", { name: "Import catalogue fields" }).click();
   const file = Buffer.from(
     [
       "Vendor Export v2",

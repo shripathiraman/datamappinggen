@@ -12,11 +12,18 @@ type Loaded<T> = { pick: number } & ({ value: T; error?: undefined } | { value?:
 
 const nodeName = (n: FlowNode) => `${n.position}. ${n.dataset?.name ?? n.node_type}`;
 
+interface Props {
+  /** When true, rendered inside the centered wide modal (omits duplicate outer heading). */
+  inModal?: boolean;
+  /** US-1803: notifies the parent modal while an import commit is actively running. */
+  onCommittingChange?: (committing: boolean) => void;
+}
+
 /**
  * US-503 on the Import page: pick the project, flow and hop a mappings file belongs to, then the
  * same preview and import as the flow page's "Import from file".
  */
-export function HopMappingImport() {
+export function HopMappingImport({ inModal = false, onCommittingChange }: Props) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [projectId, setProjectId] = useState("");
@@ -77,14 +84,9 @@ export function HopMappingImport() {
   const flowsLoading = projectId !== "" && !flowsNow;
   const flowLoading = flowId !== "" && !flowNow;
 
-  return (
-    <section className="import-template" aria-labelledby="mapping-import">
-      <div>
-        <h2 id="mapping-import" className="section-title">
-          Import mappings
-        </h2>
-        <p className="muted">A mappings file fills one hop of one flow. Pick the hop, then upload the file. You see what each row will do before anything is saved.</p>
-      </div>
+  const content = (
+    <>
+      <p className="muted">A mappings file fills one hop of one flow. Pick the hop, then upload the file. You see what each row will do before anything is saved.</p>
       {projectsError && (
         <p className="alert alert--error" role="alert">
           {projectsError}
@@ -98,8 +100,9 @@ export function HopMappingImport() {
           </button>
         </div>
       )}
-      <div className="import-upload">
+      <div className="hop-picker-grid">
         <SelectField
+          data-no-dirty=""
           label="Project"
           value={projectId}
           disabled={!projects}
@@ -119,6 +122,7 @@ export function HopMappingImport() {
           ))}
         </SelectField>
         <SelectField
+          data-no-dirty=""
           label="Flow"
           value={flowId}
           disabled={!flows}
@@ -135,7 +139,7 @@ export function HopMappingImport() {
             </option>
           ))}
         </SelectField>
-        <SelectField label="Hop" value={hopTarget} disabled={!flow || hops.length === 0} onChange={(e) => setHopTarget(e.target.value)}>
+        <SelectField data-no-dirty="" label="Hop" value={hopTarget} disabled={!flow || hops.length === 0} onChange={(e) => setHopTarget(e.target.value)}>
           <option value="">{flowLoading ? "Loading…" : flowNow?.error ? "Couldn't load the flow" : flow && hops.length === 0 ? "This flow has fewer than two nodes" : "Choose a hop"}</option>
           {hops.map((h) => (
             <option key={hopKey(h)} value={hopKey(h)}>
@@ -151,12 +155,30 @@ export function HopMappingImport() {
       )}
       {hop && linked && (
         <>
-          <MappingImport key={hopKey(hop)} flowId={flowId} sourceNodeId={hop[0].id} targetNodeId={hop[1].id} projectId={projectId || null} onImported={() => undefined} />
+          <MappingImport
+            key={hopKey(hop)}
+            flowId={flowId}
+            sourceNodeId={hop[0].id}
+            targetNodeId={hop[1].id}
+            projectId={projectId || null}
+            onImported={() => undefined}
+            onCommittingChange={onCommittingChange}
+          />
           <p>
             <Link to={hopUrl(flowId, hop[1].id, null, hop[0].id)}>Open this hop's mappings</Link>
           </p>
         </>
       )}
+    </>
+  );
+
+  if (inModal) return <div className="stack stack--tight">{content}</div>;
+  return (
+    <section className="import-template" aria-labelledby="mapping-import">
+      <h2 id="mapping-import" className="section-title">
+        Import mappings
+      </h2>
+      {content}
     </section>
   );
 }

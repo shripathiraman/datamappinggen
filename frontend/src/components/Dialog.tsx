@@ -21,6 +21,8 @@ interface Props {
   pagination?: DialogPagination;
   /** Optional key that resets the dirty-form snapshot when the displayed record changes. */
   recordKey?: string | number | null;
+  /** US-1803: when true (e.g. an import commit is in flight), block accidental dismissal. */
+  preventClose?: boolean;
 }
 
 type PendingAction = "close" | "prev" | "next" | null;
@@ -138,6 +140,7 @@ export function Dialog({
   wide = false,
   pagination,
   recordKey,
+  preventClose = false,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -187,12 +190,13 @@ export function Dialog({
   }, [open]);
 
   const requestClose = useCallback(() => {
+    if (preventClose) return;
     if (isDirty()) {
       setConfirmState({ action: "close", key: effectiveKey });
       return;
     }
     onClose();
-  }, [effectiveKey, isDirty, onClose]);
+  }, [effectiveKey, isDirty, onClose, preventClose]);
 
   const requestStep = useCallback(
     (dir: "prev" | "next") => {
@@ -220,6 +224,10 @@ export function Dialog({
   }
 
   function handleCancel(e: SyntheticEvent<HTMLDialogElement>) {
+    if (preventClose) {
+      e.preventDefault();
+      return;
+    }
     if (isDirty()) {
       e.preventDefault();
       setConfirmState({ action: "close", key: effectiveKey });
@@ -288,7 +296,7 @@ export function Dialog({
               </button>
             </div>
           )}
-          <button type="button" className="btn btn--ghost btn--icon" onClick={requestClose} aria-label="Close">
+          <button type="button" className="btn btn--ghost btn--icon" onClick={requestClose} disabled={preventClose} aria-label="Close">
             <X aria-hidden size={18} />
           </button>
         </div>

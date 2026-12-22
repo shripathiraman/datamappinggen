@@ -139,7 +139,8 @@ test("US-503: the Import page imports a mappings file after picking project, flo
   const { flow } = await seedFlow(page);
   const project = await apiCall<{ project_id: string; project_name: string }>(page, "GET", `/flows/${flow.id}`);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Import" }).click();
-  const section = page.getByRole("region", { name: "Import mappings" });
+  await page.getByRole("button", { name: "Import mappings for one hop" }).click();
+  const section = page.getByRole("dialog", { name: "Import mappings" });
   await expect(section.getByLabel("Mappings file")).toHaveCount(0);
 
   await section.getByLabel("Project").selectOption({ label: project.project_name });
@@ -167,7 +168,8 @@ test("US-503: on the Import page a failed flow load can be retried", async ({ pa
   let fail = true;
   await page.route(`**/api/flows/${flow.id}`, (route) => (fail ? route.fulfill({ status: 500, body: "{}" }) : route.fallback()));
   await page.goto("/import");
-  const section = page.getByRole("region", { name: "Import mappings" });
+  await page.getByRole("button", { name: "Import mappings for one hop" }).click();
+  const section = page.getByRole("dialog", { name: "Import mappings" });
   await section.getByLabel("Project").selectOption({ label: project.project_name });
   await section.getByLabel("Flow").selectOption({ label: "Customers" });
   await expect(section.getByRole("alert")).toBeVisible();

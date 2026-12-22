@@ -716,6 +716,34 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .column-mapper__samples { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .column-mapper__sample { display: inline-block; max-width: 16rem; padding: 1px var(--space-2); font-size: var(--step--1); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* US-1803 modal import dropzone & 3-column hop picker */
+.hop-picker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+@media (max-width: 720px) {
+  .hop-picker-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.file-dropzone {
+  position: relative;
+  display: grid; align-items: center; min-height: 88px; padding: var(--space-4);
+  border: 1.5px dashed var(--border-strong); border-radius: var(--radius);
+  background: var(--surface-2); color: var(--text);
+  transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+}
+.file-dropzone.is-dragging { border-color: var(--accent); background: var(--accent-wash); }
+.file-dropzone.has-file { border-style: solid; border-color: var(--border); }
+.file-dropzone__input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; cursor: pointer;
+}
+.file-dropzone.has-file .file-dropzone__input { pointer-events: none; }
+.file-dropzone__prompt { display: grid; justify-items: center; gap: var(--space-1); text-align: center; pointer-events: none; }
+.file-dropzone__browse {
+  pointer-events: auto; background: none; border: 0; padding: 0;
+  color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.file-dropzone__selected { display: flex; align-items: center; gap: var(--space-3); position: relative; z-index: 1; }
+.file-dropzone__meta { display: grid; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.alert--info { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); padding: var(--space-3) var(--space-4); border-radius: var(--radius); }
+
 /* US-504 background import progress and error report */
 .import-progress { display: grid; gap: var(--space-1); max-width: 60ch; }
 .import-progress progress { inline-size: 100%; block-size: 8px; accent-color: var(--accent); }
