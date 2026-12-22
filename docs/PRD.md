@@ -106,6 +106,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E20 | Works on any screen (done 2026-12-19) | MVP2 | US-2001 – US-2006 |
 | E21 | Open questions redesign | MVP2 | US-2101 – US-2108 |
 | E22 | Capture and lineage gaps | MVP2 | US-2201 – US-2207 |
+| E23 | Lineage diagram | MVP2 | US-2301 – US-2306 |
 
 ## Scope
 
@@ -171,6 +172,15 @@ Shripathi's four needs for v1: every data point captured, proper mapping, search
 - **E22 Capture and lineage gaps (`#226`):** sensitive (PII) flag, allowed values, filter and join note on every hop, unused source fields, search inside mapping rules and notes, lineage Excel download with an end-to-end flow view, business name per field (US-2207, `#239`). Built while the first real project is mapped, before E9.
 - **US-1504 (`#233`):** documented backup and restore in the README, needed before real project data goes in.
 - **Discovery phase:** means both getting structures in (schema and API discovery, built) and a **project-start checklist** (interfaces, owners, scope, sign-off). The checklist is planned for MVP3; no issue yet.
+
+### Scope — MVP2 Extension: Lineage diagram (`E23`, 2026-12-22)
+
+Approved by Shripathi on 2026-12-22 as an epic with user stories. Building has not started.
+
+- **[Certain] In scope (`#270`):** a Diagram / Table switch on the lineage page, dataset cards laid out left to right, column-to-column lines, full-path highlight, the rule behind each line, lineage for a whole dataset, zoom, mini-map and column search.
+- **[Certain] Out of scope:** owners, tiers, domains, data products, a time filter, and Impact Analysis as a tab here. The four-core-needs boundary above still holds: lineage comes only from saved mappings.
+- **[Certain] Technical choice:** React Flow (MIT) as one new frontend dependency, no database change. See [ADR-0008](adr/0008-lineage-diagram-library.md).
+- **[Likely] Timing:** recommended after the first real project is mapped end to end, because the picture is only as good as the mappings behind it. Not decided yet (open question 6), so the build order above is unchanged.
 
 ### Future Considerations
 
@@ -267,6 +277,12 @@ Shripathi's four needs for v1: every data point captured, proper mapping, search
 - FR-40: The Workspace landing page (`/`) displays live workspace summary metrics, the 5 most recently updated flows with completeness progress, an attention queue for unresolved blockers, and role-appropriate quick actions (`editor`/`admin` vs. `viewer`), plus a brand home link on the left rail logo (`/`).
 - FR-41: The Admin Sample Data card on `/` is controlled by `DMG_ENABLE_SAMPLE_DATA` (default `true`), tracks `blueharbor_loaded` and `self_sample_loaded` independently, requires a confirmation `<Dialog>` before destructive removal, and automatically collapses into a bottom utility strip once at least one non-sample project exists.
 
+#### Lineage diagram (E23, MVP2)
+- FR-42: For any dataset, users see the upstream and downstream lineage of all its fields in one request, with the same cycle handling as field lineage (FR-24).
+- FR-43: The lineage page offers a Diagram and a Table view. The diagram shows each dataset once, as a card listing the columns that take part, with sources to the left and targets to the right.
+- FR-44: Mapped columns are joined by lines. Clicking a column highlights its full upstream and downstream path; clicking a line shows the project, flow, hop, transformation and rule, and opens the mapping.
+- FR-45: Users can zoom, fit the diagram to the screen, use a mini-map and find a column by name. The Table view is the full text alternative.
+
 ### User Experience
 
 - [Certain] UI follows the **ui-ux-pro-max** skill (nextlevelbuilder/ui-ux-pro-max-skill) and Anthropic's **frontend-design** skill.
@@ -304,7 +320,7 @@ Shripathi's four needs for v1: every data point captured, proper mapping, search
 ### Data Requirements
 - [Likely] Scale target for MVP1: 50 systems, 2,000 datasets, 100,000 fields, 500 flows, 50,000 mappings on one laptop.
 - Search responds in < 1 s at that scale (Postgres full-text + trigram index).
-- Lineage for one field returns in < 2 s up to 10 hops.
+- Lineage for one field returns in < 2 s up to 10 hops. Lineage for a dataset with 200 mapped fields meets the same limit (US-2301).
 - Backups: documented `pg_dump` backup and restore in the [README](../README.md#back-up-and-restore-us-1504) (US-1504); data lives in a named Docker volume.
 - Credentials encrypted with a key supplied by environment variable. See [ADR-0003](adr/0003-credential-storage.md).
 
@@ -376,7 +392,7 @@ Dates are not committed. Order of delivery:
 | M2 Speed | E5, E8, E6 (Postgres) | Round trip Excel import → edit → export |
 | M3 Insight | E7, US-603 | Impact question answered in < 1 min on seeded data |
 | **MVP1 release** | M0–M3 | Baselines measured; first of the 5 scenario projects started |
-| **MVP2** | E20 (done), E22, E9, E21, E10 (re-planned 2026-12-19) | Usable at 768–1920 px; PII, hop filters and lineage export in place; running on shared server with SSO; open questions owned and answered in the app; versioning and approvals |
+| **MVP2** | E20 (done), E22, E9, E21, E10 (re-planned 2026-12-19); E23 lineage diagram, timing open | Usable at 768–1920 px; PII, hop filters and lineage export in place; running on shared server with SSO; open questions owned and answered in the app; versioning and approvals |
 
 ## Open Questions
 
@@ -387,6 +403,7 @@ Dates are not committed. Order of delivery:
 | 3 | Do we need a `viewer` role in MVP1? | Shripathi | **Resolved 2026-12-12:** yes, roles are admin, editor, viewer |
 | 4 | Which 5 real projects (one per scenario) will we map in the first month? | Shripathi | Open. [Sample projects](sample-projects.md) are placeholders until then |
 | 5 | Should OpenAPI / JSON Schema import come in MVP2? | Shripathi | **Resolved 2026-12-12:** MVP1 (US-606) |
+| 6 | When do we build the lineage diagram (E23): now, or after the first real project is mapped? | Shripathi | Open. Recommended: after the first real project |
 
 ## Appendix
 
@@ -399,6 +416,7 @@ Dates are not committed. Order of delivery:
 - [ADR-0005 Complex flow graph and transform steps](adr/0005-complex-flow-graph-and-transform-steps.md)
 - [ADR-0006 Reusable rules, lookups, and versioning](adr/0006-reusable-rules-lookups-and-versioning.md)
 - [ADR-0007 Flexible import profiles and modal UX](adr/0007-flexible-import-profiles-and-modal-ux.md)
+- [ADR-0008 React Flow for the lineage diagram](adr/0008-lineage-diagram-library.md)
 - [GitHub issue plan](github-issue-plan.md)
 - [Sample projects, one per scenario](sample-projects.md)
 
@@ -415,5 +433,6 @@ Dates are not committed. Order of delivery:
 | 0.9 | 2026-12-19 | Re-plan: E16 (rest), E17, E18 deferred to Later; added E20 Works on any screen (#203) and E21 Open questions redesign (#210); phones out of scope; open question = not mapped; order E20 → E9 → E21 → E10 |
 | 1.0 | 2026-12-19 | Scope check against the four core needs: E20 done; added E22 Capture and lineage gaps (#226, US-2201 – US-2206) and US-1504 backup and restore (#233); OpenMetadata-style features out of scope; project-start checklist planned for MVP3; order E20 → E22 → E9 → E21 → E10 |
 | 1.2 | 2026-12-20 | Added E21 impact & cleanup stories: US-2106 (#242, import), US-2107 (#243, impact/sample/clone), and US-2108 (#244, remove legacy `mapping.open_question` flag after Option A rollout) |
+| 1.3 | 2026-12-22 | Added E23 Lineage diagram (#270, US-2301 – US-2306, FR-42–FR-45, ADR-0008); build timing is open question 6 |
 | 1.1 | 2026-12-19 | Added US-2207 Business name on a field (#239) to E22, the glossary-lite step from the OpenMetadata comparison |
 | 0.8 | 2026-12-18 | US-1601 review: FR-27 now keeps a linear flow's chain when the first connection is added, and specifies the branching flow canvas, Connections checklist and unconnected-node warning |

@@ -798,3 +798,61 @@ As a **BA**, I want to give a field a business name next to its technical name s
 - The field import template and dataset export have a `business_name` column; column absent = keep, empty cell = clear. [API]
 - Global and catalogue search match the business name; the catalogue, mapping grid and side panel show it beside the technical name. [API][UI]
 - Flow, dataset, project, impact and lineage Excel exports have a Business name column. [API]
+
+---
+
+## E23 — Lineage diagram (MVP2)
+Epic issue [#270](https://github.com/shripathiraman/datamappinggen/issues/270). A picture of the lineage the app already records: dataset cards laid out left to right, joined column to column. Read-only, drawn from saved mappings, no database change. Technical choices are in [ADR-0008](adr/0008-lineage-diagram-library.md). Out of scope: owners, tiers, domains, data products, a time filter, and Impact Analysis as a tab here (it has its own page). Build in the order listed.
+
+### US-2301 Lineage for a whole dataset — P0
+Issue [#271](https://github.com/shripathiraman/datamappinggen/issues/271).
+As a **tech lead**, I want lineage for a whole dataset in one request so that I don't have to open every field one by one.
+- Given a dataset, then the lineage API returns the upstream and downstream steps of all its fields, in the same step format as field lineage (US-702): flow, hop, source and target field, transformation and rule. [API]
+- Only columns that connect to this dataset's fields through mappings are followed; other columns of a neighbouring dataset are not pulled in. [API]
+- Every field in the answer carries its nullable, key, sensitive and "missing in source" flags, so cards need no extra request per column. [API]
+- Cycles stop at visited fields and are marked, as in US-702. An unknown dataset answers 404; a dataset with no mappings answers with empty lists. [API]
+- Given a dataset with 200 mapped fields and 10 hops, then the answer arrives in under 2 seconds. Above 2,000 steps the answer is cut and says so. [API]
+
+### US-2302 Diagram view with dataset cards — P0
+Issue [#272](https://github.com/shripathiraman/datamappinggen/issues/272). Depends on US-2301.
+As a **tech lead**, I want to see the datasets in a lineage as cards from left to right so that I understand the journey at a glance.
+- A dataset page has a **Lineage** button that opens the dataset's lineage page; the existing field lineage page shows the same diagram for one field. [UI]
+- Both pages have a **Diagram / Table** switch, open on Diagram, and keep the choice in the URL. The Table view keeps today's upstream and downstream tables. [UI]
+- Each dataset appears once, as a card with its name, system and kind. The starting dataset is marked **Start**, its sources sit to the left and its targets to the right. [UI]
+- A card lists only the columns that take part in this lineage, with a count. Above 15 it shows the first 15 and **Show N more**; **Show all columns** adds the unmapped ones, muted. Nested fields show their full path. [UI]
+- Sensitive and "missing in source" columns show the same badges as in the catalogue. [UI]
+- With no mappings, the page says so and links to the dataset instead of showing an empty canvas. Viewers can use everything here. [UI]
+
+### US-2303 Column-to-column lines and path highlight — P0
+Issue [#273](https://github.com/shripathiraman/datamappinggen/issues/273). Depends on US-2302.
+As a **tech lead**, I want to click a column and see its full path so that I can answer "where does this come from and where does it go?" without reading tables.
+- Each mapped source and target column pair is joined by a line with an arrow. The same pair mapped in several flows is one line with a count. [UI]
+- Clicking a column highlights every column and line upstream and downstream of it and dims the rest. Clicking it again, clicking the background or pressing Escape clears it. [UI]
+- The highlighted column is kept in the URL, so a shared link opens the same picture. [UI]
+- A line to a column hidden behind **Show N more** ends at that row, never at nothing. [UI]
+- A cycle is a dashed line with a **Cycle** label, so its meaning does not rest on colour alone. [UI]
+
+### US-2304 See the rule behind a line — P0
+Issue [#274](https://github.com/shripathiraman/datamappinggen/issues/274). Depends on US-2303.
+As an **engineer**, I want to click a line and read its rule so that I know how the value is made without leaving the diagram.
+- Clicking a line opens the right-side panel with source, target, project, flow, hop, transformation type and rule. [UI]
+- When several mappings share the line, the panel lists each one. [UI]
+- **Open mapping** goes to that row on the flow page; going back returns to the same diagram with the same column highlighted. [UI]
+- A multi-source mapping (for example `concat`) names all its sources in the panel, not only the clicked one. [UI]
+
+### US-2305 Zoom, mini-map and column search — P1
+Issue [#275](https://github.com/shripathiraman/datamappinggen/issues/275). Depends on US-2302.
+As a **tech lead**, I want to move around a large lineage and jump to a column so that I don't get lost in it.
+- The diagram has zoom in, zoom out, the current zoom in percent, and **Fit to screen**. It opens fitted. [UI]
+- A mini-map shows the whole lineage and the visible part, and can be hidden. [UI]
+- **Find a column** matches column and dataset names; picking a result brings its card into view, opens it if the column is hidden, and highlights the column's path. [UI]
+- Scrolling the page past the diagram still works: the wheel zooms only with Ctrl (or Cmd) held. [UI]
+
+### US-2306 Usable on big lineages, by keyboard and on a tablet — P1
+Issue [#276](https://github.com/shripathiraman/datamappinggen/issues/276). Depends on US-2303 and US-2305.
+As **any user**, I want the diagram to stay quick and reachable without a mouse so that it works on real projects and for everyone.
+- Given 50 datasets and 500 lines, then the diagram is drawn within 3 seconds of the answer arriving, and panning stays smooth. [UI]
+- When the API cut the answer, a notice says the lineage is incomplete and suggests starting from a single field. [UI]
+- Columns, lines and controls can be reached and used by keyboard with a visible focus ring; the Table view is the full text alternative. [UI]
+- At 768, 1366 and 1920 px the page does not scroll sideways, and it passes the axe check in light and dark themes. [UI]
+- The diagram code loads only when the diagram is opened, so other pages do not get slower. [UI]
