@@ -49,6 +49,7 @@ _SYNONYMS: dict[TemplateKind, dict[str, tuple[str, ...]]] = {
         "nullable": ("is_nullable", "null", "allow_null", "allows_null", "optional"),
         "is_key": ("key", "pk", "primary_key", "is_pk", "is_primary_key", "key_field"),
         "sensitive": ("pii", "is_pii", "is_sensitive", "personal_data", "confidential"),
+        "business_name": ("business_term", "display_name", "friendly_name"),
         "description": (
             "desc",
             "comment",

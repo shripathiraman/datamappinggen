@@ -175,7 +175,8 @@ export function GlobalSearch() {
                           onClick={() => setOpen(false)}
                         >
                           <span className="global-search__item-main">
-                            {f.system_name} › {f.dataset_name} › <code>{f.path}</code>
+                            {f.system_name} › {f.dataset_name} › <code>{f.path}</code>{" "}
+                            {f.business_name && <span className="business-name">{f.business_name}</span>}
                           </span>
                           <span className="global-search__meta">{f.data_type}</span>
                         </Link>

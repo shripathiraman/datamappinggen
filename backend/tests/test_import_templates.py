@@ -24,6 +24,7 @@ FIELD_COLUMNS = [
     "nullable",
     "is_key",
     "sensitive",
+    "business_name",
     "description",
     "example",
 ]

@@ -317,6 +317,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                               []<span className="sr-only"> array</span>
                             </span>
                           )}
+                          {f.business_name && <span className="business-name">{f.business_name}</span>}
                           {f.is_key && <span className="tag">Key</span>}
                           {f.sensitive && <SensitiveBadge />}
                           {f.missing_in_source && <span className="tag tag--warn">Missing in source</span>}
@@ -531,6 +532,7 @@ interface FieldBody {
   nullable: boolean;
   is_key: boolean;
   sensitive: boolean;
+  business_name: string | null;
   description: string | null;
   example: string | null;
 }
@@ -615,6 +617,7 @@ function FieldForm({
           nullable: f.get("nullable") === "on",
           is_key: f.get("is_key") === "on",
           sensitive: f.get("sensitive") === "on",
+          business_name: text("business_name"),
           description: text("description"),
           example: text("example"),
         }),
@@ -704,6 +707,15 @@ function FieldForm({
         </div>
       </div>
       <TextField
+        label="Business name"
+        name="business_name"
+        maxLength={256}
+        defaultValue={field?.business_name ?? ""}
+        placeholder="e.g. Customer email"
+        hint="Optional. The name business people use."
+        autoComplete="off"
+      />
+      <TextField
         label="Data type"
         name="data_type"
         required
@@ -758,6 +770,7 @@ function FieldForm({
 
 function FieldDetails({ field }: { field: CatalogueField }) {
   const rows: [string, ReactNode][] = [
+    ["Business name", field.business_name ?? "None"],
     ["Type", <code key="t">{typeLabel(field)}</code>],
     ["Nullable", field.nullable ? "Yes" : "No"],
     ["Key", field.is_key ? "Yes" : "No"],

@@ -794,6 +794,12 @@ function FullPath({ hit, fromCatalogue, query }: { hit: SearchHit; fromCatalogue
               <HighlightText text={hit.path} query={query} />
             </code>
           </Link>
+          {hit.business_name && (
+            <span className="business-name">
+              {" "}
+              <HighlightText text={hit.business_name} query={query} />
+            </span>
+          )}
         </>
       )}
     </span>

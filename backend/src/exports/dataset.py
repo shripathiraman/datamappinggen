@@ -33,6 +33,7 @@ def dataset_to_xlsx(system: System, dataset: Dataset, fields: list[Field]) -> by
             "yes" if f.nullable else "no",
             "yes" if f.is_key else "no",
             "yes" if f.sensitive else "no",
+            f.business_name or "",
             f.description or "",
             f.example or "",
         ]

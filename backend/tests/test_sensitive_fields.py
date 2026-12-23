@@ -6,7 +6,7 @@ import json
 from httpx import AsyncClient
 from openpyxl import load_workbook
 
-from src.imports.templates import FIELDS, MAPPINGS, SENSITIVE_COLUMN
+from src.imports.templates import FIELDS, MAPPINGS
 from tests.conftest import LoginAs
 from tests.mapping_fixtures import chain, map_both_hops
 from tests.test_field_import import HEADER, csv_file, fields_of, make_dataset, row, upload
@@ -216,7 +216,7 @@ async def test_flow_and_project_exports_flag_rows_with_sensitive_data(admin: Asy
     await admin.patch(f"/api/fields/{ui['customer.email']}", json={"sensitive": True})
     await admin.patch(f"/api/fields/{db['status']}", json={"sensitive": True})
 
-    header = (*(col.name for col in MAPPINGS.columns), SENSITIVE_COLUMN)
+    header = (*(col.name for col in MAPPINGS.columns), *MAPPINGS.export_only)
     r = await admin.get(f"/api/flows/{c.flow['id']}/export.xlsx")
     assert r.status_code == 200, r.text
     first, second = await _hop_sheets(r.content)

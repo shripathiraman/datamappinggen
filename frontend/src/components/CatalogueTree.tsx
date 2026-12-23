@@ -340,6 +340,11 @@ export function CatalogueTree({
                       query={query}
                     />
                   </code>
+                  {node.field.business_name && (
+                    <span className="business-name">
+                      <HighlightText text={node.field.business_name} query={query} />
+                    </span>
+                  )}
                   {node.field.description && (
                     <span className="cat-row__snippet">{node.field.description}</span>
                   )}

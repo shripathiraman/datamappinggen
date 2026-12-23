@@ -151,7 +151,8 @@ export function SearchPage() {
                   <li key={f.id} className="search-page__row">
                     <Link to={`/datasets/${f.dataset_id}?field=${f.id}`} className="search-page__link">
                       <span className="search-page__title">
-                        {f.system_name} › {f.dataset_name} › <code>{f.path}</code>
+                        {f.system_name} › {f.dataset_name} › <code>{f.path}</code>{" "}
+                        {f.business_name && <span className="business-name">{f.business_name}</span>}
                       </span>
                       <span className="badge">{f.data_type}</span>
                     </Link>

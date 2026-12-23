@@ -30,6 +30,7 @@ README_SHEET = "README"
 # so a fixed report can be uploaded as it is.
 ERROR_COLUMN = "error"
 SENSITIVE_COLUMN = "sensitive"
+BUSINESS_NAME_COLUMN = "business_name"
 
 
 class TemplateKind(StrEnum):
@@ -132,6 +133,12 @@ FIELDS = Template(
             YES_NO,
         ),
         Column(
+            BUSINESS_NAME_COLUMN,
+            False,
+            "The name business people use. Leave the column out to keep what is saved.",
+            "Customer postcode",
+        ),
+        Column(
             "description",
             False,
             "What the field holds, in plain words.",
@@ -188,9 +195,10 @@ MAPPINGS = Template(
             YES_NO,
         ),
     ),
-    # "yes" when the target or any source holds personal or sensitive data. Read-only: the
-    # flag lives on the catalogue field, so importing it back changes nothing.
-    export_only=(SENSITIVE_COLUMN,),
+    # The target's business name, and "yes" when the target or any source holds personal or
+    # sensitive data. Read-only: both live on the catalogue field, so importing them back
+    # changes nothing.
+    export_only=(BUSINESS_NAME_COLUMN, SENSITIVE_COLUMN),
 )
 
 TEMPLATES: dict[TemplateKind, Template] = {t.kind: t for t in (FIELDS, MAPPINGS)}

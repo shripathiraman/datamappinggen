@@ -198,6 +198,8 @@ export function CatalogueSideInspector({
           )}
           {selected.kind === "field" && field && (
             <>
+              <dt>Business name</dt>
+              <dd>{field.business_name ?? <span className="muted">—</span>}</dd>
               <dt>Data type</dt>
               <dd>
                 <code>{formatFieldType(field)}</code>

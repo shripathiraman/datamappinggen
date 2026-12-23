@@ -727,6 +727,11 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
                           </span>
                         )}
                         {f.sensitive && <SensitiveBadge compact />}
+                        {f.business_name && (
+                          <span className="business-name" title={f.business_name}>
+                            {f.business_name}
+                          </span>
+                        )}
                       </span>
                     </th>
                     <td>
@@ -934,6 +939,7 @@ function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending
           <p className="muted">
             <code>{typeLabel(f)}</code> in {hop.target_node.dataset?.name}
           </p>
+          {f.business_name && <p className="business-name">{f.business_name}</p>}
           {f.sensitive && (
             <p>
               <SensitiveBadge />
