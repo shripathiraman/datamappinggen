@@ -171,3 +171,61 @@ async def test_empty_unknown_and_auth(
     for param in ("flow_id", "project_id"):
         r = await admin.get("/api/lineage/graph", params={param: str(uuid.uuid4())})
         assert r.status_code == 404
+
+
+async def test_depth_limits_each_direction_and_says_where_more_is(admin: AsyncClient) -> None:
+    """a -> b -> c -> d -> e, one flow per hop."""
+    sys = await _system(admin, "Depth")
+    datasets = [await _dataset(admin, sys, n) for n in "abcde"]
+    fields = [await _field(admin, d, "x") for d in datasets]
+    project = await _project(admin, "Depth")
+    flows = []
+    for i in range(4):
+        flow, nodes = await _flow_with_datasets(admin, project, f"F{i}", datasets[i : i + 2])
+        await _map(admin, flow, nodes[0], nodes[1], fields[i], fields[i + 1])
+        flows.append(flow)
+
+    async def shown(url: str) -> str:
+        r = await admin.get(url)
+        assert r.status_code == 200, r.text
+        return " ".join(d["name"] + "+" * d["has_more"] for d in r.json()["datasets"])
+
+    for url in (
+        f"/api/datasets/{datasets[2]['id']}/lineage",
+        f"/api/fields/{fields[2]['id']}/lineage",
+    ):
+        assert await shown(url + "?depth=1") == "b+ c d+"
+        assert await shown(url + "?depth=2") == "a b c d e"
+        assert await shown(url) == "a b c d e"
+    graph = f"/api/lineage/graph?flow_id={flows[1]['id']}"  # b -> c
+    assert await shown(graph + "&depth=1") == "a b c d+"
+    assert await shown(graph) == "a b c d e"
+    # A project has no start to count from.
+    assert await shown(f"/api/lineage/graph?project_id={project['id']}&depth=1") == "a b c d e"
+
+    body = (await admin.get(f"/api/datasets/{datasets[2]['id']}/lineage?depth=1")).json()
+    assert [e["hop"] for e in body["upstream"] + body["downstream"]] == [1, 1]
+    assert (await admin.get(graph + "&depth=0")).status_code == 422
+
+
+async def test_depth_does_not_announce_steps_of_a_loop_that_are_shown(admin: AsyncClient) -> None:
+    """a -> b -> a: one hop each way from a shows both hops, so nothing is hidden."""
+    sys = await _system(admin, "Loop")
+    a, b = [await _dataset(admin, sys, n) for n in "ab"]
+    x, y = await _field(admin, a, "x"), await _field(admin, b, "y")
+    project = await _project(admin, "Loop")
+    for name, pair, source, target in (("there", [a, b], x, y), ("back", [b, a], y, x)):
+        flow, nodes = await _flow_with_datasets(admin, project, name, pair)
+        await _map(admin, flow, nodes[0], nodes[1], source, target)
+
+    for url in (
+        f"/api/datasets/{a['id']}/lineage?depth=1",
+        f"/api/fields/{x['id']}/lineage?depth=1",
+        f"/api/lineage/graph?flow_id={flow['id']}&depth=1",
+    ):
+        body = (await admin.get(url)).json()
+        assert [(d["name"], d["has_more"]) for d in body["datasets"]] == [
+            ("a", False),
+            ("b", False),
+        ]
+        assert len(body["hops"]) == 2

@@ -1,6 +1,6 @@
 import uuid
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -182,18 +182,20 @@ async def _traverse(
     *,
     direction: str,
     limit: int | None = None,
-) -> list[RawEdge]:
+    depth: int | None = None,
+) -> tuple[list[RawEdge], list[RawEdge]]:
     """Level-by-level BFS upstream or downstream across all flows, nearest hops first.
 
     Stops at already-visited fields, or after ``limit`` edges. An edge that closes a cycle gets
-    ``is_cycle=True``.
+    ``is_cycle=True``. Also returns the edges just beyond ``depth``.
     """
     visited: set[uuid.UUID] = set(root_field_ids)
     frontier: set[uuid.UUID] = set(root_field_ids)
     edges: list[RawEdge] = []
     seen_edges: set[tuple[uuid.UUID, uuid.UUID, uuid.UUID]] = set()
 
-    for hop in range(1, MAX_LINEAGE_HOPS + 1):
+    # One hop more than asked shows where the lineage goes on.
+    for hop in range(1, (depth or MAX_LINEAGE_HOPS) + (2 if depth else 1)):
         if not frontier or len(edges) == limit:
             break
 
@@ -229,7 +231,24 @@ async def _traverse(
         visited.update(next_frontier)
         frontier = next_frontier
 
-    return mark_cycles(edges, direction)
+    edges = mark_cycles(edges, direction)
+    if depth is None:
+        return edges, []
+    return [e for e in edges if e.hop <= depth], [e for e in edges if e.hop > depth]
+
+
+def _more_from(
+    upstream: list[RawEdge],
+    beyond_up: list[RawEdge],
+    downstream: list[RawEdge],
+    beyond_down: list[RawEdge],
+) -> set[uuid.UUID]:
+    """The fields where the depth hides further steps. In a loop, a step beyond the depth on one
+    side can be in the picture on the other."""
+    shown = {(e.mapping_id, e.source_field_id) for e in (*upstream, *downstream)}
+    ends = [(e, e.target_field_id) for e in beyond_up]
+    ends += [(e, e.source_field_id) for e in beyond_down]
+    return {end for e, end in ends if (e.mapping_id, e.source_field_id) not in shown}
 
 
 def materialize(
@@ -268,10 +287,13 @@ def flow_select() -> Select[Any]:
 
 
 async def get_picture(
-    db: AsyncSession, node_pairs: Iterable[Pair], dataset_ids: Iterable[uuid.UUID] = ()
+    db: AsyncSession,
+    node_pairs: Iterable[Pair],
+    dataset_ids: Iterable[uuid.UUID],
+    more_ids: Collection[uuid.UUID],
 ) -> LineagePicture:
     """US-2309: the hops ``node_pairs`` with their progress, and their datasets plus
-    ``dataset_ids``, each with every flow that uses it."""
+    ``dataset_ids``, each with every flow that uses it. ``more_ids``: datasets with hidden steps."""
     pairs = list(dict.fromkeys(node_pairs))
     nodes = {
         n.id: n
@@ -303,7 +325,10 @@ async def get_picture(
         .where(Dataset.id.in_(dataset_ids))
         .order_by(func.lower(Dataset.name), Dataset.id)
     )
-    datasets = [LineageDataset(**d, flows=used_by[d["id"]]) for d in dataset_rows.mappings()]
+    datasets = [
+        LineageDataset(**d, flows=used_by[d["id"]], has_more=d["id"] in more_ids)
+        for d in dataset_rows.mappings()
+    ]
 
     names = {d.id: d.name for d in datasets}
     flows = {f.id: f for used in used_by.values() for f in used}
@@ -333,7 +358,9 @@ async def get_picture(
     return LineagePicture(datasets=datasets, hops=hops)
 
 
-async def get_field_lineage(db: AsyncSession, field_id: uuid.UUID) -> FieldLineageOut:
+async def get_field_lineage(
+    db: AsyncSession, field_id: uuid.UUID, *, depth: int | None = None
+) -> FieldLineageOut:
     """US-702 / US-705: return upstream and downstream hop-by-hop lineage for ``field_id``
     (aggregating descendant leaf fields when ``field_id`` is a parent object or array)."""
     root_map = await load_fields(db, {field_id})
@@ -345,8 +372,8 @@ async def get_field_lineage(db: AsyncSession, field_id: uuid.UUID) -> FieldLinea
         await field_and_descendant_ids(db, root_field.dataset_id, root_field.path, field_id)
     )
 
-    upstream_raw = await _traverse(db, root_ids, direction="upstream")
-    downstream_raw = await _traverse(db, root_ids, direction="downstream")
+    upstream_raw, beyond_up = await _traverse(db, root_ids, direction="upstream", depth=depth)
+    downstream_raw, beyond_down = await _traverse(db, root_ids, direction="downstream", depth=depth)
 
     needed_ids: set[uuid.UUID] = set()
     for e in (*upstream_raw, *downstream_raw):
@@ -359,7 +386,13 @@ async def get_field_lineage(db: AsyncSession, field_id: uuid.UUID) -> FieldLinea
     downstream = materialize(downstream_raw, fields_map)
 
     picture = await get_picture(
-        db, _node_pairs(upstream_raw, downstream_raw), [root_field.dataset_id]
+        db,
+        _node_pairs(upstream_raw, downstream_raw),
+        [root_field.dataset_id],
+        {
+            fields_map[i].dataset_id
+            for i in _more_from(upstream_raw, beyond_up, downstream_raw, beyond_down)
+        },
     )
     return FieldLineageOut(
         **dict(picture),
@@ -370,7 +403,9 @@ async def get_field_lineage(db: AsyncSession, field_id: uuid.UUID) -> FieldLinea
     )
 
 
-async def get_dataset_lineage(db: AsyncSession, dataset_id: uuid.UUID) -> DatasetLineageOut:
+async def get_dataset_lineage(
+    db: AsyncSession, dataset_id: uuid.UUID, *, depth: int | None = None
+) -> DatasetLineageOut:
     """US-2301: the lineage of all fields of a dataset, cut to its nearest steps when it is huge."""
     dataset = (
         (
@@ -391,9 +426,14 @@ async def get_dataset_lineage(db: AsyncSession, dataset_id: uuid.UUID) -> Datase
 
     # One step more than fits shows that there was more to find.
     limit = MAX_STEPS + 1
-    upstream = await _traverse(db, root_ids, direction="upstream", limit=limit)
-    downstream = await _traverse(db, root_ids, direction="downstream", limit=limit)
+    upstream, beyond_up = await _traverse(
+        db, root_ids, direction="upstream", limit=limit, depth=depth
+    )
+    downstream, beyond_down = await _traverse(
+        db, root_ids, direction="downstream", limit=limit, depth=depth
+    )
     truncated = len(upstream) + len(downstream) > MAX_STEPS
+    more = _more_from(upstream, beyond_up, downstream, beyond_down)
     # Each side keeps at least half, so a long upstream can't hide the downstream.
     upstream = upstream[: max(MAX_STEPS // 2, MAX_STEPS - len(downstream))]
     downstream = downstream[: MAX_STEPS - len(upstream)]
@@ -402,7 +442,9 @@ async def get_dataset_lineage(db: AsyncSession, dataset_id: uuid.UUID) -> Datase
     fields = await load_fields(
         db, {i for e in edges for i in (e.source_field_id, e.target_field_id)}
     )
-    picture = await get_picture(db, _node_pairs(upstream, downstream), [dataset_id])
+    # A field that the limit has cut has no card to say it on.
+    more_ids = {fields[i].dataset_id for i in more if i in fields}
+    picture = await get_picture(db, _node_pairs(upstream, downstream), [dataset_id], more_ids)
     return DatasetLineageOut(
         **dict(picture),
         dataset=LineageDatasetRef.model_validate(dataset),

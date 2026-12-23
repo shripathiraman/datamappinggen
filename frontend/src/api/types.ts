@@ -504,6 +504,8 @@ export interface LineageDataset {
   system_name: string;
   /** All flows that use it, also those outside the picture. */
   flows: FlowRef[];
+  /** US-2310: the chosen depth hides steps that go on from here. */
+  has_more: boolean;
 }
 
 /** A hop between two datasets, with or without mappings. Counts as in FlowHop. */
