@@ -1,20 +1,28 @@
 import uuid
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
 
-from sqlalchemy import select
+from sqlalchemy import ARRAY, Uuid, any_, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from src.catalogue.exceptions import FieldNotFound
+from src.catalogue.exceptions import DatasetNotFound, FieldNotFound
 from src.catalogue.models import Dataset, Field, System
 from src.catalogue.schemas import FlowRef, NodeRef
 from src.catalogue.service import field_and_descendant_ids
-from src.lineage.schemas import FieldLineageOut, LineageFieldRef, LineageHopEdge
+from src.lineage.schemas import (
+    DatasetLineageOut,
+    FieldLineageOut,
+    LineageDatasetRef,
+    LineageFieldRef,
+    LineageHopEdge,
+)
 from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
 from src.projects.models import Flow, FlowNode, Project
 
 MAX_LINEAGE_HOPS = 50
+MAX_DATASET_STEPS = 2_000
 
 
 @dataclass(frozen=True)
@@ -49,8 +57,13 @@ async def _load_fields(
                 Field.path,
                 Field.business_name,
                 Field.data_type,
+                Field.nullable,
+                Field.is_key,
+                Field.sensitive,
+                Field.missing_in_source,
                 Dataset.id.label("dataset_id"),
                 Dataset.name.label("dataset_name"),
+                Dataset.kind.label("dataset_kind"),
                 System.id.label("system_id"),
                 System.name.label("system_name"),
             )
@@ -66,15 +79,47 @@ def _node_display_name(node_type: str, label: str | None, dataset_name: str | No
     return label or dataset_name or node_type.upper()
 
 
+def _mark_cycles(edges: list[_RawEdge], direction: str) -> list[_RawEdge]:
+    """Keep ``is_cycle`` only on edges that lead back to where they came from.
+
+    A field reached by a second route is visited too, but it is not a cycle.
+    """
+    steps = [
+        (e.source_field_id, e.target_field_id)
+        if direction == "downstream"
+        else (e.target_field_id, e.source_field_id)
+        for e in edges
+    ]
+    next_ids: dict[uuid.UUID, set[uuid.UUID]] = defaultdict(set)
+    for from_id, to_id in steps:
+        next_ids[from_id].add(to_id)
+
+    reach: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for edge, (_, to_id) in zip(edges, steps, strict=True):
+        if edge.is_cycle and to_id not in reach:
+            seen, stack = {to_id}, [to_id]
+            while stack:
+                new = next_ids.get(stack.pop(), set()) - seen
+                seen |= new
+                stack.extend(new)
+            reach[to_id] = seen
+    return [
+        replace(e, is_cycle=e.is_cycle and from_id in reach[to_id])
+        for e, (from_id, to_id) in zip(edges, steps, strict=True)
+    ]
+
+
 async def _traverse(
     db: AsyncSession,
     root_field_ids: set[uuid.UUID],
     *,
     direction: str,
+    limit: int | None = None,
 ) -> list[_RawEdge]:
-    """Level-by-level BFS upstream or downstream across all flows.
+    """Level-by-level BFS upstream or downstream across all flows, nearest hops first.
 
-    Stops at already-visited fields and marks those back-edges with ``is_cycle=True``.
+    Stops at already-visited fields, or after ``limit`` edges. An edge that closes a cycle gets
+    ``is_cycle=True``.
     """
     src_node = aliased(FlowNode)
     tgt_node = aliased(FlowNode)
@@ -87,7 +132,7 @@ async def _traverse(
     seen_edges: set[tuple[uuid.UUID, uuid.UUID, uuid.UUID]] = set()
 
     for hop in range(1, MAX_LINEAGE_HOPS + 1):
-        if not frontier:
+        if not frontier or len(edges) == limit:
             break
 
         filter_col = (
@@ -120,8 +165,10 @@ async def _traverse(
             .outerjoin(src_ds, src_ds.id == src_node.dataset_id)
             .join(tgt_node, tgt_node.id == Mapping.target_node_id)
             .outerjoin(tgt_ds, tgt_ds.id == tgt_node.dataset_id)
-            .where(filter_col.in_(frontier))
+            # One array parameter: a big dataset has more fields than a query may have parameters.
+            .where(filter_col == any_(cast(list(frontier), ARRAY(Uuid))))
             .order_by(Flow.name, Mapping.id, MappingSource.position)
+            .limit(None if limit is None else limit - len(edges))
         )
 
         rows = (await db.execute(stmt)).mappings().all()
@@ -167,7 +214,7 @@ async def _traverse(
         visited.update(next_frontier)
         frontier = next_frontier
 
-    return edges
+    return _mark_cycles(edges, direction)
 
 
 def _materialize(
@@ -225,4 +272,45 @@ async def get_field_lineage(db: AsyncSession, field_id: uuid.UUID) -> FieldLinea
         upstream=upstream,
         downstream=downstream,
         has_cycles=any(e.is_cycle for e in (*upstream, *downstream)),
+    )
+
+
+async def get_dataset_lineage(db: AsyncSession, dataset_id: uuid.UUID) -> DatasetLineageOut:
+    """US-2301: the lineage of all fields of a dataset, cut to its nearest steps when it is huge."""
+    dataset = (
+        (
+            await db.execute(
+                select(
+                    Dataset.id, Dataset.name, Dataset.system_id, System.name.label("system_name")
+                )
+                .join(System, System.id == Dataset.system_id)
+                .where(Dataset.id == dataset_id)
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if dataset is None:
+        raise DatasetNotFound()
+    root_ids = set(await db.scalars(select(Field.id).where(Field.dataset_id == dataset_id)))
+
+    # One step more than fits shows that there was more to find.
+    limit = MAX_DATASET_STEPS + 1
+    upstream = await _traverse(db, root_ids, direction="upstream", limit=limit)
+    downstream = await _traverse(db, root_ids, direction="downstream", limit=limit)
+    truncated = len(upstream) + len(downstream) > MAX_DATASET_STEPS
+    # Each side keeps at least half, so a long upstream can't hide the downstream.
+    upstream = upstream[: max(MAX_DATASET_STEPS // 2, MAX_DATASET_STEPS - len(downstream))]
+    downstream = downstream[: MAX_DATASET_STEPS - len(upstream)]
+
+    edges = (*upstream, *downstream)
+    fields = await _load_fields(
+        db, {i for e in edges for i in (e.source_field_id, e.target_field_id)}
+    )
+    return DatasetLineageOut(
+        dataset=LineageDatasetRef.model_validate(dataset),
+        upstream=_materialize(upstream, fields),
+        downstream=_materialize(downstream, fields),
+        has_cycles=any(e.is_cycle for e in edges),
+        truncated=truncated,
     )
