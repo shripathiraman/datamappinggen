@@ -160,11 +160,14 @@ async def global_search(
             Dataset.name.label("dataset_name"),
             System.id.label("system_id"),
             System.name.label("system_name"),
+            Field.business_name,
             Field.description,
         )
         .join(Dataset, Dataset.id == Field.dataset_id)
         .join(System, System.id == Dataset.system_id)
-        .where(_any_contains(pattern, Field.name, Field.path, Field.description))
+        .where(
+            _any_contains(pattern, Field.name, Field.path, Field.description, Field.business_name)
+        )
         .order_by(
             _rank(Field.name, cleaned),
             func.lower(System.name),

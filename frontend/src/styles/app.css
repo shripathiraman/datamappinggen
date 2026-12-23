@@ -1200,6 +1200,10 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 .suggest-bar__list summary { cursor: pointer; padding-block: 6px; }
 .suggest-bar__list ul { margin: var(--space-1) 0 0; }
 
+/* US-2207: a field's business name beside its technical name. */
+.business-name { color: var(--text-2); }
+.mapping-grid .business-name { margin-inline-start: var(--space-2); }
+
 /* US-2201: sensitive (PII) field badge. Same shape as .tag, danger colours so it reads as a caution. */
 .tag--sensitive { display: inline-flex; align-items: center; gap: 3px; color: var(--danger-text); background: var(--danger-wash); border-color: var(--danger); white-space: nowrap; vertical-align: middle; }
 .tag--sensitive-compact { padding: 0 4px; font-size: 11px; line-height: 16px; }

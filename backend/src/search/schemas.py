@@ -41,6 +41,7 @@ class FieldSearchHit(CustomModel):
     dataset_name: str
     system_id: uuid.UUID
     system_name: str
+    business_name: str | None
     description: str | None
 
 

@@ -14,6 +14,8 @@ export interface HopField {
   precision: number | null;
   scale: number | null;
   missing_in_source?: boolean;
+  /** US-2207: the name business people use. */
+  business_name?: string | null;
   /** US-2201: holds personal or sensitive data. */
   sensitive?: boolean;
 }

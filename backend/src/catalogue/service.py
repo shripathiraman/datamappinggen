@@ -775,6 +775,7 @@ async def search_catalogue(
             null_text.label("path"),
             null_text.label("data_type"),
             System.description.label("description"),
+            null_text.label("business_name"),
             literal(False).label("sensitive"),
             _rank(System.name, q).label("rank"),
         )
@@ -798,6 +799,7 @@ async def search_catalogue(
             null_text.label("path"),
             null_text.label("data_type"),
             Dataset.description.label("description"),
+            null_text.label("business_name"),
             literal(False).label("sensitive"),
             _rank(Dataset.name, q).label("rank"),
         ).join(System, System.id == Dataset.system_id)
@@ -826,6 +828,7 @@ async def search_catalogue(
                 Field.path.label("path"),
                 Field.data_type.label("data_type"),
                 Field.description.label("description"),
+                Field.business_name.label("business_name"),
                 Field.sensitive.label("sensitive"),
                 _rank(Field.name, q).label("rank"),
             )
@@ -835,7 +838,11 @@ async def search_catalogue(
         if pattern:
             # The name too: a quoted segment escapes " and \ in the path, so `a"b` is only
             # found verbatim in the name.
-            f = f.where(_any_contains(pattern, Field.name, Field.path, Field.description))
+            f = f.where(
+                _any_contains(
+                    pattern, Field.name, Field.path, Field.description, Field.business_name
+                )
+            )
         if system_kinds:
             f = f.where(System.kind.in_(system_kinds))
         if dataset_kinds:
@@ -984,6 +991,7 @@ async def get_catalogue_tree(
                         nullable=f.nullable,
                         is_key=f.is_key,
                         sensitive=f.sensitive,
+                        business_name=f.business_name,
                         description=f.description,
                         example=f.example,
                         missing_in_source=f.missing_in_source,
@@ -1017,7 +1025,9 @@ async def get_catalogue_tree(
                         continue
                     if sensitive_only and not f.sensitive:
                         continue
-                    if q_lower and not _text_matches(q_lower, f.name, f.path, f.description):
+                    if q_lower and not _text_matches(
+                        q_lower, f.name, f.path, f.description, f.business_name
+                    ):
                         continue
                     matched_field_ids.add(f.id)
 
@@ -1052,6 +1062,7 @@ async def get_catalogue_tree(
                     nullable=f.nullable,
                     is_key=f.is_key,
                     sensitive=f.sensitive,
+                    business_name=f.business_name,
                     description=f.description,
                     example=f.example,
                     missing_in_source=f.missing_in_source,

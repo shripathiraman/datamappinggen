@@ -34,7 +34,7 @@ from src.catalogue.paths import PathError, Segment, parse_path
 from src.catalogue.service import PATH_MAX, path_segment
 from src.imports.fields import RowError, _DatasetFields, check_header, flag
 from src.imports.reader import OnRow, Row, Table, report_row
-from src.imports.templates import MAPPINGS, SENSITIVE_COLUMN
+from src.imports.templates import BUSINESS_NAME_COLUMN, MAPPINGS, SENSITIVE_COLUMN
 from src.mappings.constants import (
     MAX_NOTE_LENGTH,
     MAX_ROWS_PER_SAVE,
@@ -523,6 +523,7 @@ def export_rows(hop: HopOut) -> list[dict[str, str]]:
                 "rule": (m.rule or "") if m else "",
                 "note": (m.note or "") if m else "",
                 "open_question": ("yes" if m.open_question else "no") if m else "",
+                BUSINESS_NAME_COLUMN: f.business_name or "",
                 SENSITIVE_COLUMN: "yes"
                 if f.sensitive or (m and sensitive_sources.intersection(m.source_field_ids))
                 else "no",

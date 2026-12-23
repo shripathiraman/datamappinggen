@@ -184,6 +184,8 @@ export interface CatalogueField {
   is_key: boolean;
   /** US-2201: holds personal or sensitive data (PII). */
   sensitive: boolean;
+  /** US-2207: the name business people use. */
+  business_name: string | null;
   description: string | null;
   example: string | null;
   missing_in_source?: boolean;
@@ -237,6 +239,8 @@ export interface SearchHit {
   path: string | null;
   data_type: string | null;
   description: string | null;
+  /** Fields only (US-2207). */
+  business_name: string | null;
   /** Fields only (US-2201): holds personal or sensitive data. */
   sensitive: boolean;
 }
@@ -262,6 +266,8 @@ export interface TreeField {
   nullable: boolean;
   is_key: boolean;
   sensitive: boolean;
+  /** US-2207: the name business people use. */
+  business_name: string | null;
   description: string | null;
   example: string | null;
   missing_in_source: boolean;
@@ -424,6 +430,7 @@ export interface FieldSearchHit {
   dataset_name: string;
   system_id: string;
   system_name: string;
+  business_name: string | null;
   description: string | null;
 }
 

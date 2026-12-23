@@ -93,6 +93,8 @@ class Field(AuditMixin, Base):
     # US-2201: holds personal or sensitive data (PII). Set by people only; imports from a
     # database or API schema start as no.
     sensitive: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # US-2207: the name business people use, for example "Customer email" for cust_eml_addr.
+    business_name: Mapped[str | None] = mapped_column(String(256))
     description: Mapped[str | None] = mapped_column(Text)
     example: Mapped[str | None] = mapped_column(Text)
     missing_in_source: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
@@ -102,7 +104,7 @@ class Field(AuditMixin, Base):
         # One field per path in a dataset (ADR-0002). Case-sensitive: JSON keys are.
         Index("field_dataset_path_key", dataset_id, path, unique=True),
         Index("field_parent_field_id_idx", parent_field_id),
-        *trigram_indexes("field", "name", "path", "description"),
+        *trigram_indexes("field", "name", "path", "description", "business_name"),
         CheckConstraint(
             "(length IS NULL OR length >= 0) AND (precision IS NULL OR precision >= 0)"
             " AND (scale IS NULL OR scale >= 0)",
