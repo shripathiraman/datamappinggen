@@ -8,6 +8,7 @@ import { DatasetKindBadge } from "../pages/SystemDetailPage";
 import { LineageMiniMap } from "./LineageMiniMap";
 import { LineagePanel, type Picked } from "./LineagePanel";
 import { SensitiveBadge } from "./SensitiveBadge";
+import { useMovedCards } from "./useMovedCards";
 import { useZoom } from "./useZoom";
 
 const FIRST_COLUMNS = 15;
@@ -207,6 +208,7 @@ function DatasetCard({
   selectedId,
   path,
   onSelect,
+  handle,
 }: {
   card: Card;
   isStart: boolean;
@@ -217,6 +219,7 @@ function DatasetCard({
   selectedId: string | null;
   path: Path;
   onSelect: (columnId: string) => void;
+  handle: ReturnType<typeof useMovedCards>["handle"];
 }) {
   const { dataset, columns } = card;
   const [showMore, setShowMore] = useState(false);
@@ -256,8 +259,8 @@ function DatasetCard({
   );
 
   return (
-    <article ref={ref} className="lin-node" data-start={isStart || undefined} data-picked={isPicked || undefined} aria-labelledby={titleId}>
-      <header className="lin-node__head" data-line-end={headId(dataset.id)}>
+    <article ref={ref} className="lin-node" data-id={dataset.id} data-start={isStart || undefined} data-picked={isPicked || undefined} aria-labelledby={titleId}>
+      <header className="lin-node__head" data-line-end={headId(dataset.id)} {...handle}>
         <h2 id={titleId} className="lin-node__title">
           <button type="button" className="lin-node__pick" aria-pressed={isPicked} title={dataset.name} onClick={onPick}>
             {dataset.name}
@@ -533,7 +536,7 @@ function FindColumn({ cards, onFind }: { cards: Card[]; onFind: (columnId: strin
  * click on a line shows its mappings. US-2307: without a start, it shows whole flows with the cards
  * closed; with `flowId`, the hops of other flows are dashed. US-2309: the panel beside it explains
  * whatever is clicked. US-2308: hops carry their flow and progress, and `layers` says what shows.
- * US-2305: it opens fitted, zooms, and finds a column by name.
+ * US-2305: it opens fitted, zooms, and finds a column by name. US-2311: its cards can be moved.
  */
 export function LineageDiagram({
   startId,
@@ -560,6 +563,10 @@ export function LineageDiagram({
   const lines = useMemo(() => linesOf(data), [data]);
   const viewportRef = useRef<HTMLDivElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
+  const { pathname, state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const scope = params.get("flow") ?? params.get("project") ?? "";
+  const { handle, placeCards, makeRoom, putBack } = useMovedCards(planeRef, `dmg.lineage:${pathname}:${scope}`);
   const { zoom, zoomTo, fit } = useZoom(viewportRef, planeRef);
   const found = useRef<string | null>(null);
   const [curves, setCurves] = useState<Curve[]>([]);
@@ -568,8 +575,6 @@ export function LineageDiagram({
 
   const hopLines = useMemo(() => hopLinesOf(data.hops), [data]);
 
-  const { state } = useLocation();
-  const [params, setParams] = useSearchParams();
   const columnParam = params.get("column");
   const selectedId = lines.some((l) => l.source.id === columnParam || l.target.id === columnParam) ? columnParam : null;
   const path = useMemo(() => (selectedId ? pathOf(selectedId, lines) : null), [selectedId, lines]);
@@ -613,13 +618,16 @@ export function LineageDiagram({
     [setParams, state],
   );
 
-  // Every change that moves a row also changes the height of a card.
+  // Every change that moves a row also changes the height of a card, or the user moved it.
   useEffect(() => {
     const plane = planeRef.current!;
-    const observer = new ResizeObserver(() => setCurves(curvesOf(plane, drawn)));
+    const observer = new ResizeObserver(() => {
+      placeCards();
+      setCurves(curvesOf(plane, drawn));
+    });
     for (const card of plane.querySelectorAll("article")) observer.observe(card);
     return () => observer.disconnect();
-  }, [drawn, ranks]);
+  }, [drawn, ranks, placeCards]);
 
   const [isWide] = useState(() => window.matchMedia("(min-width: 1121px)").matches);
   const overview = layers.overview ?? isWide;
@@ -708,6 +716,7 @@ export function LineageDiagram({
                     selectedId={selectedId}
                     path={path}
                     onSelect={pickColumn}
+                    handle={handle}
                   />
                 ))}
               </div>
@@ -727,11 +736,19 @@ export function LineageDiagram({
           <ZoomButton icon={Minus} label="Zoom out" onClick={() => zoomTo(zoom / 1.2)} />
           <output className="num">{Math.round(zoom * 100)}%</output>
           <ZoomButton icon={Plus} label="Zoom in" onClick={() => zoomTo(zoom * 1.2)} />
-          <ZoomButton icon={Maximize2} label="Fit to screen" onClick={fit} />
+          <ZoomButton
+            icon={Maximize2}
+            label="Fit to screen"
+            onClick={() => {
+              makeRoom();
+              fit();
+            }}
+          />
           <ZoomButton
             icon={RotateCcw}
             label="Reset layout"
             onClick={() => {
+              putBack();
               setOpenIds(startOpen());
               requestAnimationFrame(fit); // once the cards have their new size
             }}

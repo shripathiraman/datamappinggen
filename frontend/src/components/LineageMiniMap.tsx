@@ -53,8 +53,8 @@ export function LineageMiniMap({
   return (
     cards.length > 0 && (
       <svg className="lin-map" role="img" aria-label="Mini-map" viewBox={`0 0 ${width} ${height}`}>
-        {cards.map((c) => (
-          <rect key={`${c.x}:${c.y}`} {...c} />
+        {cards.map((c, i) => (
+          <rect key={i} {...c} />
         ))}
         <rect className="lin-map__seen" x={left} y={top} width={right - left} height={bottom - top} />
       </svg>

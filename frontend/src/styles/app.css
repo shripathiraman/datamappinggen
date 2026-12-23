@@ -920,7 +920,10 @@ html:has(.lin-stage[data-full]) { overflow: hidden; }
 .lin-node__pick { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .lin-node[data-picked] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .lin-node[data-start] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-wash); }
-.lin-node__head { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); }
+.lin-node__head { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); cursor: grab; touch-action: none; user-select: none; }
+.lin-rank:has([data-dragging]) { z-index: 2; }
+.lin-node[data-dragging] { box-shadow: 0 6px 20px var(--shadow); }
+.lin-node[data-dragging] .lin-node__head { cursor: grabbing; }
 .lin-node__title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0; font-size: 1rem; font-weight: 600; }
 .lin-node__sub { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--step--1); color: var(--text-2); overflow-wrap: anywhere; }
 .lin-node__toggle { min-height: 28px; padding: 0 var(--space-1); color: var(--text-2); font-weight: 400; }

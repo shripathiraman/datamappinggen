@@ -810,7 +810,7 @@ As a **BA**, I want to connect two datasets from the lineage page so that I can 
 ---
 
 ## E23 — Lineage diagram (MVP2)
-Epic issue [#270](https://github.com/shripathiraman/datamappinggen/issues/270). A picture of the lineage the app already records: dataset cards laid out left to right, joined column to column. Read-only, drawn from saved mappings, no database change. The screen is reused from Shripathi's working prototype of this app; see [ADR-0009](adr/0009-reuse-prototype-lineage-screen.md). Out of scope: owners, tiers, domains, data products, a time filter, and Impact Analysis as a tab here (it has its own page). Creating flows from the diagram is US-2208 in E22. Build order: US-2301 to US-2304, US-2307, US-2309, US-2308, US-2310, US-2305, US-2306. US-2311 is Later.
+Epic issue [#270](https://github.com/shripathiraman/datamappinggen/issues/270). A picture of the lineage the app already records: dataset cards laid out left to right, joined column to column. Read-only, drawn from saved mappings, no database change. The screen is reused from Shripathi's working prototype of this app; see [ADR-0009](adr/0009-reuse-prototype-lineage-screen.md). Out of scope: owners, tiers, domains, data products, a time filter, and Impact Analysis as a tab here (it has its own page). Creating flows from the diagram is US-2208 in E22. Build order: US-2301 to US-2304, US-2307, US-2309, US-2308, US-2310, US-2305, US-2306, US-2311.
 
 ### US-2301 Lineage for a whole dataset — P0
 Issue [#271](https://github.com/shripathiraman/datamappinggen/issues/271).
@@ -916,8 +916,9 @@ As a **BA**, I want an Overview panel that I can fold away so that I see what th
 - Selecting something opens a folded panel, so the details are never hidden. [UI]
 - It works by keyboard and at 768, 1366 and 1920 px, in light and dark. [UI]
 
-### US-2311 Move cards and reset the layout — P2 (Later)
+### US-2311 Move cards and reset the layout — P2
 Issue [#282](https://github.com/shripathiraman/datamappinggen/issues/282). Depends on US-2302.
 As **any user**, I want to drag cards so that I can untangle a crowded picture before sharing my screen.
 - Dragging a card moves it and its lines follow. **Reset layout** puts every card back. [UI]
-- Positions are not saved: reloading the page returns to the automatic layout. [UI]
+- Positions are kept in this browser, for each scope: reloading the page keeps them, other users and browsers see the automatic layout. No database change. [UI]
+- It works by keyboard: Shift and an arrow key on the name of a card. [UI]

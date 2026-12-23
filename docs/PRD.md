@@ -106,7 +106,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E20 | Works on any screen (done 2026-12-19) | MVP2 | US-2001 – US-2006 |
 | E21 | Open questions redesign | MVP2 | US-2101 – US-2108 |
 | E22 | Capture and lineage gaps | MVP2 | US-2201 – US-2208 |
-| E23 | Lineage diagram | MVP2 (US-2311 Later) | US-2301 – US-2313 |
+| E23 | Lineage diagram | MVP2 | US-2301 – US-2313 |
 
 ## Scope
 
@@ -178,7 +178,7 @@ Shripathi's four needs for v1: every data point captured, proper mapping, search
 Approved by Shripathi on 2026-12-22 as an epic with user stories. Being built since 2026-12-23, after E22.
 
 - **[Certain] In scope (`#270`):** a Diagram / Table switch on the lineage page, dataset cards laid out left to right, column-to-column lines, full-path highlight, the rule behind each line, lineage for a whole dataset, zoom, mini-map and column search.
-- **[Certain] Added 2026-12-22 from Shripathi's prototype:** a Lineage page in the main menu for all flows, a project or a flow; shared-dataset badges; the sensitive (PII) path; hop labels with progress; a layers menu; a side panel for datasets, hops and column traces; a depth limit and Focus here (US-2307 – US-2310). Moving cards by hand is Later (US-2311).
+- **[Certain] Added 2026-12-22 from Shripathi's prototype:** a Lineage page in the main menu for all flows, a project or a flow; shared-dataset badges; the sensitive (PII) path; hop labels with progress; a layers menu; a side panel for datasets, hops and column traces; a depth limit and Focus here (US-2307 – US-2310). Moving cards by hand is US-2311, kept in the browser.
 - **[Certain] Kept separate:** creating a flow from the diagram ("Connect assets") changes data, so it is US-2208 in E22 (`#283`), and name matches are only suggestions to confirm.
 - **[Certain] Out of scope:** owners, tiers, domains, data products, a time filter, and Impact Analysis as a tab here. The four-core-needs boundary above still holds: lineage comes only from saved mappings.
 - **[Certain] Technical choice:** reuse the prototype's lineage screen, with a new FastAPI lineage API and no database change. React Flow is the fallback if the screen is too slow on large lineages. See [ADR-0009](adr/0009-reuse-prototype-lineage-screen.md).
