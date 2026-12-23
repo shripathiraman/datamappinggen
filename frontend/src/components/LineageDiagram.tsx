@@ -272,6 +272,7 @@ function DatasetCard({
             {count} {isOpen ? <ChevronDown aria-hidden size={14} /> : <ChevronRight aria-hidden size={14} />}
           </button>
         </span>
+        {dataset.has_more && <span className="lin-node__more">More lineage beyond this depth</span>}
       </header>
       {isOpen && (
         <>

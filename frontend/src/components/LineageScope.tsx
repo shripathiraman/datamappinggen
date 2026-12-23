@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api } from "../api/client";
 import type { FlowRef } from "../api/types";
-import { lineageUrl } from "../routes";
+import { lineageUrl, withDepth } from "../routes";
 
 export interface ScopeOption {
   url: string;
@@ -23,7 +23,17 @@ function Group({ label, options }: { label: string; options: ScopeOption[] }) {
 }
 
 /** US-2307: what the Lineage page shows. Every scope has its own address, so choosing one opens it. */
-export function LineageScope({ current, datasets, fields }: { current: string; datasets: ScopeOption[]; fields: ScopeOption[] }) {
+export function LineageScope({
+  current,
+  depth,
+  datasets,
+  fields,
+}: {
+  current: string;
+  depth?: string;
+  datasets: ScopeOption[];
+  fields: ScopeOption[];
+}) {
   const navigate = useNavigate();
   const { state } = useLocation() as { state: { scopePicked?: boolean } | null };
   const [flows, setFlows] = useState<FlowRef[]>([]);
@@ -45,7 +55,7 @@ export function LineageScope({ current, datasets, fields }: { current: string; d
       <select
         value={current}
         autoFocus={state?.scopePicked}
-        onChange={(e) => navigate(e.target.value, { state: { ...state, scopePicked: true } })}
+        onChange={(e) => navigate(withDepth(e.target.value, depth), { state: { ...state, scopePicked: true } })}
       >
         <option value={lineageUrl()}>All flows</option>
         {/* Until the list is here, the box must not claim "All flows". */}

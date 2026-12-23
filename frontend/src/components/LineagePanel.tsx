@@ -1,10 +1,10 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { hopApi, type Hop } from "../api/mappings";
 import type { LineageDataset, LineageFieldRef, LineageHop, LineageHopEdge, LineageSteps } from "../api/types";
-import { datasetImpactUrl, datasetUrl, flowUrl, hopUrl, lineageUrl } from "../routes";
+import { datasetImpactUrl, datasetLineageUrl, datasetUrl, flowUrl, hopUrl, lineageUrl, withDepth } from "../routes";
 import type { Line } from "./LineageDiagram";
 import { LineageLineDetails } from "./LineageLineDetails";
 
@@ -111,6 +111,8 @@ function DatasetDetails({
   onPick: (p: Picked) => void;
   onPickColumn: (id: string) => void;
 }) {
+  const { datasetId } = useParams();
+  const depth = useSearchParams()[0].get("depth") ?? undefined;
   const hopList = (title: string, hops: LineageHop[]) => (
     <Section title={title} count={hops.length}>
       <ul className="lin-list">
@@ -131,6 +133,11 @@ function DatasetDetails({
     <>
       <p className="muted">{dataset.system_name}</p>
       <div className="cat-inspector__actions">
+        {dataset.id !== datasetId && (
+          <Link className="btn btn--secondary btn--sm" to={withDepth(datasetLineageUrl(dataset.id), depth)}>
+            Focus here
+          </Link>
+        )}
         <Link className="btn btn--secondary btn--sm" to={datasetUrl(dataset.id)}>
           Open dataset
         </Link>

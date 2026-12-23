@@ -50,6 +50,7 @@ class LineageDatasetRef(CustomModel):
 class LineageDataset(LineageDatasetRef):
     kind: DatasetKind
     flows: list[FlowRef]  # all that use it, also those outside the picture
+    has_more: bool = False  # US-2310: the depth hides steps that go on from here
 
 
 class LineageHop(CustomModel):

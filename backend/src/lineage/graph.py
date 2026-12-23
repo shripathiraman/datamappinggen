@@ -47,27 +47,37 @@ async def _hops(db: AsyncSession, nodes: list[FlowNode]) -> list[_Hop]:
     ]
 
 
-def _connected(hops: list[_Hop], start: set[uuid.UUID]) -> set[_Hop]:
-    """The hops upstream of the ``start`` datasets and those downstream of them."""
+def _connected(
+    hops: list[_Hop], start: set[uuid.UUID], depth: int | None
+) -> tuple[set[_Hop], set[uuid.UUID]]:
+    """The hops at most ``depth`` upstream of the ``start`` datasets and downstream of them, and
+    the datasets where the depth hides further ones."""
     into: dict[uuid.UUID, list[_Hop]] = defaultdict(list)
     out_of: dict[uuid.UUID, list[_Hop]] = defaultdict(list)
     for h in hops:
         into[h.target_dataset_id].append(h)
         out_of[h.source_dataset_id].append(h)
     found: set[_Hop] = set()
+    beyond: list[tuple[uuid.UUID, _Hop]] = []
     for following, far in ((into, 3), (out_of, 4)):
-        seen, stack = set(start), list(start)
-        while stack:
-            for h in following[stack.pop()]:
-                found.add(h)
-                if h[far] not in seen:
-                    seen.add(h[far])
-                    stack.append(h[far])
-    return found
+        seen, last, level = set(start), start, 0
+        while last and level != depth:
+            level += 1
+            nearby = {h for d in last for h in following[d]}
+            found |= nearby
+            last = {h[far] for h in nearby} - seen
+            seen |= last
+        beyond += [(d, h) for d in last for h in following[d]]
+    # In a loop, a hop beyond the depth on one side can be in the picture on the other.
+    return found, {d for d, h in beyond if h not in found}
 
 
 async def get_graph(
-    db: AsyncSession, *, project_id: uuid.UUID | None, flow_id: uuid.UUID | None
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID | None,
+    flow_id: uuid.UUID | None,
+    depth: int | None = None,
 ) -> LineageGraphOut:
     flows = {f.id: f for f in await all_flows(db)}
     if flow_id and flow_id not in flows:
@@ -84,8 +94,9 @@ async def get_graph(
     dataset_ids = {n.dataset_id for n in nodes if n.dataset_id and n.flow_id in in_scope}
 
     hops = await _hops(db, nodes)
+    more_ids: set[uuid.UUID] = set()
     if flow_id:
-        connected = _connected(hops, dataset_ids)
+        connected, more_ids = _connected(hops, dataset_ids, depth)
         hops = [h for h in hops if h.flow_id == flow_id or h in connected]
     else:
         hops = [h for h in hops if h.flow_id in in_scope]
@@ -111,7 +122,7 @@ async def get_graph(
     )
 
     picture = await service.get_picture(
-        db, [(h.source_node_id, h.target_node_id) for h in hops], dataset_ids
+        db, [(h.source_node_id, h.target_node_id) for h in hops], dataset_ids, more_ids
     )
     return LineageGraphOut(
         **dict(picture),

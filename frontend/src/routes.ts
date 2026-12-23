@@ -56,3 +56,6 @@ export const fieldLineageUrl = (fieldId: string) => `/fields/${fieldId}/lineage`
 export const lineageUrl = (scope?: "project" | "flow", id?: string) => (scope && id ? `/lineage?${scope}=${id}` : "/lineage");
 
 export const datasetLineageUrl = (datasetId: string) => `/datasets/${datasetId}/lineage`;
+
+/** US-2310: a lineage address that reaches at most `depth` hops in each direction. */
+export const withDepth = (url: string, depth?: string) => (depth ? `${url}${url.includes("?") ? "&" : "?"}depth=${depth}` : url);

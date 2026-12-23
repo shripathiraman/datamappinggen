@@ -628,3 +628,74 @@ test("US-2308: hop labels, transformation types, the sensitive highlight and the
   await expect(line(crm!.id, hub!.id)).toHaveCount(0);
   await expect(line(hub!.id, app!.id)).toBeAttached();
 });
+
+test("US-2310: Depth limits how far the picture reaches, and Focus here moves it", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const names = ["one", "two", "three", "four", "five"];
+  const { project, datasets, map } = await seed(page, Object.fromEntries(names.map((n) => [n, [{ path: "x" }]])));
+  const flows = [];
+  for (const [i, from] of names.slice(0, -1).entries()) {
+    const to = names[i + 1]!;
+    flows.push(await map(from, to, [{ source_field_ids: [datasets[from]!.fields.x!], target_field_id: datasets[to]!.fields.x! }]));
+  }
+  const cards = page.getByRole("article");
+  const depth = page.getByRole("combobox", { name: "Depth" });
+  const more = "More lineage beyond this depth";
+
+  // Two hops of the start's four are hidden: the last cards say so.
+  await page.goto(`/datasets/${datasets.three!.id}/lineage`);
+  await expect(cards).toHaveCount(5);
+  await expect(depth).toHaveValue("");
+  await expect(page.getByText(more)).toHaveCount(0);
+  await depth.focus();
+  await depth.selectOption("1 hop");
+  await expect(page).toHaveURL(/\/lineage\?depth=1$/);
+  await expect(cards).toHaveCount(3);
+  await expect(depth).toBeFocused();
+  await expect(card(page, "two")).toContainText(more);
+  await expect(card(page, "four")).toContainText(more);
+  await expect(card(page, "three")).not.toContainText(more);
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+
+  // Cards that a greater depth adds are open, like the others.
+  await depth.selectOption("2 hops");
+  await expect(card(page, "one").getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByText(more)).toHaveCount(0);
+
+  // Focus here keeps the depth, and Back returns.
+  await depth.selectOption("1 hop");
+  await expect(cards).toHaveCount(3);
+  await card(page, "four").getByRole("button", { name: "four", exact: true }).click();
+  await page.getByRole("link", { name: "Focus here" }).click();
+  await expect(page).toHaveURL(new RegExp(`/datasets/${datasets.four!.id}/lineage\\?depth=1$`));
+  await expect(card(page, "five")).toBeVisible();
+  await expect(cards).toHaveCount(3);
+  await card(page, "four").getByRole("button", { name: "four", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open dataset" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Focus here" })).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Lineage: three" })).toBeVisible();
+  await expect(cards).toHaveCount(3);
+
+  // The same for a column and a flow. A project has no start to count from.
+  const scope = page.getByRole("combobox", { name: "Scope" });
+  await scope.selectOption({ label: "x" });
+  await expect(page).toHaveURL(new RegExp(`/fields/${datasets.three!.fields.x}/lineage\\?depth=1$`));
+  await expect(cards).toHaveCount(3);
+  await scope.selectOption(`/lineage?flow=${flows[0]!.id}`);
+  await expect(page).toHaveURL(new RegExp(`flow=${flows[0]!.id}&depth=1$`));
+  await expect(cards).toHaveCount(3);
+  await expect(card(page, "three")).toContainText(more);
+  await scope.selectOption(`/lineage?project=${project.id}`);
+  await expect(cards).toHaveCount(5);
+  await expect(depth).toBeDisabled();
+  await expect(depth).toHaveValue("");
+
+  // A depth that isn't on offer means all; a depth that can't be loaded says so.
+  await page.goto(`/datasets/${datasets.three!.id}/lineage?depth=99`);
+  await expect(cards).toHaveCount(5);
+  await page.route("**/lineage?depth=3", (route) => route.fulfill({ status: 500, json: { detail: "Down for a moment" } }));
+  await depth.selectOption("3 hops");
+  await expect(page.getByRole("alert")).toContainText("Down for a moment");
+});
