@@ -42,6 +42,7 @@ export function App() {
             <Route path="systems" element={<SystemsPage />} />
             <Route path="systems/:systemId" element={<SystemDetailPage />} />
             <Route path="datasets/:datasetId" element={<DatasetDetailPage />} />
+            <Route path="lineage" element={<LineagePage />} />
             <Route path="datasets/:datasetId/lineage" element={<LineagePage />} />
             <Route path="datasets/:datasetId/impact" element={<ImpactReportPage kind="dataset" />} />
             <Route path="fields/:fieldId/lineage" element={<LineagePage />} />

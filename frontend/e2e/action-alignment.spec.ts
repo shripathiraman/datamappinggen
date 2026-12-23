@@ -43,6 +43,8 @@ test("BUG-221: action bars on key pages and in their dialogs are right-aligned a
     for (const route of keyRoutes(ids)) {
       await page.goto(route);
       await expect(page.locator("#main").getByRole("heading", { level: 1 })).toBeVisible();
+      // The heading is there while the lineage still loads; its bar comes after.
+      if (route.includes("/lineage")) await expect(page.getByRole("combobox", { name: "Scope" })).toBeVisible();
       expect(await misalignedActionBars(page), `${route} at ${vp.width}px`).toEqual([]);
 
       // One opener per kind (one "Edit ..." row button is enough).

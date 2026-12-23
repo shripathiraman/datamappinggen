@@ -14,12 +14,13 @@ function FieldPathLink({ field }: { field: LineageFieldRef }) {
   );
 }
 
-function LineageTable({
+export function LineageTable({
   edges,
   direction,
 }: {
   edges: LineageHopEdge[];
-  direction: "upstream" | "downstream";
+  /** Left out for whole flows (US-2307), where a step has no distance to a start. */
+  direction?: "upstream" | "downstream";
 }) {
   if (edges.length === 0) {
     return (
@@ -32,11 +33,11 @@ function LineageTable({
     <div className="table-wrap">
       <table className="table">
         <caption className="sr-only">
-          {direction === "upstream" ? "Upstream" : "Downstream"} field lineage
+          {direction === undefined ? "Mapped columns" : direction === "upstream" ? "Upstream field lineage" : "Downstream field lineage"}
         </caption>
         <thead>
           <tr>
-            <th scope="col">Hop</th>
+            <th scope="col">{direction ? "Hop" : <span className="sr-only">Cycle</span>}</th>
             <th scope="col">Source field</th>
             <th scope="col">Target field</th>
             <th scope="col">Flow</th>
@@ -50,7 +51,7 @@ function LineageTable({
           {edges.map((e) => (
             <tr key={`${direction}:${e.hop}:${e.mapping_id}:${e.source_field.id}:${e.target_field.id}`}>
               <td>
-                <span className="badge">Hop {e.hop}</span>
+                {direction && <span className="badge">Hop {e.hop}</span>}
                 {e.is_cycle && (
                   <span className="badge lineage__cycle" title="Cycle detected; traversal stopped here">
                     <Repeat aria-hidden size={12} /> Cycle

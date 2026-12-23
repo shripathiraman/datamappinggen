@@ -12,7 +12,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Waypoints } from "lucide-react";
 import { api, errorText } from "../api/client";
 import { hopApi, type OpenQuestion } from "../api/mappings";
 import { QUESTION_TARGET_LABELS } from "../api/questions";
@@ -31,7 +31,7 @@ import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { BackToImpact, useImpactOrigin } from "../components/BackToImpact";
 import { MappingSection } from "../components/MappingGrid";
-import { projectUrl } from "../routes";
+import { lineageUrl, projectUrl } from "../routes";
 import { NodeChain } from "../components/NodeChain";
 import { OpenQuestions } from "../components/OpenQuestions";
 import { edgeApi, nodeName } from "../api/nodes";
@@ -201,17 +201,25 @@ function FlowDetail({ flowId }: { flowId: string }) {
   return (
     <div className="page page--wide page--flow">
       <BackToImpact />
-      <nav aria-label="Breadcrumb" className="crumbs">
-        <Link to="/projects">Projects</Link>
-        <span aria-hidden>›</span>
-        {flow ? (
-          <Link to={projectUrl(flow.project_id, impactOrigin)}>{flow.project_name}</Link>
-        ) : (
-          <span>…</span>
+      <div className="section-head flow-top">
+        <nav aria-label="Breadcrumb" className="crumbs">
+          <Link to="/projects">Projects</Link>
+          <span aria-hidden>›</span>
+          {flow ? (
+            <Link to={projectUrl(flow.project_id, impactOrigin)}>{flow.project_name}</Link>
+          ) : (
+            <span>…</span>
+          )}
+          <span aria-hidden>›</span>
+          <span aria-current="page">{flow?.name ?? "…"}</span>
+        </nav>
+        {flow && (
+          <Link to={lineageUrl("flow", flow.id)} className="btn btn--secondary btn--sm">
+            <Waypoints aria-hidden size={16} />
+            Lineage graph
+          </Link>
         )}
-        <span aria-hidden>›</span>
-        <span aria-current="page">{flow?.name ?? "…"}</span>
-      </nav>
+      </div>
 
       {loadError && (
         <p className="alert alert--error" role="alert">

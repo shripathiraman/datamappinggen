@@ -50,4 +50,7 @@ export const datasetFieldUrl = (datasetId: string, fieldId: string, fromUrl?: st
 
 export const fieldLineageUrl = (fieldId: string) => `/fields/${fieldId}/lineage`;
 
+/** US-2307: the Lineage page for all flows, a project or a flow. */
+export const lineageUrl = (scope?: "project" | "flow", id?: string) => (scope && id ? `/lineage?${scope}=${id}` : "/lineage");
+
 export const datasetLineageUrl = (datasetId: string) => `/datasets/${datasetId}/lineage`;
