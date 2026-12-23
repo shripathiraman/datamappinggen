@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import type { CatalogueField, LineageFieldRef, LineageHopEdge, LineageSteps } from "../api/types";
 import { DatasetKindBadge } from "../pages/SystemDetailPage";
@@ -67,9 +67,95 @@ function layOut(startId: string, data: LineageSteps): Card[][] {
   return [...ranks].sort(([a], [b]) => a - b).map(([, list]) => list);
 }
 
-function DatasetCard({ card, isStart }: { card: Card; isStart: boolean }) {
+/** All mappings from one column to another, drawn as one line. */
+interface Line {
+  id: string;
+  source: LineageFieldRef;
+  target: LineageFieldRef;
+  mappings: Set<string>;
+  isCycle: boolean;
+}
+
+function linesOf(data: LineageSteps): Line[] {
+  const lines = new Map<string, Line>();
+  for (const e of [...data.upstream, ...data.downstream]) {
+    const id = `${e.source_field.id}:${e.target_field.id}`;
+    const line = lines.get(id) ?? { id, source: e.source_field, target: e.target_field, mappings: new Set(), isCycle: false };
+    lines.set(id, line);
+    line.mappings.add(e.mapping_id);
+    line.isCycle ||= e.is_cycle;
+  }
+  return [...lines.values()];
+}
+
+/** The columns and lines upstream and downstream of a column. */
+function pathOf(columnId: string, lines: Line[]) {
+  const columnIds = new Set([columnId]);
+  const lineIds = new Set<string>();
+  for (const [near, far] of [["target", "source"], ["source", "target"]] as const) {
+    const byNear = new Map<string, Line[]>();
+    for (const l of lines) byNear.set(l[near].id, [...(byNear.get(l[near].id) ?? []), l]);
+    const reached = new Set([columnId]);
+    // A Set also walks the ids that are added on the way.
+    for (const id of reached) {
+      for (const l of byNear.get(id) ?? []) {
+        lineIds.add(l.id);
+        columnIds.add(l[far].id);
+        reached.add(l[far].id);
+      }
+    }
+  }
+  return { columnIds, lineIds };
+}
+
+type Path = ReturnType<typeof pathOf> | null;
+
+interface Curve {
+  line: Line;
+  d: string;
+  midX: number;
+  midY: number;
+}
+
+/** Where each line runs, measured from the rows on screen; a hidden column's line ends at "Show N more". */
+function curvesOf(plane: HTMLElement, lines: Line[]): Curve[] {
+  const origin = plane.getBoundingClientRect();
+  const rows = new Map<string, DOMRect>();
+  for (const el of plane.querySelectorAll<HTMLElement>("[data-line-end]")) rows.set(el.dataset.lineEnd!, el.getBoundingClientRect());
+  const rowOf = (field: LineageFieldRef) => rows.get(field.id) ?? rows.get(field.dataset_id)!;
+  return lines.map((line) => {
+    const [from, to] = [rowOf(line.source), rowOf(line.target)];
+    // Mostly left to right. A line back leaves on the left; one within a rank bends around on the right.
+    const forward = to.left >= from.right;
+    const back = to.right <= from.left;
+    const x1 = (back ? from.left : from.right) - origin.left;
+    const y1 = from.top + from.height / 2 - origin.top;
+    const x2 = (forward ? to.left - 2 : to.right + 2) - origin.left;
+    const y2 = to.top + to.height / 2 - origin.top;
+    const bend = Math.max(48, Math.abs(x2 - x1) * 0.45);
+    const bend1 = x1 + (back ? -bend : bend);
+    const bend2 = x2 + (forward ? -bend : bend);
+    const d = `M${x1},${y1} C${bend1},${y1} ${bend2},${y2} ${x2},${y2}`;
+    return { line, d, midX: (x1 + 3 * bend1 + 3 * bend2 + x2) / 8, midY: (y1 + y2) / 2 };
+  });
+}
+
+function DatasetCard({
+  card,
+  isStart,
+  selectedId,
+  path,
+  onSelect,
+}: {
+  card: Card;
+  isStart: boolean;
+  selectedId: string | null;
+  path: Path;
+  onSelect: (columnId: string) => void;
+}) {
   const { dataset, columns } = card;
-  const [showMore, setShowMore] = useState(false);
+  // A shared link may point at a column further down.
+  const [showMore, setShowMore] = useState(() => columns.slice(FIRST_COLUMNS).some((c) => c.id === selectedId));
   const [unmapped, setUnmapped] = useState<Column[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLElement>(null);
@@ -93,13 +179,12 @@ function DatasetCard({ card, isStart }: { card: Card; isStart: boolean }) {
   };
 
   const cut = !showMore && !unmapped && columns.length > FIRST_COLUMNS;
-  const row = (c: Column, muted: boolean) => (
-    <li key={c.id} className={muted ? "lin-col muted" : "lin-col"}>
+  const label = (c: Column) => (
+    <>
       <code title={c.path}>{c.path}</code>
       {c.sensitive && <SensitiveBadge compact />}
       {c.missing_in_source && <span className="tag tag--warn">Missing in source</span>}
-      {muted && <span className="sr-only">not in this lineage</span>}
-    </li>
+    </>
   );
 
   return (
@@ -120,15 +205,34 @@ function DatasetCard({ card, isStart }: { card: Card; isStart: boolean }) {
         </span>
       </header>
       <ul aria-label={`Columns of ${dataset.dataset_name}`}>
-        {(cut ? columns.slice(0, FIRST_COLUMNS) : columns).map((c) => row(c, false))}
-        {unmapped?.map((c) => row(c, true))}
+        {(cut ? columns.slice(0, FIRST_COLUMNS) : columns).map((c) => (
+          <li key={c.id}>
+            <button
+              type="button"
+              className="lin-col"
+              data-line-end={c.id}
+              data-path={path ? (path.columnIds.has(c.id) ? "on" : "off") : undefined}
+              aria-pressed={c.id === selectedId}
+              onClick={() => onSelect(c.id)}
+            >
+              {label(c)}
+              {path?.columnIds.has(c.id) && <span className="sr-only">on the highlighted path</span>}
+            </button>
+          </li>
+        ))}
+        {unmapped?.map((c) => (
+          <li key={c.id} className="lin-col muted">
+            {label(c)}
+            <span className="sr-only">not in this lineage</span>
+          </li>
+        ))}
       </ul>
       {error && (
         <p className="alert alert--error" role="alert">
           {error}
         </p>
       )}
-      <div className="lin-node__foot">
+      <div className="lin-node__foot" data-line-end={dataset.dataset_id}>
         {cut && (
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowMore(true)}>
             Show {columns.length - FIRST_COLUMNS} more
@@ -142,18 +246,117 @@ function DatasetCard({ card, isStart }: { card: Card; isStart: boolean }) {
   );
 }
 
-/** US-2302: the datasets of a lineage as cards, sources to the left of the start and targets to the right. */
+/** One line per column pair (US-2303). For screen readers, the Table view says the same in words. */
+function Lines({ curves, path }: { curves: Curve[]; path: Path }) {
+  const state = (l: Line) => (path ? (path.lineIds.has(l.id) ? "on" : "off") : undefined);
+  return (
+    <div aria-hidden>
+      <svg className="lin-wires">
+        <defs>
+          {["lin-arrow", "lin-arrow-on"].map((id) => (
+            <marker key={id} id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+              <path d="M0,1 L9,5 L0,9 z" />
+            </marker>
+          ))}
+        </defs>
+        {curves.map(({ line, d }) => (
+          <path
+            key={line.id}
+            d={d}
+            className="lin-line"
+            data-line={line.id}
+            data-path={state(line)}
+            data-cycle={line.isCycle || undefined}
+            markerEnd={state(line) === "on" ? "url(#lin-arrow-on)" : "url(#lin-arrow)"}
+          />
+        ))}
+      </svg>
+      {curves.map(({ line, midX, midY }) => {
+        const text = [line.isCycle && "Cycle", line.mappings.size > 1 && `${line.mappings.size} mappings`].filter(Boolean).join(", ");
+        return (
+          text && (
+            <span key={line.id} className="lin-line__label" data-path={state(line)} data-cycle={line.isCycle || undefined} style={{ left: midX, top: midY }}>
+              {text}
+            </span>
+          )
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * US-2302: the datasets of a lineage as cards, sources to the left of the start and targets to the
+ * right. US-2303: lines join the columns, and a click on a column highlights its path.
+ */
 export function LineageDiagram({ startId, data }: { startId: string; data: LineageSteps }) {
   const ranks = useMemo(() => layOut(startId, data), [startId, data]);
+  const lines = useMemo(() => linesOf(data), [data]);
+  const planeRef = useRef<HTMLDivElement>(null);
+  const [curves, setCurves] = useState<Curve[]>([]);
+
+  const { state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const columnParam = params.get("column");
+  const selectedId = lines.some((l) => l.source.id === columnParam || l.target.id === columnParam) ? columnParam : null;
+  const path = useMemo(() => (selectedId ? pathOf(selectedId, lines) : null), [selectedId, lines]);
+  const select = useCallback(
+    (id: string | null) =>
+      setParams(
+        (prev) => {
+          if (id) prev.set("column", id);
+          else prev.delete("column");
+          return prev;
+        },
+        { replace: true, state },
+      ),
+    [setParams, state],
+  );
+
+  // Every change that moves a row also changes the height of a card.
+  useEffect(() => {
+    const plane = planeRef.current!;
+    const observer = new ResizeObserver(() => setCurves(curvesOf(plane, lines)));
+    for (const card of plane.querySelectorAll("article")) observer.observe(card);
+    return () => observer.disconnect();
+  }, [lines, ranks]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) select(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selectedId, select]);
+
   return (
-    <div className="lin-viewport" role="region" aria-label="Lineage diagram" tabIndex={0}>
-      {ranks.map((cards) => (
-        <div key={cards[0]!.dataset.dataset_id} className="lin-rank">
-          {cards.map((card) => (
-            <DatasetCard key={card.dataset.dataset_id} card={card} isStart={card.dataset.dataset_id === startId} />
-          ))}
-        </div>
-      ))}
+    <div
+      className="lin-viewport"
+      role="region"
+      aria-label="Lineage diagram"
+      tabIndex={0}
+      onClick={(e) => {
+        if (selectedId && !(e.target as Element).closest("article")) select(null);
+      }}
+    >
+      <div className="lin-plane" ref={planeRef}>
+        {ranks.map((cards) => (
+          <div key={cards[0]!.dataset.dataset_id} className="lin-rank">
+            {cards.map((card) => (
+              <DatasetCard
+                key={card.dataset.dataset_id}
+                card={card}
+                isStart={card.dataset.dataset_id === startId}
+                selectedId={selectedId}
+                path={path}
+                onSelect={(id) => select(id === selectedId ? null : id)}
+              />
+            ))}
+          </div>
+        ))}
+        <Lines curves={curves} path={path} />
+      </div>
     </div>
   );
 }

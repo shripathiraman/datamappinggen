@@ -27,6 +27,16 @@ function Lineage({ fieldId, datasetId }: { fieldId?: string; datasetId?: string 
   const fromCatalogue = useCatalogueOrigin();
   const originState = fromCatalogue ? { fromCatalogue } : undefined;
 
+  const showView = (value: string) =>
+    setParams(
+      (prev) => {
+        if (value === "table") prev.set("view", value);
+        else prev.delete("view");
+        return prev;
+      },
+      { replace: true, state: originState },
+    );
+
   useEffect(() => {
     let current = true;
     (fieldId ? fetchFieldLineage(fieldId) : fetchDatasetLineage(datasetId!)).then(
@@ -88,7 +98,7 @@ function Lineage({ fieldId, datasetId }: { fieldId?: string; datasetId?: string 
                   type="button"
                   className={`cat-segmented__btn${view === value ? " is-active" : ""}`}
                   aria-pressed={view === value}
-                  onClick={() => setParams(value === "table" ? { view: "table" } : {}, { replace: true, state: originState })}
+                  onClick={() => showView(value)}
                 >
                   <Icon aria-hidden size={15} />
                   {label}
