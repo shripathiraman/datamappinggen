@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { errorText } from "../api/client";
 import { fetchFieldLineage } from "../api/lineage";
-import type { FieldLineage as FieldLineageData, LineageFieldRef, LineageHopEdge } from "../api/types";
+import type { FieldLineage as FieldLineageData, LineageFieldRef, LineageHopEdge, LineageSteps } from "../api/types";
 import { fieldLineageUrl, flowUrl, mappingUrl } from "../routes";
 
 function FieldPathLink({ field }: { field: LineageFieldRef }) {
@@ -24,7 +24,7 @@ function LineageTable({
   if (edges.length === 0) {
     return (
       <p className="empty">
-        No {direction} mappings found for this field.
+        No {direction} mappings found.
       </p>
     );
   }
@@ -96,17 +96,39 @@ function LineageTable({
   );
 }
 
+export function LineageTables({ data, headingLevel: Heading = "h3" }: { data: LineageSteps; headingLevel?: "h2" | "h3" }) {
+  return (
+    <>
+      <section className="stack stack--tight" aria-label="Upstream lineage">
+        <Heading className="section-title">Upstream ({data.upstream.length})</Heading>
+        <LineageTable edges={data.upstream} direction="upstream" />
+      </section>
+
+      <section className="stack stack--tight" aria-label="Downstream lineage">
+        <Heading className="section-title">Downstream ({data.downstream.length})</Heading>
+        <LineageTable edges={data.downstream} direction="downstream" />
+      </section>
+    </>
+  );
+}
+
+export function CycleNotice() {
+  return (
+    <p className="alert alert--warn" role="status">
+      Cycle detected — traversal stopped at visited fields and marked the cycle edge.
+    </p>
+  );
+}
+
 /**
  * US-702: Upstream and downstream hop-by-hop lineage across flows sharing catalogue fields.
  */
 export function FieldLineage({
   fieldId,
   showFullPageLink = false,
-  onLoaded,
 }: {
   fieldId: string;
   showFullPageLink?: boolean;
-  onLoaded?: (data: FieldLineageData) => void;
 }) {
   const [state, setState] = useState<{ id: string; data: FieldLineageData | null; error: string | null }>({
     id: "",
@@ -120,14 +142,13 @@ export function FieldLineage({
       (res) => {
         if (!current) return;
         setState({ id: fieldId, data: res, error: null });
-        onLoaded?.(res);
       },
       (err: unknown) => current && setState({ id: fieldId, data: null, error: errorText(err) }),
     );
     return () => {
       current = false;
     };
-  }, [fieldId, onLoaded]);
+  }, [fieldId]);
 
   const data = state.id === fieldId ? state.data : null;
   const error = state.id === fieldId ? state.error : null;
@@ -151,21 +172,8 @@ export function FieldLineage({
         </div>
       )}
 
-      {data.has_cycles && (
-        <p className="alert alert--warn" role="status">
-          Cycle detected — traversal stopped at visited fields and marked the cycle edge.
-        </p>
-      )}
-
-      <section className="stack stack--tight" aria-label="Upstream lineage">
-        <h3 className="section-title">Upstream ({data.upstream.length})</h3>
-        <LineageTable edges={data.upstream} direction="upstream" />
-      </section>
-
-      <section className="stack stack--tight" aria-label="Downstream lineage">
-        <h3 className="section-title">Downstream ({data.downstream.length})</h3>
-        <LineageTable edges={data.downstream} direction="downstream" />
-      </section>
+      {data.has_cycles && <CycleNotice />}
+      <LineageTables data={data} />
     </div>
   );
 }
