@@ -1152,3 +1152,107 @@ test("US-2313: the overview folds away, and a selection always shows", async ({ 
     }
   }
 });
+
+test("US-2311: cards move by drag or keyboard, stay there in this browser, and Reset puts them back", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { project, datasets, map } = await seed(page, { raw: [{ path: "a" }], side: [{ path: "a" }], mart: [{ path: "a" }] });
+  const { raw, side, mart } = datasets as Required<typeof datasets>;
+  await map("raw", "mart", [{ source_field_ids: [raw!.fields.a!], target_field_id: mart!.fields.a! }]);
+  await map("side", "mart", [{ source_field_ids: [side!.fields.a!], target_field_id: mart!.fields.a! }]);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`/lineage?project=${project.id}`);
+  const zoomBar = page.getByRole("group", { name: "Zoom" });
+  const heading = page.locator(".lin-panel h2");
+  const at = async (name: string) => {
+    const [plane, box] = [(await page.locator(".lin-plane").boundingBox())!, (await card(page, name).boundingBox())!];
+    const zoom = Number(await page.locator(".lin-plane").evaluate((el) => (el as HTMLElement).style.zoom));
+    return [(box.x - plane.x) / zoom, (box.y - plane.y) / zoom].map((n) => Math.round(n) + 0);
+  };
+  /** To a pixel or two: the zoom rounds. */
+  const expectAt = async (name: string, [x, y]: number[]) => {
+    const [left, top] = await at(name);
+    expect(Math.abs(left! - x!)).toBeLessThanOrEqual(2);
+    expect(Math.abs(top! - y!)).toBeLessThanOrEqual(2);
+  };
+  // One of the two starts at raw.
+  const lines = () => page.locator(".lin-wire .lin-line").evaluateAll((all) => all.map((el) => el.getAttribute("d")));
+  const drag = async (name: string, dx: number, dy: number, grab = name) => {
+    const box = (await card(page, name).getByRole("button", { name: grab, exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + 5, box.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 5 + dx / 2, box.y + 5 + dy / 2);
+    await expect(card(page, name)).toHaveAttribute("data-dragging", "true");
+    await page.mouse.move(box.x + 5 + dx, box.y + 5 + dy);
+    await page.mouse.up();
+    await expect(card(page, name)).not.toHaveAttribute("data-dragging", "true");
+  };
+  await expect(card(page, "raw")).toBeVisible();
+  await expect.poll(async () => (await lines()).length).toBe(2);
+  const [home, others, wires] = [await at("raw"), [await at("side"), await at("mart")], await lines()];
+  const zoom = Number(await page.locator(".lin-plane").evaluate((el) => (el as HTMLElement).style.zoom));
+
+  // The card and its line follow the pointer, the others stay; it isn't taken for a click on the name.
+  await drag("raw", 60, 200);
+  const moved = await at("raw");
+  await expectAt("raw", [home[0]! + 60 / zoom, home[1]! + 200 / zoom]);
+  expect([await at("side"), await at("mart")]).toEqual(others);
+  await expect.poll(async () => (await lines()).filter((d) => wires.includes(d)).length).toBe(1);
+  await expect(heading).toHaveText("Overview");
+
+  // Opening a card above it doesn't push it away, and a reload keeps it.
+  await card(page, "side").getByRole("button", { name: "1 column of side" }).click();
+  expect(await at("raw")).toEqual(moved);
+  await page.goto(`/lineage?project=${project.id}`);
+  await expect.poll(() => at("raw")).toEqual(moved);
+  // Another scope has its own layout.
+  await page.goto(`/datasets/${mart!.id}/lineage`);
+  await expect.poll(async () => (await at("raw"))[0]).toBe(home[0]);
+  await page.goto(`/lineage?project=${project.id}`);
+
+  // Fit to screen reaches a card that was moved far away; it never leaves at the top or the left.
+  await expect(card(page, "raw")).toBeVisible();
+  for (let i = 0; i < 3; i++) await drag("mart", 0, 300 - i * 40).then(() => zoomBar.getByRole("button", { name: "Fit to screen" }).click());
+  const [view, far] = [(await page.getByRole("region", { name: "Lineage diagram" }).boundingBox())!, (await card(page, "mart").boundingBox())!];
+  expect(far.y + far.height).toBeLessThanOrEqual(view.y + view.height + 1);
+  await drag("raw", -600, -600);
+  expect(await at("raw")).toEqual([0, 0]);
+
+  // By keyboard, from its name.
+  const name = card(page, "raw").getByRole("button", { name: "raw", exact: true });
+  await name.focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Shift+a");
+  await expectAt("raw", [20, 20]);
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+
+  // A click is still a click, and the right button doesn't drag.
+  await name.click();
+  await expect(heading).toHaveText("raw");
+  await page.keyboard.press("Escape");
+  const box = (await name.boundingBox())!;
+  await page.mouse.move(box.x + 5, box.y + 5);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(box.x + 80, box.y + 80);
+  await page.mouse.up({ button: "right" });
+  await expectAt("raw", [20, 20]);
+
+  await zoomBar.getByRole("button", { name: "Reset layout" }).click();
+  await expect.poll(() => at("raw")).toEqual(home);
+  expect([await at("side"), await at("mart")]).toEqual(others);
+  await page.goto(`/lineage?project=${project.id}`);
+  await expect.poll(() => at("raw")).toEqual(home);
+
+  // A browser that keeps nothing still moves cards.
+  await page.addInitScript(() => {
+    Storage.prototype.getItem = Storage.prototype.setItem = Storage.prototype.removeItem = () => {
+      throw new Error("storage is off");
+    };
+  });
+  await page.goto(`/lineage?project=${project.id}`);
+  await name.focus();
+  await page.keyboard.press("Shift+ArrowDown");
+  await expectAt("raw", [home[0]!, home[1]! + 20]);
+});

@@ -65,7 +65,7 @@ function Overview({ data, hasOtherFlows, onPick }: { data: LineageSteps; hasOthe
   const hopsOf = (flowId: string) => data.hops.filter((h) => h.flow.id === flowId).length;
   return (
     <>
-      <p className="muted">Click a dataset, a line or a column to see what is behind it.</p>
+      <p className="muted">Click a dataset, a line or a column to see what is behind it. Drag a card by its top to move it, or press Shift and an arrow key on its name.</p>
       <dl className="lin-counts">
         {Object.entries(counts).map(([name, count]) => (
           <div key={name}>

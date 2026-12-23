@@ -154,7 +154,7 @@
 | US-2308 Sensitive path, hop labels and layers | E23 Lineage diagram | P1 | MVP2 | [#279](https://github.com/shripathiraman/datamappinggen/issues/279) | Closed |
 | US-2309 Side panel for datasets, hops and column traces | E23 Lineage diagram | P1 | MVP2 | [#280](https://github.com/shripathiraman/datamappinggen/issues/280) | Closed |
 | US-2310 Depth limit and Focus here | E23 Lineage diagram | P1 | MVP2 | [#281](https://github.com/shripathiraman/datamappinggen/issues/281) | Closed |
-| US-2311 Move cards and reset the layout | E23 Lineage diagram | P2 | Later | [#282](https://github.com/shripathiraman/datamappinggen/issues/282) | Open |
+| US-2311 Move cards and reset the layout | E23 Lineage diagram | P2 | MVP2 | [#282](https://github.com/shripathiraman/datamappinggen/issues/282) | Closed |
 | US-2312 Full screen lineage diagram | E23 Lineage diagram | P1 | MVP2 | [#302](https://github.com/shripathiraman/datamappinggen/issues/302) | Closed |
 | US-2313 Overview panel that folds away | E23 Lineage diagram | P1 | MVP2 | [#303](https://github.com/shripathiraman/datamappinggen/issues/303) | Closed |
 
