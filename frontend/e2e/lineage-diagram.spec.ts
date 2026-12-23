@@ -29,7 +29,7 @@ async function seed(page: Page, tables: Record<string, { path: string; sensitive
     await apiCall(page, "PATCH", `/nodes/${flow.nodes[1]!.id}`, { dataset_id: datasets[to]!.id });
     await apiCall(page, "PUT", `/flows/${flow.id}/hops/${flow.nodes[0]!.id}/${flow.nodes[1]!.id}/mappings`, { rows });
   };
-  return { system, datasets, map };
+  return { name, system, datasets, map };
 }
 
 const card = (page: Page, name: string) => page.getByRole("article", { name });
@@ -163,6 +163,16 @@ test("US-2302: a viewer sees one field's lineage, with loops, drift and errors s
   await expect(page.getByRole("alert")).toBeVisible();
 });
 
+/** Clicks a line halfway, as a person would. */
+async function clickLine(page: Page, line: string) {
+  const [x, y] = await page.locator(`[data-line="${line}"]`).evaluate((el) => {
+    const path = el as unknown as SVGPathElement;
+    const p = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM()!);
+    return [p.x, p.y];
+  });
+  await page.mouse.click(x!, y!);
+}
+
 /** Vertical gap in pixels between a line's end and the middle of the row it should touch. */
 async function gap(page: Page, line: string, end: "start" | "end", row: Locator) {
   const y = await page.locator(`[data-line="${line}"]`).evaluate((el, at) => {
@@ -249,4 +259,56 @@ test("US-2303: lines join the columns, and a click on a column highlights its pa
   await page.goto(`/datasets/${stage!.id}/lineage?column=${crypto.randomUUID()}`);
   await expect(page.locator("[data-line]")).toHaveCount(22);
   await expect(page.locator("[data-path]")).toHaveCount(0);
+});
+
+test("US-2304: a click on a line shows every mapping behind it", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { name, datasets, map } = await seed(page, { crm: [{ path: "first" }, { path: "last" }], hub: [{ path: "full_name" }], app: [{ path: "nick" }] });
+  const { crm, hub, app } = datasets as Required<typeof datasets>;
+  const full = hub!.fields.full_name!;
+  await map("crm", "hub", [
+    { source_field_ids: [crm!.fields.first!, crm!.fields.last!], target_field_id: full, transform_type: "concat", rule: "first + ' ' + last" },
+  ]);
+  await map("crm", "hub", [{ source_field_ids: [crm!.fields.first!], target_field_id: full }]);
+  await map("hub", "app", [{ source_field_ids: [full], target_field_id: app!.fields.nick! }]);
+
+  // From crm.first alone, the diagram doesn't know that the same rule also uses crm.last.
+  await page.goto(`/fields/${crm!.fields.first}/lineage`);
+  await card(page, "crm").getByRole("button", { name: "first" }).click();
+  await expect(page.locator("[data-line]")).toHaveCount(2);
+  const line = `${crm!.fields.first}:${full}`;
+  await clickLine(page, line);
+  const panel = page.getByRole("dialog", { name: "first to full_name" });
+  const mappings = panel.getByRole("region", { name: /^Mapping in crm to hub/ });
+  await expect(mappings).toHaveCount(2);
+  const concat = mappings.filter({ hasText: "concat" });
+  await expect(concat.getByText(`${name} › crm › last`)).toBeVisible();
+  await expect(concat.getByText(`${name} › crm › first`)).toBeVisible();
+  await expect(concat).toContainText("first + ' ' + last");
+  await expect(concat.getByRole("definition").filter({ hasText: "hub › full_name" })).toBeVisible();
+  const direct = mappings.filter({ hasText: "direct" });
+  await expect(direct).toContainText("RuleNone");
+  await expect(direct.getByText("› last")).toHaveCount(0);
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+
+  // Escape closes the panel and keeps the highlight.
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(page.locator('button[aria-pressed="true"].lin-col')).toHaveText(/^first/);
+
+  // To the mapping, and back to the same picture.
+  await clickLine(page, line);
+  await concat.getByRole("link", { name: "Open mapping" }).click();
+  await expect(page).toHaveURL(/\/flows\/.+&mapping=/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("crm to hub");
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/fields/${crm!.fields.first}/lineage\\?column=${crm!.fields.first}$`));
+  await expect(page.locator('[data-line][data-path="on"]')).toHaveCount(2);
+
+  // Without the full list, the panel still shows what the diagram knows.
+  await page.route(`**/api/fields/${full}/lineage`, (route) => route.fulfill({ status: 500, json: { detail: "Down for a moment" } }));
+  await clickLine(page, line);
+  await expect(panel.getByRole("alert")).toContainText("Other sources of the same mapping can't be shown.");
+  await expect(concat.getByText(`${name} › crm › first`)).toBeVisible();
 });
