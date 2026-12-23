@@ -792,3 +792,120 @@ test("US-2305: zoom, mini-map and Find a column", async ({ page }) => {
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
 });
+
+/** The answer for 50 datasets of 20 columns and 500 lines, without filling a database. */
+function bigLineage(startId: string) {
+  const flow = { id: "big", name: "Big flow", project_id: "p", project_name: "Big project" };
+  const node = (i: number) => ({ id: `n${i}`, name: `table_${i}` });
+  const datasets = Array.from({ length: 50 }, (_, i) => ({
+    id: i === 0 ? startId : `d${i}`, name: `table_${i}`, kind: "table", system_id: "s", system_name: "Big", flows: [flow], has_more: false,
+  }));
+  const field = (i: number, c: number) => ({
+    id: `f${i}-${c}`, name: `c${c}`, path: `c${c}`, data_type: "INT", sensitive: false, missing_in_source: false,
+    dataset_id: datasets[i]!.id, dataset_name: `table_${i}`, dataset_kind: "table", system_id: "s", system_name: "Big",
+  });
+  // Table 0 feeds tables 1 to 5, those feed 6 to 10, and so on.
+  const pairs = Array.from({ length: 49 }, (_, i) => [Math.max(0, i - 4), i + 1] as const);
+  const lines = Array.from({ length: 500 }, (_, i) => ({ pair: pairs[i % 49]!, c: Math.floor(i / 49) }));
+  return {
+    dataset: { id: startId, name: "table_0", system_id: "s", system_name: "Big" },
+    datasets,
+    hops: pairs.map(([a, b]) => ({
+      flow, source_node: node(a), target_node: node(b), source_dataset_id: datasets[a]!.id, target_dataset_id: datasets[b]!.id, mapped: 10, not_needed: 0, total: 20, percent: 50,
+    })),
+    upstream: [],
+    downstream: lines.map(({ pair: [a, b], c }, i) => ({
+      hop: 1, mapping_id: `m${i}`, flow, source_node: node(a), target_node: node(b), source_field: field(a, c), target_field: field(b, c), transform_type: "direct", rule: null, is_cycle: false,
+    })),
+    has_cycles: false,
+    truncated: true,
+  };
+}
+
+test("US-2306: 50 datasets and 500 lines are drawn quickly and pan smoothly", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { datasets } = await seed(page, { start: [{ path: "x" }] });
+  const answer = bigLineage(datasets.start!.id);
+  await page.route("**/api/datasets/*/lineage", (route) => route.fulfill({ json: answer }));
+  const code: string[] = [];
+  page.on("request", (r) => /LineageDiagram/.test(r.url()) && code.push(r.url()));
+
+  // The Table view and other pages do without the diagram's code.
+  await page.goto("/catalogue");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.goto(`/datasets/${datasets.start!.id}/lineage?view=table`);
+  await expect(page.getByText("Only the 500 nearest steps are here.")).toBeVisible();
+  await expect(page.getByRole("status").getByRole("link", { name: "Catalogue" })).toHaveAttribute("href", "/catalogue");
+  expect(code).toEqual([]);
+
+  // Longer than the answer takes to draw, as it includes fetching the code.
+  const start = Date.now();
+  await page.getByRole("button", { name: "Diagram" }).click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-line]").length >= 500);
+  const drawn = Date.now() - start;
+  expect(code.length).toBeGreaterThan(0);
+  await expect(page.getByRole("article")).toHaveCount(50);
+  expect(drawn).toBeLessThan(3000);
+
+  await page.getByRole("button", { name: "Zoom in" }).click({ clickCount: 5 });
+  const frame = await page.getByRole("region", { name: "Lineage diagram" }).evaluate(async (el) => {
+    const times: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      el.scrollBy(12, 4);
+      times.push(await new Promise<number>((done) => requestAnimationFrame(done)));
+    }
+    return times.slice(1).map((t, i) => t - times[i]!).sort((a, b) => a - b)[20]!;
+  });
+  test.info().annotations.push({ type: "measured", description: `drawn in ${drawn} ms, ${frame} ms per frame` });
+  expect(frame).toBeLessThan(50);
+});
+
+test("US-2306: columns, lines and hops work by keyboard, on every screen size and theme", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { datasets, map } = await seed(page, { raw: [{ path: "a" }, { path: "b" }], mart: [{ path: "a" }, { path: "b" }] });
+  const { raw, mart } = datasets as Required<typeof datasets>;
+  await map("raw", "mart", ["a", "b"].map((p) => ({ source_field_ids: [raw!.fields[p]!], target_field_id: mart!.fields[p]! })));
+  await page.goto(`/datasets/${mart!.id}/lineage`);
+  const lineA = page.getByRole("button", { name: "Mapping from raw › a to mart › a" });
+  const lineB = page.getByRole("button", { name: "Mapping from raw › b to mart › b" });
+  const hop = page.getByRole("button", { name: "Hop from raw to mart" });
+  const drawnLine = lineA.locator("[data-line]");
+
+  await card(page, "raw").getByRole("button", { name: "a", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(drawnLine).toHaveAttribute("data-path", "on");
+  // Only the highlighted line is a stop for the Tab key.
+  await expect(lineB).toHaveAttribute("tabindex", "-1");
+  await card(page, "mart").getByRole("button", { name: "Show all columns" }).focus();
+  const width = () => drawnLine.evaluate((el) => parseFloat(getComputedStyle(el).strokeWidth));
+  const plain = await width();
+  await page.keyboard.press("Tab");
+  await expect(lineA).toBeFocused();
+  expect(await width()).toBeGreaterThan(plain);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "a to a" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(lineA).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(hop).toBeFocused();
+  await page.keyboard.press("a"); // any other key does nothing
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("heading", { level: 2, name: "raw to mart" })).toBeFocused();
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of [768, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+      await settleAnimations(page);
+      expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+    }
+  }
+
+  // After an update of the app, the old code may be gone.
+  await page.route(/LineageDiagram/, (route) => route.abort());
+  await page.goto(`/datasets/${mart!.id}/lineage`);
+  await expect(page.getByRole("alert")).toContainText("The diagram could not be loaded");
+  await page.getByRole("button", { name: "Table" }).click();
+  await expect(page.getByRole("region", { name: "Upstream lineage" })).toBeVisible();
+});

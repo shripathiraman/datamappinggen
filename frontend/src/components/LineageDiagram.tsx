@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SyntheticEvent } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import type { CatalogueField, LineageDataset, LineageFieldRef, LineageHop, LineageHopEdge, LineageSteps } from "../api/types";
@@ -86,7 +86,7 @@ export interface Layers {
   miniMap: boolean;
 }
 
-export const DEFAULT_LAYERS: Layers = { otherFlows: true, types: true, progress: true, sensitive: false, miniMap: true };
+const DEFAULT_LAYERS: Layers = { otherFlows: true, types: true, progress: true, sensitive: false, miniMap: true };
 
 type LineEnd = Pick<LineageFieldRef, "id" | "path" | "dataset_id"> & { sensitive?: boolean };
 
@@ -324,11 +324,12 @@ function DatasetCard({
 }
 
 /**
- * One line per column pair (US-2303). For screen readers, the Table view says the same in words, and
- * the side panel has the progress of each hop (US-2308).
+ * One line per column pair (US-2303). US-2306: each line is a button; while a path is highlighted, the
+ * Tab key only stops at its lines. For screen readers, the Table view says the same in words.
  */
 function Lines({
   curves,
+  datasets,
   path,
   flowId,
   layers,
@@ -336,6 +337,7 @@ function Lines({
   onOpen,
 }: {
   curves: Curve[];
+  datasets: LineageDataset[];
   path: Path;
   flowId?: string;
   layers: Layers;
@@ -346,13 +348,26 @@ function Lines({
   const isSensitive = (l: Line) => layers.sensitive && sensitiveIds.has(l.id);
   // Between open columns, a hop has only its label.
   const joined = new Set(curves.filter(({ line }) => line.hops.length === 0).map(({ line }) => hopLineId(line)));
-  const open = (line: Line) => (e: MouseEvent) => {
+  const open = (line: Line) => (e: SyntheticEvent) => {
     e.stopPropagation(); // a click on the background clears the highlight
     onOpen(line);
   };
+  const names = new Map(datasets.map((d) => [d.id, d.name]));
+  const nameOf = (end: LineEnd) => [names.get(end.dataset_id), end.path].filter(Boolean).join(" › ");
+  const nameOfLine = (l: Line) => `${l.hops.length > 0 ? "Hop" : "Mapping"} from ${nameOf(l.source)} to ${nameOf(l.target)}`;
+  const button = (line: Line) => ({
+    role: "button",
+    tabIndex: state(line) === "off" ? -1 : 0,
+    onClick: open(line),
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault(); // Space scrolls
+      onOpen(line);
+    },
+  });
   const marker = (l: Line) => (isSensitive(l) ? "lin-arrow-sensitive" : state(l) === "on" ? "lin-arrow-on" : "lin-arrow");
   return (
-    <div aria-hidden className="lin-lines">
+    <div className="lin-lines">
       <svg className="lin-wires">
         <defs>
           {["lin-arrow", "lin-arrow-on", "lin-arrow-sensitive"].map((id) => (
@@ -362,7 +377,7 @@ function Lines({
           ))}
         </defs>
         {curves.filter(({ line }) => !joined.has(line.id)).map(({ line, d }) => (
-          <g key={line.id} onClick={open(line)}>
+          <g key={line.id} className="lin-wire" aria-label={nameOfLine(line)} {...button(line)}>
             <path d={d} className="lin-line__hit" />
             <path
               d={d}
@@ -393,8 +408,9 @@ function Lines({
               data-cycle={line.isCycle || undefined}
               data-sensitive={isSensitive(line) || undefined}
               style={{ left: midX, top: midY }}
-              onClick={open(line)}
+              {...(joined.has(line.id) ? button(line) : { "aria-hidden": true, onClick: open(line) })}
             >
+              {joined.has(line.id) && <span className="sr-only">{nameOfLine(line)} </span>}
               {hops.map((h) => (
                 <span key={`${h.source_node.id}:${h.target_node.id}`} title={h.flow.name}>
                   {h.flow.name} <b>{`${h.mapped + h.not_needed}/${h.total}`}</b>
@@ -476,13 +492,13 @@ export function LineageDiagram({
   startId,
   flowId,
   data,
-  layers,
+  layers = DEFAULT_LAYERS,
   onLayers,
 }: {
   startId?: string;
   flowId?: string;
   data: LineageSteps;
-  layers: Layers;
+  layers?: Layers;
   onLayers: (layers: Layers) => void;
 }) {
   const ranks = useMemo(() => layOut(startId, data), [startId, data]);
@@ -641,6 +657,7 @@ export function LineageDiagram({
             ))}
             <Lines
               curves={curves}
+              datasets={data.datasets}
               path={path}
               flowId={flowId}
               layers={layers}

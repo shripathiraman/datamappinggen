@@ -21,6 +21,7 @@ export function useZoom(viewportRef: RefObject<HTMLElement | null>, planeRef: Re
       const before = plane.getBoundingClientRect();
       const ratio = next / Number(plane.style.zoom || 1);
       plane.style.zoom = String(next);
+      plane.style.setProperty("--zoom", String(next)); // keeps the focus ring visible when small
       const after = plane.getBoundingClientRect();
       viewport.scrollBy(after.left + (x - before.left) * ratio - x, after.top + (y - before.top) * ratio - y);
       setZoom(next);

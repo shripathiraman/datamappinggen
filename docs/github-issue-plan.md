@@ -149,7 +149,7 @@
 | US-2303 Column-to-column lines and path highlight | E23 Lineage diagram | P0 | MVP2 | [#273](https://github.com/shripathiraman/datamappinggen/issues/273) | Closed |
 | US-2304 See the rule behind a line | E23 Lineage diagram | P0 | MVP2 | [#274](https://github.com/shripathiraman/datamappinggen/issues/274) | Closed |
 | US-2305 Zoom, mini-map and column search | E23 Lineage diagram | P1 | MVP2 | [#275](https://github.com/shripathiraman/datamappinggen/issues/275) | Closed |
-| US-2306 Usable on big lineages, by keyboard and on a tablet | E23 Lineage diagram | P1 | MVP2 | [#276](https://github.com/shripathiraman/datamappinggen/issues/276) | Open |
+| US-2306 Usable on big lineages, by keyboard and on a tablet | E23 Lineage diagram | P1 | MVP2 | [#276](https://github.com/shripathiraman/datamappinggen/issues/276) | Closed |
 | US-2307 Lineage page for all flows, a project or a flow | E23 Lineage diagram | P0 | MVP2 | [#278](https://github.com/shripathiraman/datamappinggen/issues/278) | Closed |
 | US-2308 Sensitive path, hop labels and layers | E23 Lineage diagram | P1 | MVP2 | [#279](https://github.com/shripathiraman/datamappinggen/issues/279) | Closed |
 | US-2309 Side panel for datasets, hops and column traces | E23 Lineage diagram | P1 | MVP2 | [#280](https://github.com/shripathiraman/datamappinggen/issues/280) | Closed |
