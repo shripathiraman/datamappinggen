@@ -851,13 +851,13 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 
 /* Lineage diagram (US-2302), look taken from the prototype (ADR-0009) */
 .lin-viewport {
-  display: flex; align-items: flex-start; gap: 80px; min-height: 320px; max-height: calc(100vh - 230px); padding: var(--space-5);
-  overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background-color: var(--bg);
+  min-height: 320px; max-height: calc(100vh - 230px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background-color: var(--bg);
   background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 38%, transparent) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 .lin-viewport:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.lin-rank { display: grid; gap: var(--space-5); flex: none; width: 264px; }
+.lin-plane { position: relative; display: flex; align-items: flex-start; gap: 80px; width: max-content; padding: var(--space-5); }
+.lin-rank { position: relative; z-index: 1; display: grid; gap: var(--space-5); flex: none; width: 264px; }
 .lin-node { min-width: 0; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
 .lin-node[data-start] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-wash); }
 .lin-node__head { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); }
@@ -865,9 +865,28 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .lin-node__title a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .lin-node__sub { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--step--1); color: var(--text-2); overflow-wrap: anywhere; }
 .lin-node ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); background: var(--surface-2); }
-.lin-col { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 30px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border); }
+.lin-col { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 30px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border); }
 .lin-col code { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
 .lin-node__foot { display: flex; flex-wrap: wrap; justify-content: space-between; }
+button.lin-col { cursor: pointer; }
+.lin-col:not([data-path="on"]):is(button):hover { background: var(--surface); }
+button.lin-col:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.lin-col[data-path="on"] { background: var(--accent-wash); color: var(--accent-strong); font-weight: 600; }
+.lin-col[data-path="off"] { opacity: 0.7; }
+.lin-col[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--accent); }
+.lin-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.lin-line { fill: none; stroke: var(--border-strong); stroke-width: 1.5; }
+.lin-line[data-cycle] { stroke-dasharray: 2 5; stroke-width: 2.5; stroke-linecap: round; }
+.lin-line[data-path="on"] { stroke: var(--accent); stroke-width: 2.5; }
+.lin-line[data-path="off"] { opacity: 0.25; }
+#lin-arrow path { fill: var(--border-strong); }
+#lin-arrow-on path { fill: var(--accent); }
+.lin-line__label {
+  position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 0 var(--space-1); white-space: nowrap; pointer-events: none;
+  font-size: 11px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+.lin-line__label[data-cycle] { color: var(--warn); border-color: var(--warn); }
+.lin-line__label[data-path="off"] { opacity: 0.25; }
 
 /* Impact report (US-703) */
 .impact__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }

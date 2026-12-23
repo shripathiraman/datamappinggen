@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ADMIN, apiCall, createUser, settleAnimations, signIn, signOut, unique } from "./helpers";
 
 // US-2302 (#272): lineage as dataset cards, for a whole dataset and for one field.
@@ -7,7 +7,7 @@ import { ADMIN, apiCall, createUser, settleAnimations, signIn, signOut, unique }
 interface Id {
   id: string;
 }
-type Row = { source_field_ids: string[]; target_field_id: string };
+type Row = { source_field_ids: string[]; target_field_id: string; transform_type?: string; rule?: string };
 
 /** Datasets by name, each with `fields` (path to id), and a helper that maps them in a new flow. */
 async function seed(page: Page, tables: Record<string, { path: string; sensitive?: boolean }[]>) {
@@ -161,4 +161,92 @@ test("US-2302: a viewer sees one field's lineage, with loops, drift and errors s
 
   await page.goto(`/datasets/${system.id}/lineage`);
   await expect(page.getByRole("alert")).toBeVisible();
+});
+
+/** Vertical gap in pixels between a line's end and the middle of the row it should touch. */
+async function gap(page: Page, line: string, end: "start" | "end", row: Locator) {
+  const y = await page.locator(`[data-line="${line}"]`).evaluate((el, at) => {
+    const path = el as unknown as SVGPathElement;
+    return path.getPointAtLength(at === "start" ? 0 : path.getTotalLength()).matrixTransform(path.getScreenCTM()!).y;
+  }, end);
+  const box = (await row.boundingBox())!;
+  return Math.abs(y - (box.y + box.height / 2));
+}
+
+test("US-2303: lines join the columns, and a click on a column highlights its path", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const wide = Array.from({ length: 17 }, (_, i) => ({ path: `c${i + 1}` }));
+  const { datasets, map } = await seed(page, { raw: wide, stage: wide, mart: [{ path: "total" }, { path: "total_eur" }], back: [{ path: "z" }] });
+  const { raw, stage, mart, back } = datasets as Required<typeof datasets>;
+  const pair = (from: string, to: string): Row => ({ source_field_ids: [from], target_field_id: to });
+  await map("raw", "stage", wide.map(({ path }) => pair(raw!.fields[path]!, stage!.fields[path]!)));
+  await map("raw", "stage", [pair(raw!.fields.c1!, stage!.fields.c1!)]);
+  await map("stage", "mart", [{ source_field_ids: [stage!.fields.c1!, stage!.fields.c2!], target_field_id: mart!.fields.total! }].map((r) => ({ ...r, transform_type: "concat", rule: "c1 + c2" })));
+  await map("mart", "mart", [pair(mart!.fields.total!, mart!.fields.total_eur!)]);
+  // back.z and stage.c3 feed each other.
+  await map("stage", "back", [pair(stage!.fields.c3!, back!.fields.z!)]);
+  await map("back", "stage", [pair(back!.fields.z!, stage!.fields.c3!)]);
+
+  const line = (from: string, to: string) => `${from}:${to}`;
+  const first = line(raw!.fields.c1!, stage!.fields.c1!);
+  const hidden = line(raw!.fields.c17!, stage!.fields.c17!);
+  const column = (ds: string, name: string) => card(page, ds).getByRole("button", { name: new RegExp(`^${name}( |$)`) });
+  await page.goto(`/datasets/${stage!.id}/lineage`);
+
+  // One line per pair: 17 + 2 + 1 inside mart + the loop's 2, with the pair mapped by two flows counted.
+  await expect(page.locator("[data-line]")).toHaveCount(22);
+  await expect(page.getByText("2 mappings", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Cycle", { exact: true })).toHaveCount(2);
+  await expect(page.locator("[data-line][data-cycle]")).toHaveCount(2);
+  expect(await gap(page, first, "start", column("raw", "c1"))).toBeLessThan(2);
+  expect(await gap(page, first, "end", column("stage", "c1"))).toBeLessThan(2);
+
+  // The line back into the loop, and the one inside mart, touch their rows too.
+  const [z, c3] = [back!.fields.z!, stage!.fields.c3!];
+  expect(await gap(page, line(c3, z), "end", column("back", "z"))).toBeLessThan(2);
+  expect(await gap(page, line(mart!.fields.total!, mart!.fields.total_eur!), "end", column("mart", "total_eur"))).toBeLessThan(2);
+
+  // A hidden column's line ends at "Show 2 more", and moves to the column once it shows.
+  const more = card(page, "stage").getByRole("button", { name: "Show 2 more" });
+  expect(await gap(page, hidden, "end", more)).toBeLessThan(2);
+  await more.click();
+  await expect.poll(() => gap(page, hidden, "end", column("stage", "c17"))).toBeLessThan(2);
+  expect(await gap(page, hidden, "start", card(page, "raw").getByRole("button", { name: "Show 2 more" }))).toBeLessThan(2);
+
+  // The whole path of stage.c1, but not its neighbour stage.c2, which feeds the same target.
+  await column("stage", "c1").click();
+  await expect(page).toHaveURL(new RegExp(`\\?column=${stage!.fields.c1}$`));
+  await expect(column("stage", "c1")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-line][data-path="on"]')).toHaveCount(3);
+  await expect(page.locator('button[data-path="on"]')).toHaveCount(4);
+  await expect(column("raw", "c1")).toContainText("on the highlighted path");
+  await expect(column("stage", "c2")).toHaveAttribute("data-path", "off");
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+
+  // The three ways to clear it.
+  await column("stage", "c1").click();
+  await expect(page).toHaveURL(/\/lineage$/);
+  await expect(page.locator("[data-path]")).toHaveCount(0);
+  await column("mart", "total").click();
+  await expect(page.locator('[data-line][data-path="on"]')).toHaveCount(5);
+  await page.keyboard.press("Tab");
+  await expect(page.locator('[data-line][data-path="on"]')).toHaveCount(5);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-path]")).toHaveCount(0);
+  await column("mart", "total").click();
+  await card(page, "mart").getByText("Table", { exact: true }).click();
+  await expect(page.locator('[data-line][data-path="on"]')).toHaveCount(5);
+  await page.getByRole("region", { name: "Lineage diagram" }).click({ position: { x: 5, y: 5 } });
+  await expect(page.locator("[data-path]")).toHaveCount(0);
+
+  // The column survives the Table view and a shared link, also when it is further down.
+  await page.goto(`/datasets/${stage!.id}/lineage?column=${raw!.fields.c17}`);
+  await expect(column("raw", "c17")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Table" }).click();
+  await page.getByRole("button", { name: "Diagram" }).click();
+  await expect(column("raw", "c17")).toHaveAttribute("aria-pressed", "true");
+  await page.goto(`/datasets/${stage!.id}/lineage?column=${crypto.randomUUID()}`);
+  await expect(page.locator("[data-line]")).toHaveCount(22);
+  await expect(page.locator("[data-path]")).toHaveCount(0);
 });
