@@ -8,10 +8,13 @@ from typing import NamedTuple
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.catalogue.exceptions import DatasetNotFound
+from src.catalogue.models import Dataset
 from src.catalogue.schemas import FlowRef
 from src.lineage import service
-from src.lineage.schemas import LineageGraphOut
+from src.lineage.schemas import DatasetConnectionOut, LineageGraphOut
 from src.mappings.models import Mapping
+from src.mappings.service import dataset_suggestions
 from src.projects.exceptions import FlowNotFound, ProjectNotFound
 from src.projects.models import Flow, FlowEdge, FlowNode, Project
 
@@ -29,6 +32,10 @@ async def all_flows(db: AsyncSession) -> list[FlowRef]:
         service.flow_select().order_by(func.lower(Project.name), func.lower(Flow.name))
     )
     return [FlowRef.model_validate(r) for r in rows.mappings()]
+
+
+async def _nodes(db: AsyncSession) -> list[FlowNode]:
+    return list(await db.scalars(select(FlowNode).order_by(FlowNode.flow_id, FlowNode.position)))
 
 
 async def _hops(db: AsyncSession, nodes: list[FlowNode]) -> list[_Hop]:
@@ -90,7 +97,7 @@ async def get_graph(
         if flow_id in (None, f.id) and project_id in (None, f.project_id)
     }
 
-    nodes = list(await db.scalars(select(FlowNode).order_by(FlowNode.flow_id, FlowNode.position)))
+    nodes = await _nodes(db)
     dataset_ids = {n.dataset_id for n in nodes if n.dataset_id and n.flow_id in in_scope}
 
     hops = await _hops(db, nodes)
@@ -129,4 +136,17 @@ async def get_graph(
         steps=service.materialize(edges, fields),
         has_cycles=any(e.is_cycle for e in edges),
         truncated=truncated,
+    )
+
+
+async def get_connection(
+    db: AsyncSession, source_id: uuid.UUID, target_id: uuid.UUID
+) -> DatasetConnectionOut:
+    if await db.get(Dataset, source_id) is None or await db.get(Dataset, target_id) is None:
+        raise DatasetNotFound()
+    ends = (source_id, target_id)
+    flow_ids = {h.flow_id for h in await _hops(db, await _nodes(db)) if h[3:] == ends}
+    return DatasetConnectionOut(
+        flows=[f for f in await all_flows(db) if f.id in flow_ids],
+        suggestions=await dataset_suggestions(db, source_id, target_id),
     )

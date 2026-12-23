@@ -23,6 +23,10 @@ class FlowCloneFieldChanged(Conflict):
     DETAIL = "A field changed while cloning. Try again."
 
 
+class ConnectionFieldChanged(Conflict):
+    DETAIL = "A field changed while connecting. Choose the datasets again."
+
+
 class ProjectHasFlows(Conflict):
     """US-301 AC2: deleting a project with flows must confirm their count (``?confirm=<n>``)."""
 

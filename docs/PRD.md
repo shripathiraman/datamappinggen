@@ -105,7 +105,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E19 | Workspace command center & onboarding | MVP2 | US-1901 |
 | E20 | Works on any screen (done 2026-12-19) | MVP2 | US-2001 – US-2006 |
 | E21 | Open questions redesign | MVP2 | US-2101 – US-2108 |
-| E22 | Capture and lineage gaps | MVP2 (US-2208 Later) | US-2201 – US-2208 |
+| E22 | Capture and lineage gaps | MVP2 | US-2201 – US-2208 |
 | E23 | Lineage diagram | MVP2 (US-2311 Later) | US-2301 – US-2313 |
 
 ## Scope
@@ -179,7 +179,7 @@ Approved by Shripathi on 2026-12-22 as an epic with user stories. Being built si
 
 - **[Certain] In scope (`#270`):** a Diagram / Table switch on the lineage page, dataset cards laid out left to right, column-to-column lines, full-path highlight, the rule behind each line, lineage for a whole dataset, zoom, mini-map and column search.
 - **[Certain] Added 2026-12-22 from Shripathi's prototype:** a Lineage page in the main menu for all flows, a project or a flow; shared-dataset badges; the sensitive (PII) path; hop labels with progress; a layers menu; a side panel for datasets, hops and column traces; a depth limit and Focus here (US-2307 – US-2310). Moving cards by hand is Later (US-2311).
-- **[Certain] Kept separate:** creating a flow from the diagram ("Connect assets") changes data, so it is US-2208 in E22 (`#283`, Later), and name matches are only suggestions to confirm.
+- **[Certain] Kept separate:** creating a flow from the diagram ("Connect assets") changes data, so it is US-2208 in E22 (`#283`), and name matches are only suggestions to confirm.
 - **[Certain] Out of scope:** owners, tiers, domains, data products, a time filter, and Impact Analysis as a tab here. The four-core-needs boundary above still holds: lineage comes only from saved mappings.
 - **[Certain] Technical choice:** reuse the prototype's lineage screen, with a new FastAPI lineage API and no database change. React Flow is the fallback if the screen is too slow on large lineages. See [ADR-0009](adr/0009-reuse-prototype-lineage-screen.md).
 - **[Likely] Timing:** recommended after the first real project is mapped end to end, because the picture is only as good as the mappings behind it. Not decided yet (open question 6), so the build order above is unchanged.
@@ -288,6 +288,7 @@ Approved by Shripathi on 2026-12-22 as an epic with user stories. Being built si
 - FR-46: A Lineage page in the main menu shows all flows, or one project, flow, dataset or field. Datasets used by several flows are shown once and marked as shared.
 - FR-47: Users can highlight the path of sensitive fields, see each hop's flow name and mapping progress, and show or hide these details.
 - FR-48: A side panel explains the selected dataset, hop, line or column. Users can limit the lineage to a number of hops and refocus it on another dataset.
+- FR-49: From the Lineage page, editors can connect two datasets by a new draft flow. Columns alike by name are suggested, and only the ones the user confirms are mapped.
 
 ### User Experience
 
@@ -442,5 +443,6 @@ Dates are not committed. Order of delivery:
 | 1.2 | 2026-12-20 | Added E21 impact & cleanup stories: US-2106 (#242, import), US-2107 (#243, impact/sample/clone), and US-2108 (#244, remove legacy `mapping.open_question` flag after Option A rollout) |
 | 1.3 | 2026-12-22 | Added E23 Lineage diagram (#270, US-2301 – US-2306, FR-42–FR-45, ADR-0008); build timing is open question 6 |
 | 1.4 | 2026-12-22 | E23 extended from Shripathi's prototype: US-2307 – US-2311 (#278–#282), FR-46–FR-48; US-2208 Connect two datasets (#283) added to E22 as Later; ADR-0009 replaces ADR-0008 |
+| 1.5 | 2026-12-23 | US-2208 Connect two datasets (#283) and US-2311 Move cards (#282) moved from Later to MVP2; FR-49 |
 | 1.1 | 2026-12-19 | Added US-2207 Business name on a field (#239) to E22, the glossary-lite step from the OpenMetadata comparison |
 | 0.8 | 2026-12-18 | US-1601 review: FR-27 now keeps a linear flow's chain when the first connection is added, and specifies the branching flow canvas, Connections checklist and unconnected-node warning |

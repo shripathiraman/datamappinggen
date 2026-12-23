@@ -220,10 +220,26 @@ async def mapping_suggestions(
 ) -> list[MappingSuggestion]:
     """Return unique normalized-name matches for unmapped leaf fields in an adjacent hop."""
     hop = await get_hop(db, flow_id, source_id, target_id)
-    source_parents = {f.parent_field_id for f in hop.source_fields if f.parent_field_id}
-    target_parents = {f.parent_field_id for f in hop.target_fields if f.parent_field_id}
+    mapped_targets = {m.target_field_id for m in hop.mappings if m.mapped}
+    return _name_matches(hop.source_fields, hop.target_fields, mapped_targets)
+
+
+async def dataset_suggestions(
+    db: AsyncSession, source_dataset_id: uuid.UUID, target_dataset_id: uuid.UUID
+) -> list[MappingSuggestion]:
+    """US-2208: the same matches for two datasets that no flow has to connect yet."""
+    return _name_matches(
+        await _fields(db, source_dataset_id), await _fields(db, target_dataset_id), set()
+    )
+
+
+def _name_matches(
+    source_fields: list[HopField], target_fields: list[HopField], mapped_targets: set[uuid.UUID]
+) -> list[MappingSuggestion]:
+    source_parents = {f.parent_field_id for f in source_fields if f.parent_field_id}
+    target_parents = {f.parent_field_id for f in target_fields if f.parent_field_id}
     source_by_key: dict[str, list[HopField]] = {}
-    for field in hop.source_fields:
+    for field in source_fields:
         if field.id in source_parents:
             continue
         key = _name_key(field.name)
@@ -231,16 +247,15 @@ async def mapping_suggestions(
             source_by_key.setdefault(key, []).append(field)
 
     target_key_counts: dict[str, int] = {}
-    for field in hop.target_fields:
+    for field in target_fields:
         if field.id in target_parents:
             continue
         key = _name_key(field.name)
         if key:
             target_key_counts[key] = target_key_counts.get(key, 0) + 1
 
-    mapped_targets = {m.target_field_id for m in hop.mappings if m.mapped}
     suggestions: list[MappingSuggestion] = []
-    for target in hop.target_fields:
+    for target in target_fields:
         if target.id in target_parents or target.id in mapped_targets:
             continue
         key = _name_key(target.name)

@@ -7,6 +7,7 @@ from src.auth.dependencies import Admin, CurrentUser, DbSession, Writer
 from src.config import settings
 from src.projects import edges, flows, nodes, sample_data, service, workspace
 from src.projects.schemas import (
+    ConnectionCreate,
     EdgeCreate,
     EdgeList,
     EdgeUpdate,
@@ -154,6 +155,20 @@ async def clone_flow(flow_id: uuid.UUID, body: FlowClone, _: Writer, db: DbSessi
     """US-305: copies the flow, its nodes (same datasets) and its mappings (same catalogue
     fields, transform type and rule) into ``project_id`` (default: the same project)."""
     return await flows.flow_out(db, await flows.clone_flow(db, flow_id, body))
+
+
+@flows_router.post(
+    "/projects/{project_id}/connections",
+    response_model=FlowOut,
+    status_code=201,
+    responses={409: {"description": "The given name is taken in the project"}},
+)
+async def connect_datasets(
+    project_id: uuid.UUID, body: ConnectionCreate, _: Writer, db: DbSession
+) -> FlowOut:
+    """US-2208: a new draft flow from one dataset to another, with only the given mappings.
+    No existing flow changes. ``GET /lineage/connection`` says which flows connect them already."""
+    return await flows.flow_out(db, await flows.connect_datasets(db, project_id, body))
 
 
 @flows_router.delete("/flows/{flow_id}", status_code=204)

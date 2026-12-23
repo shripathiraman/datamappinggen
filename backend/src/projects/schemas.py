@@ -1,11 +1,12 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from src.audit import AuditInfo
 from src.catalogue.schemas import OptionalText
+from src.mappings.constants import MAX_ROWS_PER_SAVE
 from src.projects.constants import MAX_HOP_NOTE_LENGTH, FlowStatus, NodeType
 from src.schemas import CustomModel, Name
 
@@ -62,6 +63,36 @@ class FlowClone(CustomModel):
         description="Name of the copy. Omitted: the source name if free in the target project, "
         "else '<name> (copy)', '<name> (copy 2)', ... A given name that is taken is refused (409).",
     )
+
+
+class ConnectionMapping(CustomModel):
+    source_field_id: uuid.UUID
+    target_field_id: uuid.UUID
+
+
+class ConnectionCreate(CustomModel):
+    """US-2208: connect two datasets by a new flow."""
+
+    source_dataset_id: uuid.UUID
+    target_dataset_id: uuid.UUID
+    name: OptionalText = Field(
+        default=None,
+        max_length=128,
+        description="Name of the flow. Omitted: '<source> to <target>', numbered like a clone "
+        "if that is taken. A given name that is taken is refused (409).",
+    )
+    label: OptionalText = Field(default=None, max_length=128, description="On the connection")
+    mappings: list[ConnectionMapping] = Field(
+        default_factory=list,
+        max_length=MAX_ROWS_PER_SAVE,
+        description="The direct mappings the user confirmed",
+    )
+
+    @model_validator(mode="after")
+    def _two_datasets(self) -> Self:
+        if self.source_dataset_id == self.target_dataset_id:
+            raise ValueError("Choose two different datasets.")
+        return self
 
 
 class FlowUpdate(CustomModel):

@@ -6,7 +6,12 @@ from fastapi import APIRouter, Query
 from src.auth.dependencies import CurrentUser, DbSession
 from src.catalogue.schemas import FlowRef
 from src.lineage import graph, service
-from src.lineage.schemas import DatasetLineageOut, FieldLineageOut, LineageGraphOut
+from src.lineage.schemas import (
+    DatasetConnectionOut,
+    DatasetLineageOut,
+    FieldLineageOut,
+    LineageGraphOut,
+)
 
 router = APIRouter(tags=["lineage"])
 
@@ -47,3 +52,11 @@ async def lineage_graph(
     """US-2307: datasets, hops and mapping steps of all flows, of one project, or of one flow with
     everything upstream and downstream of it in other flows. ``depth`` limits only the last."""
     return await graph.get_graph(db, project_id=project_id, flow_id=flow_id, depth=depth)
+
+
+@router.get("/lineage/connection", response_model=DatasetConnectionOut)
+async def lineage_connection(
+    _: CurrentUser, db: DbSession, source_dataset_id: uuid.UUID, target_dataset_id: uuid.UUID
+) -> DatasetConnectionOut:
+    """US-2208: what to know before connecting two datasets."""
+    return await graph.get_connection(db, source_dataset_id, target_dataset_id)

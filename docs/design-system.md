@@ -133,6 +133,7 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
 - **Full screen:** the zoom bar opens the diagram as a modal with a 16 px margin over the dimmed page. It is the same diagram, so nothing resets. Escape clears what is selected first and closes last.
 - **Keyboard:** every line and hop is a button with its two ends as its name. While a path is highlighted, the Tab key stops only at the lines on it. The focus ring keeps its thickness when the diagram is zoomed out.
 - **Side panel:** in one frame with the diagram, on its right and equally high, with its own scroll bar. It is always showing something: the overview, or the selected dataset, hop, line or column. At 1120 px and below it sits under the diagram, so it never hides the path it explains. Picking something moves the focus to the panel's heading; **Close** or Escape gives it back. The overview can be folded away: it starts open above 1120 px and folded below. A selection always shows, and the panel folds again when it is cleared.
+- **Connect datasets:** a button in the page head, for editors, opens a drawer. Suggested columns start unticked, and the button says how many will be mapped. It makes a new flow; the diagram itself never changes data.
 - **Page:** `.page--wide`. The diagram pans inside its own box and never makes the page scroll sideways at 768 px or wider.
 
 ## Workspace Command Center (`/`, E19 / US-1901)
