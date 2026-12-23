@@ -4,6 +4,8 @@ import { api, errorText } from "../api/client";
 import type { CatalogueField, LineageFieldRef, LineageHopEdge, LineageSteps } from "../api/types";
 import { DatasetKindBadge } from "../pages/SystemDetailPage";
 import { datasetUrl } from "../routes";
+import { Dialog } from "./Dialog";
+import { LineageLineDetails } from "./LineageLineDetails";
 import { SensitiveBadge } from "./SensitiveBadge";
 
 const FIRST_COLUMNS = 15;
@@ -72,7 +74,8 @@ interface Line {
   id: string;
   source: LineageFieldRef;
   target: LineageFieldRef;
-  mappings: Set<string>;
+  /** By mapping id: the same step can be both upstream and downstream. */
+  mappings: Map<string, LineageHopEdge>;
   isCycle: boolean;
 }
 
@@ -80,9 +83,9 @@ function linesOf(data: LineageSteps): Line[] {
   const lines = new Map<string, Line>();
   for (const e of [...data.upstream, ...data.downstream]) {
     const id = `${e.source_field.id}:${e.target_field.id}`;
-    const line = lines.get(id) ?? { id, source: e.source_field, target: e.target_field, mappings: new Set(), isCycle: false };
+    const line = lines.get(id) ?? { id, source: e.source_field, target: e.target_field, mappings: new Map(), isCycle: false };
     lines.set(id, line);
-    line.mappings.add(e.mapping_id);
+    line.mappings.set(e.mapping_id, e);
     line.isCycle ||= e.is_cycle;
   }
   return [...lines.values()];
@@ -247,7 +250,7 @@ function DatasetCard({
 }
 
 /** One line per column pair (US-2303). For screen readers, the Table view says the same in words. */
-function Lines({ curves, path }: { curves: Curve[]; path: Path }) {
+function Lines({ curves, path, onOpen }: { curves: Curve[]; path: Path; onOpen: (line: Line) => void }) {
   const state = (l: Line) => (path ? (path.lineIds.has(l.id) ? "on" : "off") : undefined);
   return (
     <div aria-hidden>
@@ -260,15 +263,23 @@ function Lines({ curves, path }: { curves: Curve[]; path: Path }) {
           ))}
         </defs>
         {curves.map(({ line, d }) => (
-          <path
+          <g
             key={line.id}
-            d={d}
-            className="lin-line"
-            data-line={line.id}
-            data-path={state(line)}
-            data-cycle={line.isCycle || undefined}
-            markerEnd={state(line) === "on" ? "url(#lin-arrow-on)" : "url(#lin-arrow)"}
-          />
+            onClick={(e) => {
+              e.stopPropagation(); // a click on the background clears the highlight
+              onOpen(line);
+            }}
+          >
+            <path d={d} className="lin-line__hit" />
+            <path
+              d={d}
+              className="lin-line"
+              data-line={line.id}
+              data-path={state(line)}
+              data-cycle={line.isCycle || undefined}
+              markerEnd={state(line) === "on" ? "url(#lin-arrow-on)" : "url(#lin-arrow)"}
+            />
+          </g>
         ))}
       </svg>
       {curves.map(({ line, midX, midY }) => {
@@ -287,13 +298,15 @@ function Lines({ curves, path }: { curves: Curve[]; path: Path }) {
 
 /**
  * US-2302: the datasets of a lineage as cards, sources to the left of the start and targets to the
- * right. US-2303: lines join the columns, and a click on a column highlights its path.
+ * right. US-2303: lines join the columns, and a click on a column highlights its path. US-2304: a
+ * click on a line shows its mappings.
  */
 export function LineageDiagram({ startId, data }: { startId: string; data: LineageSteps }) {
   const ranks = useMemo(() => layOut(startId, data), [startId, data]);
   const lines = useMemo(() => linesOf(data), [data]);
   const planeRef = useRef<HTMLDivElement>(null);
   const [curves, setCurves] = useState<Curve[]>([]);
+  const [openLine, setOpenLine] = useState<Line | null>(null);
 
   const { state } = useLocation();
   const [params, setParams] = useSearchParams();
@@ -322,41 +335,51 @@ export function LineageDiagram({ startId, data }: { startId: string; data: Linea
   }, [lines, ranks]);
 
   useEffect(() => {
-    if (!selectedId) return;
+    if (!selectedId || openLine) return; // Escape closes the line's panel first
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) select(null);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [selectedId, select]);
+  }, [selectedId, openLine, select]);
 
   return (
-    <div
-      className="lin-viewport"
-      role="region"
-      aria-label="Lineage diagram"
-      tabIndex={0}
-      onClick={(e) => {
-        if (selectedId && !(e.target as Element).closest("article")) select(null);
-      }}
-    >
-      <div className="lin-plane" ref={planeRef}>
-        {ranks.map((cards) => (
-          <div key={cards[0]!.dataset.dataset_id} className="lin-rank">
-            {cards.map((card) => (
-              <DatasetCard
-                key={card.dataset.dataset_id}
-                card={card}
-                isStart={card.dataset.dataset_id === startId}
-                selectedId={selectedId}
-                path={path}
-                onSelect={(id) => select(id === selectedId ? null : id)}
-              />
-            ))}
-          </div>
-        ))}
-        <Lines curves={curves} path={path} />
+    <>
+      <div
+        className="lin-viewport"
+        role="region"
+        aria-label="Lineage diagram"
+        tabIndex={0}
+        onClick={(e) => {
+          if (selectedId && !(e.target as Element).closest("article")) select(null);
+        }}
+      >
+        <div className="lin-plane" ref={planeRef}>
+          {ranks.map((cards) => (
+            <div key={cards[0]!.dataset.dataset_id} className="lin-rank">
+              {cards.map((card) => (
+                <DatasetCard
+                  key={card.dataset.dataset_id}
+                  card={card}
+                  isStart={card.dataset.dataset_id === startId}
+                  selectedId={selectedId}
+                  path={path}
+                  onSelect={(id) => select(id === selectedId ? null : id)}
+                />
+              ))}
+            </div>
+          ))}
+          <Lines curves={curves} path={path} onOpen={setOpenLine} />
+        </div>
       </div>
-    </div>
+      <Dialog
+        open={openLine !== null}
+        variant="drawer"
+        title={openLine ? `${openLine.source.path} to ${openLine.target.path}` : ""}
+        onClose={() => setOpenLine(null)}
+      >
+        {openLine && <LineageLineDetails key={openLine.id} steps={[...openLine.mappings.values()]} />}
+      </Dialog>
+    </>
   );
 }

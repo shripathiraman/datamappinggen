@@ -857,8 +857,8 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 }
 .lin-viewport:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .lin-plane { position: relative; display: flex; align-items: flex-start; gap: 80px; width: max-content; padding: var(--space-5); }
-.lin-rank { position: relative; z-index: 1; display: grid; gap: var(--space-5); flex: none; width: 264px; }
-.lin-node { min-width: 0; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
+.lin-rank { position: relative; z-index: 1; pointer-events: none; display: grid; gap: var(--space-5); flex: none; width: 264px; }
+.lin-node { pointer-events: auto; min-width: 0; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
 .lin-node[data-start] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-wash); }
 .lin-node__head { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); }
 .lin-node__title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0; font-size: 1rem; font-weight: 600; }
@@ -876,6 +876,9 @@ button.lin-col:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .lin-col[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--accent); }
 .lin-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .lin-line { fill: none; stroke: var(--border-strong); stroke-width: 1.5; }
+.lin-mapping + .lin-mapping { padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.lin-line__hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.lin-line__hit:hover + .lin-line { stroke: var(--text); stroke-width: 2.5; opacity: 1; }
 .lin-line[data-cycle] { stroke-dasharray: 2 5; stroke-width: 2.5; stroke-linecap: round; }
 .lin-line[data-path="on"] { stroke: var(--accent); stroke-width: 2.5; }
 .lin-line[data-path="off"] { opacity: 0.25; }
