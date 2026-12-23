@@ -119,6 +119,7 @@ async def test_export_dataset_headers_and_field_values(admin: AsyncClient) -> No
         "",
         "Primary order identifier",
         "007",
+        "",
     ]
     assert by_path["amount"] == [
         system["name"],
@@ -133,6 +134,7 @@ async def test_export_dataset_headers_and_field_values(admin: AsyncClient) -> No
         "yes",
         "no",
         "no",
+        "",
         "",
         "",
         "",
@@ -153,6 +155,7 @@ async def test_export_dataset_headers_and_field_values(admin: AsyncClient) -> No
         "",
         "Postal code",
         "SW1A 1AA",
+        "",
     ]
 
 

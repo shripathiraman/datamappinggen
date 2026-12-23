@@ -535,6 +535,7 @@ interface FieldBody {
   business_name: string | null;
   description: string | null;
   example: string | null;
+  allowed_values: string | null;
 }
 
 /**
@@ -620,6 +621,7 @@ function FieldForm({
           business_name: text("business_name"),
           description: text("description"),
           example: text("example"),
+          allowed_values: text("allowed_values"),
         }),
       );
     } catch (err) {
@@ -759,6 +761,13 @@ function FieldForm({
       </div>
       <TextArea label="Description" name="description" maxLength={4000} defaultValue={field?.description ?? ""} />
       <TextField label="Example" name="example" maxLength={1000} defaultValue={field?.example ?? ""} placeholder="e.g. 129.95" autoComplete="off" />
+      <TextArea
+        label="Allowed values"
+        name="allowed_values"
+        maxLength={4000}
+        defaultValue={field?.allowed_values ?? ""}
+        placeholder="e.g. A=Active; I=Inactive; D=Deleted"
+      />
       <div className="actions">
         <button type="submit" className="btn btn--primary" disabled={busy}>
           {busy ? busyLabel : submitLabel}
@@ -778,6 +787,7 @@ function FieldDetails({ field }: { field: CatalogueField }) {
     ["Array", field.is_array ? "Yes" : "No"],
     ["Description", field.description ?? "None"],
     ["Example", field.example ? <code key="e">{field.example}</code> : "None"],
+    ["Allowed values", <span key="a" className="allowed-values">{field.allowed_values ?? "None"}</span>],
   ];
   return (
     <div className="stack">

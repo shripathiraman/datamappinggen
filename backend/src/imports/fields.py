@@ -60,6 +60,7 @@ _FIELD_COLUMNS = (
     "business_name",
     "description",
     "example",
+    "allowed_values",
 )
 _DEFAULTS = {"nullable": True, "is_key": False, "sensitive": False}
 _TEXT_MAX = {
@@ -69,6 +70,7 @@ _TEXT_MAX = {
     "business_name": 256,
     "description": 4000,
     "example": 1000,
+    "allowed_values": 4000,
 }
 
 
@@ -223,7 +225,7 @@ def _parse_row(header: list[str], line: Row) -> tuple[dict[str, str], _Parsed | 
             values[column] = (
                 attempt(flag, raw[column], column) if raw[column] else _DEFAULTS[column]
             )
-    for column in ("business_name", "description", "example"):
+    for column in ("business_name", "description", "example", "allowed_values"):
         if column in raw:
             values[column] = raw[column] or None
     if errors:

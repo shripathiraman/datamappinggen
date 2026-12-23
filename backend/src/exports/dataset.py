@@ -36,6 +36,7 @@ def dataset_to_xlsx(system: System, dataset: Dataset, fields: list[Field]) -> by
             f.business_name or "",
             f.description or "",
             f.example or "",
+            f.allowed_values or "",
         ]
         ws.append([_text_cell(ws, c) for c in cells])
 

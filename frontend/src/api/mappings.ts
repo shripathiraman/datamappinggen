@@ -16,6 +16,8 @@ export interface HopField {
   missing_in_source?: boolean;
   /** US-2207: the name business people use. */
   business_name?: string | null;
+  /** US-2202: the values or codes the field may hold, as free text. */
+  allowed_values?: string | null;
   /** US-2201: holds personal or sensitive data. */
   sensitive?: boolean;
 }

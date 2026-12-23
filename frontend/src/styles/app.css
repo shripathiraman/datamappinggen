@@ -1204,6 +1204,12 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 .business-name { color: var(--text-2); }
 .mapping-grid .business-name { margin-inline-start: var(--space-2); }
 
+/* US-2202: free text, kept as typed. */
+.allowed-values { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+dl.allowed-values > div + div { margin-top: var(--space-2); }
+.allowed-values dt { color: var(--text-2); }
+.allowed-values dd { margin: 0; }
+
 /* US-2201: sensitive (PII) field badge. Same shape as .tag, danger colours so it reads as a caution. */
 .tag--sensitive { display: inline-flex; align-items: center; gap: 3px; color: var(--danger-text); background: var(--danger-wash); border-color: var(--danger); white-space: nowrap; vertical-align: middle; }
 .tag--sensitive-compact { padding: 0 4px; font-size: 11px; line-height: 16px; }

@@ -146,3 +146,26 @@ test("US-203: a dataset that still has fields can't be deleted, and the fields a
   await expect(dialog.getByRole("alert")).toContainText("This dataset has 1 field. Delete them first.");
   await expect(dialog.getByRole("list", { name: "Fields of this dataset" })).toContainText("invoice_no");
 });
+
+test("a dialog reopened while its last close is still being reported stays open", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  await openNewDataset(page);
+  const add = page.getByRole("button", { name: "Add field" });
+  await add.click();
+  const dialog = page.getByRole("dialog", { name: "Add field" });
+  // Press "Add field" again right after the dialog closes, before the browser's close event.
+  const button = await add.first().elementHandle();
+  await dialog.evaluate((el, b) => {
+    const closed = new MutationObserver(() => {
+      closed.disconnect();
+      (b as HTMLButtonElement).click();
+      el.addEventListener("close", () => el.setAttribute("data-close-seen", ""));
+    });
+    closed.observe(el, { attributeFilter: ["open"] });
+  }, button);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("dialog[data-close-seen]")).toHaveCount(1);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});

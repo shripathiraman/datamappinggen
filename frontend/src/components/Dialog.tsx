@@ -260,7 +260,10 @@ export function Dialog({
       className={classes}
       aria-labelledby={titleId}
       onCancel={handleCancel}
-      onClose={onClose}
+      // The browser sends "close" a moment after close(). By then the dialog may be open again.
+      onClose={(e) => {
+        if (!e.currentTarget.open) onClose();
+      }}
       onMouseDown={handleMouseDown}
       onClick={handleClick}
     >

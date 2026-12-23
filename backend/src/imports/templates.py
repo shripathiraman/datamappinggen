@@ -145,6 +145,12 @@ FIELDS = Template(
             "Postcode of each customer address",
         ),
         Column("example", False, "A typical value.", "SW1A 1AA"),
+        Column(
+            "allowed_values",
+            False,
+            "The values or codes the field may hold. Leave the column out to keep what is saved.",
+            "",
+        ),
     ),
 )
 

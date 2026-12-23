@@ -97,6 +97,8 @@ class Field(AuditMixin, Base):
     business_name: Mapped[str | None] = mapped_column(String(256))
     description: Mapped[str | None] = mapped_column(Text)
     example: Mapped[str | None] = mapped_column(Text)
+    # US-2202: free text, for example "A=Active; I=Inactive".
+    allowed_values: Mapped[str | None] = mapped_column(Text)
     missing_in_source: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
@@ -104,7 +106,7 @@ class Field(AuditMixin, Base):
         # One field per path in a dataset (ADR-0002). Case-sensitive: JSON keys are.
         Index("field_dataset_path_key", dataset_id, path, unique=True),
         Index("field_parent_field_id_idx", parent_field_id),
-        *trigram_indexes("field", "name", "path", "description", "business_name"),
+        *trigram_indexes("field", "name", "path", "description", "business_name", "allowed_values"),
         CheckConstraint(
             "(length IS NULL OR length >= 0) AND (precision IS NULL OR precision >= 0)"
             " AND (scale IS NULL OR scale >= 0)",
