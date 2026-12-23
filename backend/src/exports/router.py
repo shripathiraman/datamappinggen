@@ -1,4 +1,4 @@
-"""US-801 / US-802: Excel export endpoints."""
+"""US-801 / US-802 / US-2206: Excel export endpoints."""
 
 import re
 import uuid
@@ -8,6 +8,7 @@ from fastapi import APIRouter, Response
 from src.auth.dependencies import CurrentUser, DbSession
 from src.exports import service
 from src.exports.dataset import export_dataset_xlsx
+from src.exports.lineage import export_end_to_end_xlsx, export_field_lineage_xlsx
 
 router = APIRouter(tags=["exports"])
 
@@ -67,3 +68,31 @@ async def export_project(project_id: uuid.UUID, _: CurrentUser, db: DbSession) -
     """US-803: export all flows of a project to an .xlsx workbook (one sheet per hop + Summary)."""
     body, project_name = await service.export_project_xlsx(db, project_id)
     return _xlsx_response(body, _safe_filename(project_name, "project"))
+
+
+@router.get(
+    "/flows/{flow_id}/end-to-end.xlsx",
+    response_class=Response,
+    responses={
+        200: {"content": {_XLSX: {}}, "description": "Excel end-to-end view of a flow"},
+        404: {"description": "Flow not found"},
+    },
+)
+async def export_end_to_end(flow_id: uuid.UUID, _: CurrentUser, db: DbSession) -> Response:
+    """US-2206: one row per final target field and path, with every step back to the start."""
+    body, flow_name = await export_end_to_end_xlsx(db, flow_id)
+    return _xlsx_response(body, _safe_filename(flow_name, "flow", "-end-to-end"))
+
+
+@router.get(
+    "/fields/{field_id}/lineage.xlsx",
+    response_class=Response,
+    responses={
+        200: {"content": {_XLSX: {}}, "description": "Excel lineage of a field"},
+        404: {"description": "Field not found"},
+    },
+)
+async def export_field_lineage(field_id: uuid.UUID, _: CurrentUser, db: DbSession) -> Response:
+    """US-2206: a field's lineage, one row per step."""
+    body, path = await export_field_lineage_xlsx(db, field_id)
+    return _xlsx_response(body, _safe_filename(path, "field", "-lineage"))

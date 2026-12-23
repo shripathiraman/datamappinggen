@@ -1154,7 +1154,7 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 .flow-head { align-items: flex-start; gap: var(--space-2) var(--space-4); }
 .flow-head__text { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 320px; }
 .flow-head h1 { font-size: var(--step-2); line-height: 1.2; }
-.flow-head .page__meta { margin-top: 0; }
+.flow-head .page__meta { margin-top: 0; gap: var(--space-2); }
 .flow-head__lede { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--step--1); }
 .flow-head .actions { flex-wrap: wrap; }
 .question-badge {

@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 import type { FieldLineage as FieldLineageData } from "../api/types";
@@ -33,6 +34,12 @@ export function FieldLineagePage() {
             <p className="page__lede">
               Upstream sources and downstream targets across all flows sharing catalogue fields.
             </p>
+            <div className="actions">
+              <a href={`/api/fields/${data.field.id}/lineage.xlsx`} download className="btn btn--secondary btn--sm">
+                <Download aria-hidden size={18} />
+                Download Excel
+              </a>
+            </div>
           </>
         ) : (
           <h1>Field lineage</h1>
