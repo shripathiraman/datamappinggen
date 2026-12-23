@@ -496,7 +496,33 @@ export interface LineageHopEdge {
   is_cycle: boolean;
 }
 
+export interface LineageDataset {
+  id: string;
+  name: string;
+  kind: DatasetKind;
+  system_id: string;
+  system_name: string;
+  /** All flows that use it, also those outside the picture. */
+  flows: FlowRef[];
+}
+
+/** A hop between two datasets, with or without mappings. Counts as in FlowHop. */
+export interface LineageHop {
+  flow: FlowRef;
+  source_node: NodeRef;
+  target_node: NodeRef;
+  source_dataset_id: string;
+  target_dataset_id: string;
+  mapped: number;
+  not_needed: number;
+  total: number;
+  percent: number | null;
+}
+
+/** A lineage: its datasets, the hops between them, and the mapping steps from column to column. */
 export interface LineageSteps {
+  datasets: LineageDataset[];
+  hops: LineageHop[];
   upstream: LineageHopEdge[];
   downstream: LineageHopEdge[];
   has_cycles: boolean;
@@ -508,16 +534,6 @@ export interface FieldLineage extends LineageSteps {
 
 /** US-2307: how the datasets of all flows, a project or a flow connect. All steps are in `upstream`. */
 export interface LineageGraph extends LineageSteps {
-  datasets: {
-    id: string;
-    name: string;
-    kind: DatasetKind;
-    system_id: string;
-    system_name: string;
-    /** Flows that use it, also outside the scope. */
-    flow_count: number;
-  }[];
-  hops: { flow: FlowRef; source_dataset_id: string; target_dataset_id: string }[];
   truncated: boolean;
 }
 

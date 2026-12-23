@@ -45,6 +45,8 @@ export const mappingUrl = (
 export const datasetUrl = (datasetId: string, fromUrl?: string | null) =>
   withImpactOrigin(`/datasets/${datasetId}`, fromUrl);
 
+export const datasetImpactUrl = (datasetId: string) => `/datasets/${datasetId}/impact`;
+
 export const datasetFieldUrl = (datasetId: string, fieldId: string, fromUrl?: string | null) =>
   withImpactOrigin(`/datasets/${datasetId}?field=${encodeURIComponent(fieldId)}`, fromUrl);
 

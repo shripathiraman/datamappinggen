@@ -1,12 +1,10 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
-import type { CatalogueField, LineageFieldRef, LineageGraph, LineageHopEdge, LineageSteps } from "../api/types";
+import type { CatalogueField, LineageDataset, LineageFieldRef, LineageHop, LineageHopEdge, LineageSteps } from "../api/types";
 import { DatasetKindBadge } from "../pages/SystemDetailPage";
-import { datasetUrl } from "../routes";
-import { Dialog } from "./Dialog";
-import { LineageLineDetails } from "./LineageLineDetails";
+import { LineagePanel, type Picked } from "./LineagePanel";
 import { SensitiveBadge } from "./SensitiveBadge";
 
 const FIRST_COLUMNS = 15;
@@ -14,9 +12,7 @@ const FIRST_COLUMNS = 15;
 type Column = Pick<CatalogueField, "id" | "path" | "sensitive" | "missing_in_source">;
 
 interface Card {
-  dataset: Pick<LineageFieldRef, "dataset_id" | "dataset_name" | "dataset_kind" | "system_name">;
-  /** US-2307: how many flows use the dataset, when the page shows whole flows. */
-  flowCount?: number;
+  dataset: LineageDataset;
   columns: LineageFieldRef[];
 }
 
@@ -45,28 +41,20 @@ function distances(startIds: string[], links: [from: string, to: string][]): Map
 }
 
 /** One card per dataset, in ranks from the furthest source (left) to the furthest target (right). */
-function layOut(startId: string | undefined, data: LineageSteps | LineageGraph): Card[][] {
-  const cards = new Map<string, Card>();
-  if ("hops" in data) {
-    for (const d of data.datasets) {
-      const dataset = { dataset_id: d.id, dataset_name: d.name, dataset_kind: d.kind, system_name: d.system_name };
-      cards.set(d.id, { dataset, flowCount: d.flow_count, columns: [] });
-    }
-  }
+function layOut(startId: string | undefined, data: LineageSteps): Card[][] {
+  const cards = new Map<string, Card>(data.datasets.map((dataset) => [dataset.id, { dataset, columns: [] }]));
   const columnIds = new Set<string>();
   for (const e of [...data.upstream, ...data.downstream]) {
     for (const field of [e.source_field, e.target_field]) {
       if (columnIds.has(field.id)) continue;
       columnIds.add(field.id);
-      const card = cards.get(field.dataset_id) ?? { dataset: field, columns: [] };
-      cards.set(field.dataset_id, card);
-      card.columns.push(field);
+      cards.get(field.dataset_id)!.columns.push(field);
     }
   }
   for (const card of cards.values()) card.columns.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
 
   let rankOf: Map<string, number>;
-  if ("hops" in data) {
+  if (!startId) {
     // Datasets that nothing feeds come first. The rest is only reached here when it is one loop.
     const targets = new Set(data.hops.map((h) => h.target_dataset_id));
     const ids = [...cards.keys()];
@@ -74,9 +62,9 @@ function layOut(startId: string | undefined, data: LineageSteps | LineageGraph):
     rankOf = distances(starts, data.hops.map((h) => [h.source_dataset_id, h.target_dataset_id]));
   } else {
     const ids = (e: LineageHopEdge): [string, string] => [e.source_field.dataset_id, e.target_field.dataset_id];
-    rankOf = distances([startId!], data.downstream.map(ids));
+    rankOf = distances([startId], data.downstream.map(ids));
     // A dataset on both sides (a loop) stays with the sources.
-    for (const [id, steps] of distances([startId!], data.upstream.map((e) => [ids(e)[1], ids(e)[0]]))) rankOf.set(id, -steps);
+    for (const [id, steps] of distances([startId], data.upstream.map((e) => [ids(e)[1], ids(e)[0]]))) rankOf.set(id, -steps);
   }
   const ranks = new Map<number, Card[]>();
   for (const [id, rank] of rankOf) ranks.set(rank, [...(ranks.get(rank) ?? []), cards.get(id)!]);
@@ -86,13 +74,14 @@ function layOut(startId: string | undefined, data: LineageSteps | LineageGraph):
 type LineEnd = Pick<LineageFieldRef, "id" | "path" | "dataset_id">;
 
 /** All mappings from one column to another, or (US-2307) all hops from one dataset to another. */
-interface Line {
+export interface Line {
   id: string;
   source: LineEnd;
   target: LineEnd;
   flowIds: Set<string>;
   /** By mapping id: the same step can be both upstream and downstream. */
   mappings: Map<string, LineageHopEdge>;
+  hops: LineageHop[];
   isCycle: boolean;
 }
 
@@ -100,7 +89,7 @@ function linesOf(data: LineageSteps): Line[] {
   const lines = new Map<string, Line>();
   for (const e of [...data.upstream, ...data.downstream]) {
     const id = `${e.source_field.id}:${e.target_field.id}`;
-    const line = lines.get(id) ?? { id, source: e.source_field, target: e.target_field, flowIds: new Set(), mappings: new Map(), isCycle: false };
+    const line = lines.get(id) ?? { id, source: e.source_field, target: e.target_field, flowIds: new Set(), mappings: new Map(), hops: [], isCycle: false };
     lines.set(id, line);
     line.flowIds.add(e.flow.id);
     line.mappings.set(e.mapping_id, e);
@@ -113,37 +102,41 @@ const headId = (datasetId: string) => `head:${datasetId}`;
 const footId = (datasetId: string) => `foot:${datasetId}`;
 
 /** US-2307: lines between the card headers, for datasets whose columns are closed or not mapped. */
-function hopLinesOf(graph: LineageGraph): Line[] {
+function hopLinesOf(hops: LineageHop[]): Line[] {
   const lines = new Map<string, Line>();
   const end = (id: string) => ({ id: headId(id), path: "", dataset_id: id });
-  for (const { flow, source_dataset_id: from, target_dataset_id: to } of graph.hops) {
+  for (const hop of hops) {
+    const { source_dataset_id: from, target_dataset_id: to } = hop;
     if (from === to) continue; // nothing to draw between a header and itself
     const id = `${from}:${to}`;
-    const line = lines.get(id) ?? { id, source: end(from), target: end(to), flowIds: new Set(), mappings: new Map(), isCycle: false };
+    const line: Line = lines.get(id) ?? { id, source: end(from), target: end(to), flowIds: new Set(), mappings: new Map(), hops: [], isCycle: false };
     lines.set(id, line);
-    line.flowIds.add(flow.id);
+    line.flowIds.add(hop.flow.id);
+    line.hops.push(hop);
   }
   return [...lines.values()];
 }
 
-/** The columns and lines upstream and downstream of a column. */
+/** The columns, lines and steps upstream and downstream of a column. */
 function pathOf(columnId: string, lines: Line[]) {
   const columnIds = new Set([columnId]);
   const lineIds = new Set<string>();
-  for (const [near, far] of [["target", "source"], ["source", "target"]] as const) {
+  const steps = { upstream: [] as LineageHopEdge[], downstream: [] as LineageHopEdge[] };
+  for (const [side, near, far] of [["upstream", "target", "source"], ["downstream", "source", "target"]] as const) {
     const byNear = new Map<string, Line[]>();
     for (const l of lines) byNear.set(l[near].id, [...(byNear.get(l[near].id) ?? []), l]);
-    const reached = new Set([columnId]);
-    // A Set also walks the ids that are added on the way.
-    for (const id of reached) {
+    const reached = new Map([[columnId, 0]]);
+    // A Map also walks the ids that are added on the way.
+    for (const [id, hops] of reached) {
       for (const l of byNear.get(id) ?? []) {
+        for (const e of l.mappings.values()) steps[side].push({ ...e, hop: hops + 1 });
         lineIds.add(l.id);
         columnIds.add(l[far].id);
-        reached.add(l[far].id);
+        if (!reached.has(l[far].id)) reached.set(l[far].id, hops + 1);
       }
     }
   }
-  return { columnIds, lineIds };
+  return { columnIds, lineIds, steps };
 }
 
 type Path = ReturnType<typeof pathOf> | null;
@@ -182,7 +175,9 @@ function DatasetCard({
   card,
   isStart,
   isOpen,
+  isPicked,
   onToggle,
+  onPick,
   selectedId,
   path,
   onSelect,
@@ -190,7 +185,9 @@ function DatasetCard({
   card: Card;
   isStart: boolean;
   isOpen: boolean;
+  isPicked: boolean;
   onToggle: () => void;
+  onPick: () => void;
   selectedId: string | null;
   path: Path;
   onSelect: (columnId: string) => void;
@@ -201,16 +198,21 @@ function DatasetCard({
   const [unmapped, setUnmapped] = useState<Column[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLElement>(null);
-  const titleId = `lineage-card-${dataset.dataset_id}`;
+  const titleId = `lineage-card-${dataset.id}`;
 
   useEffect(() => {
     if (isStart) ref.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [isStart]);
 
+  // Picked in the side panel, the card may be out of view.
+  useEffect(() => {
+    if (isPicked) ref.current!.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [isPicked]);
+
   const toggleAll = async () => {
     if (unmapped) return setUnmapped(null);
     try {
-      const all = await api<CatalogueField[]>(`/datasets/${dataset.dataset_id}/fields`);
+      const all = await api<CatalogueField[]>(`/datasets/${dataset.id}/fields`);
       const used = new Set(columns.map((c) => c.id));
       const parents = new Set(all.map((f) => f.parent_field_id));
       setUnmapped(all.filter((f) => !used.has(f.id) && !parents.has(f.id)));
@@ -231,23 +233,23 @@ function DatasetCard({
   );
 
   return (
-    <article ref={ref} className="lin-node" data-start={isStart || undefined} aria-labelledby={titleId}>
-      <header className="lin-node__head" data-line-end={headId(dataset.dataset_id)}>
+    <article ref={ref} className="lin-node" data-start={isStart || undefined} data-picked={isPicked || undefined} aria-labelledby={titleId}>
+      <header className="lin-node__head" data-line-end={headId(dataset.id)}>
         <h2 id={titleId} className="lin-node__title">
-          <Link to={datasetUrl(dataset.dataset_id)} title={dataset.dataset_name}>
-            {dataset.dataset_name}
-          </Link>
+          <button type="button" className="lin-node__pick" aria-pressed={isPicked} title={dataset.name} onClick={onPick}>
+            {dataset.name}
+          </button>
           {isStart && <span className="tag">Start</span>}
-          {card.flowCount! > 1 && <span className="tag">Shared ({card.flowCount} flows)</span>}
+          {dataset.flows.length > 1 && <span className="tag">Shared ({dataset.flows.length} flows)</span>}
         </h2>
         <span className="lin-node__sub">{dataset.system_name}</span>
         <span className="lin-node__sub">
-          <DatasetKindBadge kind={dataset.dataset_kind} />
+          <DatasetKindBadge kind={dataset.kind} />
           <button
             type="button"
             className="btn btn--ghost btn--sm lin-node__toggle"
             aria-expanded={isOpen}
-            aria-label={`${count} of ${dataset.dataset_name}`}
+            aria-label={`${count} of ${dataset.name}`}
             onClick={onToggle}
           >
             {count} {isOpen ? <ChevronDown aria-hidden size={14} /> : <ChevronRight aria-hidden size={14} />}
@@ -256,7 +258,7 @@ function DatasetCard({
       </header>
       {isOpen && (
         <>
-          <ul aria-label={`Columns of ${dataset.dataset_name}`}>
+          <ul aria-label={`Columns of ${dataset.name}`}>
             {(cut ? columns.slice(0, FIRST_COLUMNS) : columns).map((c) => (
               <li key={c.id}>
                 <button
@@ -284,7 +286,7 @@ function DatasetCard({
               {error}
             </p>
           )}
-          <div className="lin-node__foot" data-line-end={footId(dataset.dataset_id)}>
+          <div className="lin-node__foot" data-line-end={footId(dataset.id)}>
             {cut && (
               <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowMore(true)}>
                 Show {columns.length - FIRST_COLUMNS} more
@@ -321,7 +323,7 @@ function Lines({ curves, path, flowId, onOpen }: { curves: Curve[]; path: Path; 
               onOpen(line);
             }}
           >
-            {line.mappings.size > 0 && <path d={d} className="lin-line__hit" />}
+            <path d={d} className="lin-line__hit" />
             <path
               d={d}
               className="lin-line"
@@ -352,7 +354,8 @@ function Lines({ curves, path, flowId, onOpen }: { curves: Curve[]; path: Path; 
  * US-2302: the datasets of a lineage as cards, sources to the left of the start and targets to the
  * right. US-2303: lines join the columns, and a click on a column highlights its path. US-2304: a
  * click on a line shows its mappings. US-2307: without a start, it shows whole flows with the cards
- * closed; with `flowId`, the hops of other flows are dashed.
+ * closed; with `flowId`, the hops of other flows are dashed. US-2309: the panel beside it explains
+ * whatever is clicked.
  */
 export function LineageDiagram({
   startId,
@@ -361,15 +364,16 @@ export function LineageDiagram({
 }: {
   startId?: string;
   flowId?: string;
-  data: LineageSteps | LineageGraph;
+  data: LineageSteps;
 }) {
   const ranks = useMemo(() => layOut(startId, data), [startId, data]);
   const lines = useMemo(() => linesOf(data), [data]);
   const planeRef = useRef<HTMLDivElement>(null);
   const [curves, setCurves] = useState<Curve[]>([]);
-  const [openLine, setOpenLine] = useState<Line | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const pickedFrom = useRef<Element | null>(null);
 
-  const hopLines = useMemo(() => ("hops" in data ? hopLinesOf(data) : []), [data]);
+  const hopLines = useMemo(() => hopLinesOf(data.hops), [data]);
 
   const { state } = useLocation();
   const [params, setParams] = useSearchParams();
@@ -377,9 +381,9 @@ export function LineageDiagram({
   const selectedId = lines.some((l) => l.source.id === columnParam || l.target.id === columnParam) ? columnParam : null;
   const path = useMemo(() => (selectedId ? pathOf(selectedId, lines) : null), [selectedId, lines]);
   const datasetsOn = (columnPath: Path) =>
-    ranks.flat().flatMap((c) => (c.columns.some((f) => columnPath?.columnIds.has(f.id)) ? [c.dataset.dataset_id] : []));
+    ranks.flat().flatMap((c) => (c.columns.some((f) => columnPath?.columnIds.has(f.id)) ? [c.dataset.id] : []));
   const [openIds, setOpenIds] = useState(
-    () => new Set("hops" in data ? datasetsOn(path) : ranks.flat().map((c) => c.dataset.dataset_id)),
+    () => new Set(startId ? data.datasets.map((d) => d.id) : datasetsOn(path)),
   );
   const toggle = (id: string) =>
     setOpenIds((was) => {
@@ -414,58 +418,75 @@ export function LineageDiagram({
     return () => observer.disconnect();
   }, [drawn, ranks]);
 
+  const pick = (next: Picked) => {
+    pickedFrom.current = document.activeElement;
+    setPicked(next);
+  };
+  const pickColumn = (id: string) => {
+    setPicked(null);
+    if (id === selectedId && !picked) return select(null);
+    select(id);
+    setOpenIds((was) => new Set([...was, ...datasetsOn(pathOf(id, lines))]));
+  };
+  /** First what was picked last, then the highlighted path under it. */
+  const clear = useCallback(() => {
+    if (!picked) return select(null);
+    setPicked(null);
+    (pickedFrom.current as HTMLElement).focus();
+  }, [picked, select]);
+
   useEffect(() => {
-    if (!selectedId || openLine) return; // Escape closes the line's panel first
+    if (!selectedId && !picked) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) select(null);
+      if (e.key === "Escape" && !e.defaultPrevented) clear();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [selectedId, openLine, select]);
+  }, [selectedId, picked, clear]);
 
   return (
-    <>
+    <div className="lin-layout">
       <div
         className="lin-viewport"
         role="region"
         aria-label="Lineage diagram"
         tabIndex={0}
         onClick={(e) => {
-          if (selectedId && !(e.target as Element).closest("article")) select(null);
+          if ((selectedId || picked) && !(e.target as Element).closest("article")) clear();
         }}
       >
         <div className="lin-plane" ref={planeRef}>
           {ranks.map((cards) => (
-            <div key={cards[0]!.dataset.dataset_id} className="lin-rank">
+            <div key={cards[0]!.dataset.id} className="lin-rank">
               {cards.map((card) => (
                 <DatasetCard
-                  key={card.dataset.dataset_id}
+                  key={card.dataset.id}
                   card={card}
-                  isStart={card.dataset.dataset_id === startId}
-                  isOpen={openIds.has(card.dataset.dataset_id)}
-                  onToggle={() => toggle(card.dataset.dataset_id)}
+                  isStart={card.dataset.id === startId}
+                  isOpen={openIds.has(card.dataset.id)}
+                  isPicked={picked?.datasetId === card.dataset.id}
+                  onToggle={() => toggle(card.dataset.id)}
+                  onPick={() => pick({ datasetId: card.dataset.id })}
                   selectedId={selectedId}
                   path={path}
-                  onSelect={(id) => {
-                    if (id === selectedId) return select(null);
-                    select(id);
-                    setOpenIds((was) => new Set([...was, ...datasetsOn(pathOf(id, lines))]));
-                  }}
+                  onSelect={pickColumn}
                 />
               ))}
             </div>
           ))}
-          <Lines curves={curves} path={path} flowId={flowId} onOpen={setOpenLine} />
+          <Lines curves={curves} path={path} flowId={flowId} onOpen={(line) => pick(line.hops.length > 0 ? { hops: line.hops } : { line })} />
         </div>
       </div>
-      <Dialog
-        open={openLine !== null}
-        variant="drawer"
-        title={openLine ? `${openLine.source.path} to ${openLine.target.path}` : ""}
-        onClose={() => setOpenLine(null)}
-      >
-        {openLine && <LineageLineDetails key={openLine.id} steps={[...openLine.mappings.values()]} />}
-      </Dialog>
-    </>
+      <LineagePanel
+        data={data}
+        picked={picked}
+        column={selectedId && path ? { id: selectedId, ...path.steps } : null}
+        columnsOf={(id) => ranks.flat().find((c) => c.dataset.id === id)!.columns}
+        hasOtherFlows={Boolean(flowId)}
+        onPick={pick}
+        onPickColumn={pickColumn}
+        onClear={clear}
+      />
+    </div>
   );
 }

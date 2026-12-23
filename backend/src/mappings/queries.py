@@ -82,9 +82,9 @@ def hop_count_exprs() -> tuple[ColumnElement[bool], ColumnElement[bool]]:
     return mapped, not_needed
 
 
-async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, tuple[int, int]]:
+async def hop_counts(db: AsyncSession, *flow_ids: uuid.UUID) -> dict[Pair, tuple[int, int]]:
     """US-304/403/2104: (mapped, not needed) LEAF target fields per (source, target) node pair of
-    the flow. One mapping is one target field (unique per hop); see ``hop_count_exprs``."""
+    the flows. One mapping is one target field (unique per hop); see ``hop_count_exprs``."""
     mapped, not_needed = hop_count_exprs()
     rows = await db.execute(
         select(
@@ -94,7 +94,7 @@ async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, tuple[i
             func.count().filter(not_needed),
         )
         .join(Field, Field.id == Mapping.target_field_id)
-        .where(Mapping.flow_id == flow_id, _is_leaf())
+        .where(Mapping.flow_id.in_(flow_ids), _is_leaf())
         .group_by(Mapping.source_node_id, Mapping.target_node_id)
     )
     return {(s, t): (m, n) for s, t, m, n in rows.all()}

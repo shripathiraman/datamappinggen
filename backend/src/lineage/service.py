@@ -1,9 +1,10 @@
 import uuid
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from sqlalchemy import ARRAY, RowMapping, Select, Uuid, any_, cast, select
+from sqlalchemy import ARRAY, RowMapping, Select, Uuid, any_, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -14,12 +15,17 @@ from src.catalogue.service import field_and_descendant_ids
 from src.lineage.schemas import (
     DatasetLineageOut,
     FieldLineageOut,
+    LineageDataset,
     LineageDatasetRef,
     LineageFieldRef,
+    LineageHop,
     LineageHopEdge,
+    LineagePicture,
 )
 from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
+from src.mappings.queries import Pair, field_counts, hop_counts
+from src.projects.flows import completeness
 from src.projects.models import Flow, FlowNode, Project
 
 MAX_LINEAGE_HOPS = 50
@@ -251,6 +257,82 @@ def materialize(
     ]
 
 
+def _node_pairs(*sides: list[RawEdge]) -> list[Pair]:
+    return [(e.source_node_id, e.target_node_id) for side in sides for e in side]
+
+
+def flow_select() -> Select[Any]:
+    return select(Flow.id, Flow.name, Flow.project_id, Project.name.label("project_name")).join(
+        Project, Project.id == Flow.project_id
+    )
+
+
+async def get_picture(
+    db: AsyncSession, node_pairs: Iterable[Pair], dataset_ids: Iterable[uuid.UUID] = ()
+) -> LineagePicture:
+    """US-2309: the hops ``node_pairs`` with their progress, and their datasets plus
+    ``dataset_ids``, each with every flow that uses it."""
+    pairs = list(dict.fromkeys(node_pairs))
+    nodes = {
+        n.id: n
+        for n in await db.scalars(
+            select(FlowNode).where(FlowNode.id.in_({i for pair in pairs for i in pair}))
+        )
+    }
+    dataset_ids = {*dataset_ids, *(n.dataset_id for n in nodes.values())}
+    used_by: dict[uuid.UUID, list[FlowRef]] = defaultdict(list)
+    flow_rows = await db.execute(
+        flow_select()
+        .add_columns(FlowNode.dataset_id)
+        .join(FlowNode, FlowNode.flow_id == Flow.id)
+        .where(FlowNode.dataset_id.in_(dataset_ids))
+        .distinct()
+        .order_by(Project.name, Flow.name, Flow.id)
+    )
+    for r in flow_rows.mappings():
+        used_by[r["dataset_id"]].append(FlowRef.model_validate(r))
+    dataset_rows = await db.execute(
+        select(
+            Dataset.id,
+            Dataset.name,
+            Dataset.kind,
+            Dataset.system_id,
+            System.name.label("system_name"),
+        )
+        .join(System, System.id == Dataset.system_id)
+        .where(Dataset.id.in_(dataset_ids))
+        .order_by(func.lower(Dataset.name), Dataset.id)
+    )
+    datasets = [LineageDataset(**d, flows=used_by[d["id"]]) for d in dataset_rows.mappings()]
+
+    names = {d.id: d.name for d in datasets}
+    flows = {f.id: f for used in used_by.values() for f in used}
+    counts = await hop_counts(db, *{n.flow_id for n in nodes.values()})
+    totals = await field_counts(db, {nodes[t].dataset_id for _, t in pairs})
+
+    def node_ref(n: FlowNode) -> NodeRef:
+        return NodeRef(id=n.id, name=_node_display_name(n.node_type, n.label, names[n.dataset_id]))
+
+    hops = []
+    for s, t in ((nodes[s], nodes[t]) for s, t in pairs):
+        mapped, not_needed = counts.get((s.id, t.id), (0, 0))
+        total = totals.get(t.dataset_id, 0)
+        hops.append(
+            LineageHop(
+                flow=flows[s.flow_id],
+                source_node=node_ref(s),
+                target_node=node_ref(t),
+                source_dataset_id=s.dataset_id,
+                target_dataset_id=t.dataset_id,
+                mapped=mapped,
+                not_needed=not_needed,
+                total=total,
+                percent=completeness(mapped + not_needed, total),
+            )
+        )
+    return LineagePicture(datasets=datasets, hops=hops)
+
+
 async def get_field_lineage(db: AsyncSession, field_id: uuid.UUID) -> FieldLineageOut:
     """US-702 / US-705: return upstream and downstream hop-by-hop lineage for ``field_id``
     (aggregating descendant leaf fields when ``field_id`` is a parent object or array)."""
@@ -276,7 +358,11 @@ async def get_field_lineage(db: AsyncSession, field_id: uuid.UUID) -> FieldLinea
     upstream = materialize(upstream_raw, fields_map)
     downstream = materialize(downstream_raw, fields_map)
 
+    picture = await get_picture(
+        db, _node_pairs(upstream_raw, downstream_raw), [root_field.dataset_id]
+    )
     return FieldLineageOut(
+        **dict(picture),
         field=fields_map[field_id],
         upstream=upstream,
         downstream=downstream,
@@ -316,7 +402,9 @@ async def get_dataset_lineage(db: AsyncSession, dataset_id: uuid.UUID) -> Datase
     fields = await load_fields(
         db, {i for e in edges for i in (e.source_field_id, e.target_field_id)}
     )
+    picture = await get_picture(db, _node_pairs(upstream, downstream), [dataset_id])
     return DatasetLineageOut(
+        **dict(picture),
         dataset=LineageDatasetRef.model_validate(dataset),
         upstream=materialize(upstream, fields),
         downstream=materialize(downstream, fields),
