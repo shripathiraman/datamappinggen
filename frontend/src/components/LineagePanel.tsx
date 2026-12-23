@@ -41,6 +41,7 @@ const LEGEND = [
   { text: "Mapping or hop" },
   { text: "Path of the chosen column", "data-path": "on" },
   { text: "Cycle", "data-cycle": true },
+  { text: "Sensitive field, when highlighted", "data-sensitive": true },
 ];
 
 function Overview({ data, hasOtherFlows, onPick }: { data: LineageSteps; hasOtherFlows: boolean; onPick: (p: Picked) => void }) {

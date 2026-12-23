@@ -464,7 +464,7 @@ test("US-2309: the side panel explains the picture, a dataset, a hop and a colum
   await page.goto(`/lineage?project=${project.id}`);
   await expect(heading).toHaveText("Overview");
   await expect(panel.locator("dl")).toHaveText("Datasets4Hops3Shared2Mappings3");
-  await expect(section("Lines").getByRole("listitem")).toHaveCount(3);
+  await expect(section("Lines").getByRole("listitem")).toHaveCount(4);
   await expect(section("Flows (3)").getByRole("listitem")).toHaveCount(3);
   await axe();
 
@@ -536,7 +536,7 @@ test("US-2309: the side panel explains the picture, a dataset, a hop and a colum
   // One flow in scope, on a tablet: the panel is under the diagram and nothing runs off the page.
   await section("Flows (3)").getByRole("link", { name: publish.name }).click();
   await expect(page).toHaveURL(new RegExp(`flow=${publish.id}$`));
-  await expect(section("Lines").getByRole("listitem")).toHaveCount(4);
+  await expect(section("Lines").getByRole("listitem")).toHaveCount(5);
   await page.setViewportSize({ width: 768, height: 1024 });
   const [below, picture] = [await panel.boundingBox(), await page.getByRole("region", { name: "Lineage diagram" }).boundingBox()];
   expect(below!.y).toBeGreaterThan(picture!.y + picture!.height);
@@ -544,4 +544,87 @@ test("US-2309: the side panel explains the picture, a dataset, a hop and a colum
   await page.goto(`/datasets/${hub!.id}/lineage`);
   await expect(panel.locator("dl")).toHaveText("Datasets3Hops2Shared2Mappings3");
   await expect(page.getByText(name).first()).toBeVisible();
+});
+
+test("US-2308: hop labels, transformation types, the sensitive highlight and the Layers menu", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { name, project, datasets, map } = await seed(page, {
+    crm: [{ path: "email", sensitive: true }, { path: "city" }],
+    hub: [{ path: "contact" }, { path: "town" }, { path: "code" }],
+    app: [{ path: "place" }],
+  });
+  const { crm, hub, app } = datasets as Required<typeof datasets>;
+  const load = await map("crm", "hub", [
+    { source_field_ids: [crm!.fields.email!], target_field_id: hub!.fields.contact!, transform_type: "expression", rule: "lower(email)" },
+    { source_field_ids: [crm!.fields.city!], target_field_id: hub!.fields.town! },
+    { source_field_ids: [], target_field_id: hub!.fields.code!, transform_type: "not_needed", rule: "Unused" },
+  ]);
+  const publish = await map("hub", "app", [{ source_field_ids: [hub!.fields.town!], target_field_id: app!.fields.place! }]);
+  await map("app", "hub", []);
+  const hop = (from: Id, to: Id) => page.locator(`[data-hop="${from.id}:${to.id}"]`);
+  const line = (from: string, to: string) => page.locator(`[data-line="${from}:${to}"]`);
+  const heading = page.getByRole("complementary").getByRole("heading", { level: 2 });
+  const layer = (text: string) => page.getByRole("group", { name: "Layers" }).getByRole("checkbox", { name: text });
+  const email = line(crm!.fields.email!, hub!.fields.contact!);
+
+  // Flow and progress on each hop, also on one without mappings; there and back don't overlap.
+  await page.goto(`/lineage?project=${project.id}`);
+  await expect(hop(crm!, hub!)).toHaveText(`${load.name} 3/3`);
+  await expect(hop(app!, hub!)).toContainText("0/3");
+  const [there, back] = [await hop(hub!, app!).boundingBox(), await hop(app!, hub!).boundingBox()];
+  expect(back!.y).toBeGreaterThanOrEqual(there!.y + there!.height);
+  await hop(crm!, hub!).click();
+  await expect(heading).toHaveText("crm to hub");
+  await page.keyboard.press("Escape");
+
+  // An open question takes its field out of the count, as on the flow page.
+  await apiCall(page, "POST", `/flows/${load.id}/hops/${load.nodes[0]!.id}/${load.nodes[1]!.id}/targets/${hub!.fields.town}/questions`, { text: "City or region?" });
+  await page.reload();
+  await expect(hop(crm!, hub!)).toHaveText(`${load.name} 2/3`);
+
+  // Closed cards show which hop carries sensitive data, in words too.
+  await page.getByText("Layers", { exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Links of other flows" })).toHaveCount(0);
+  await expect(page.locator(".lin-viewport [data-sensitive]")).toHaveCount(0);
+  await layer("Highlight sensitive (PII)").check();
+  await expect(line(crm!.id, hub!.id)).toHaveAttribute("data-sensitive", "true");
+  await expect(hop(crm!, hub!)).toContainText("Sensitive");
+  await expect(line(hub!.id, app!.id)).not.toHaveAttribute("data-sensitive");
+
+  // Columns opens every card; the hop keeps its label.
+  await layer("Columns").check();
+  await expect(email).toHaveAttribute("data-sensitive", "true");
+  await expect(line(crm!.fields.city!, hub!.fields.town!)).not.toHaveAttribute("data-sensitive");
+  await expect(page.locator(".lin-line__label", { hasText: /^expression, Sensitive$/ })).toHaveCount(1);
+  await expect(line(crm!.id, hub!.id)).toHaveCount(0);
+  await expect(hop(crm!, hub!)).toBeVisible();
+  await card(page, "crm").getByRole("button", { name: /^email/ }).click();
+  await expect(hop(crm!, hub!)).toHaveAttribute("data-path", "on");
+  await expect(hop(hub!, app!)).toHaveAttribute("data-path", "off");
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await layer("Transformation types").uncheck();
+  await expect(page.locator(".lin-line__label", { hasText: "expression" })).toHaveCount(0);
+  await layer("Flow names and progress").uncheck();
+  await expect(hop(hub!, app!)).toHaveCount(0);
+
+  // The choice outlives the Table view and another scope.
+  await page.getByRole("button", { name: "Table" }).click();
+  await page.getByRole("button", { name: "Diagram" }).click();
+  await expect(email).toHaveAttribute("data-sensitive", "true");
+  await page.getByRole("combobox", { name: "Scope" }).selectOption({ label: `${name} › hub` });
+  await expect(page.getByRole("heading", { level: 1, name: "Lineage: hub" })).toBeVisible();
+  await expect(email).toHaveAttribute("data-sensitive", "true");
+  await page.getByText("Layers", { exact: true }).click();
+  await layer("Columns").uncheck();
+  await expect(page.getByRole("article").getByRole("listitem")).toHaveCount(0);
+
+  // With one flow in scope, the links of the others can go.
+  await page.getByRole("combobox", { name: "Scope" }).selectOption(`/lineage?flow=${publish.id}`);
+  await expect(line(crm!.id, hub!.id)).toHaveAttribute("data-outside", "true");
+  await page.getByText("Layers", { exact: true }).click();
+  await layer("Links of other flows").uncheck();
+  await expect(line(crm!.id, hub!.id)).toHaveCount(0);
+  await expect(line(hub!.id, app!.id)).toBeAttached();
 });
