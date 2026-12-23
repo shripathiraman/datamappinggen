@@ -1,14 +1,30 @@
 import { Download, Table2, Waypoints } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { fetchDatasetLineage, fetchFieldLineage, fetchLineageGraph } from "../api/lineage";
 import type { DatasetLineage, FieldLineage, LineageGraph } from "../api/types";
 import { BackToCatalogue, useCatalogueOrigin } from "../components/Catalogue";
 import { CycleNotice, LineageTable, LineageTables } from "../components/FieldLineage";
-import { DEFAULT_LAYERS, LineageDiagram, type Layers } from "../components/LineageDiagram";
+import type { Layers, LineageDiagram as Diagram } from "../components/LineageDiagram";
 import { LineageScope, type ScopeOption } from "../components/LineageScope";
 import { datasetLineageUrl, fieldLineageUrl, lineageUrl } from "../routes";
+
+/** US-2306: its code is only fetched when a diagram opens. */
+const LineageDiagram = lazy<typeof Diagram>(() =>
+  import("../components/LineageDiagram").then(
+    (m) => ({ default: m.LineageDiagram }),
+    () => ({ default: DiagramFailed }),
+  ),
+);
+
+function DiagramFailed() {
+  return (
+    <p className="alert alert--error" role="alert">
+      The diagram could not be loaded. Reload the page, or use the Table view.
+    </p>
+  );
+}
 
 const VIEWS = [
   { value: "diagram", label: "Diagram", icon: Waypoints },
@@ -39,7 +55,7 @@ export function LineagePage() {
   const [params] = useSearchParams();
   const whole = fieldId || datasetId ? undefined : { flowId: params.get("flow"), projectId: params.get("project") };
   // Kept here, so that another scope or the Table view doesn't reset it.
-  const [layers, setLayers] = useState(DEFAULT_LAYERS);
+  const [layers, setLayers] = useState<Layers>();
   return <Lineage key={fieldId ?? datasetId ?? whole?.flowId ?? whole?.projectId} fieldId={fieldId} datasetId={datasetId} {...whole} layers={layers} onLayers={setLayers} />;
 }
 
@@ -55,7 +71,7 @@ function Lineage({
   datasetId?: string;
   flowId?: string | null;
   projectId?: string | null;
-  layers: Layers;
+  layers?: Layers;
   onLayers: (layers: Layers) => void;
 }) {
   const [loaded, setLoaded] = useState<{ data: FieldLineage | DatasetLineage | LineageGraph; depth?: string } | null>(null);
@@ -186,34 +202,37 @@ function Lineage({
       {data.has_cycles && <CycleNotice />}
       {"truncated" in data && data.truncated && (
         <p className="alert alert--warn" role="status">
-          This lineage is too large to show in full. {graph ? `Only the first ${steps.toLocaleString()}` : `Only the ${steps.toLocaleString()} nearest`} steps are here.
+          This lineage is too large to show in full. {graph ? `Only the first ${steps.toLocaleString()}` : `Only the ${steps.toLocaleString()} nearest`} steps are here. To see everything behind one field, open its
+          lineage from the <Link to="/catalogue">Catalogue</Link>.
         </p>
       )}
-      {graph ? (
-        graph.datasets.length === 0 ? (
+      <Suspense fallback={<p className="muted">Loading lineage…</p>}>
+        {graph ? (
+          graph.datasets.length === 0 ? (
+            <div className="empty">
+              <p>
+                {flowId ? "This flow uses no dataset yet" : projectId ? "This project has no flows with a dataset yet" : "There are no flows with a dataset yet"}, so
+                there is no lineage to show. <Link to="/projects">Open Projects</Link>
+              </p>
+            </div>
+          ) : view === "table" && steps > 0 ? (
+            <LineageTable edges={data.upstream} />
+          ) : (
+            <LineageDiagram key={loaded.depth} flowId={flowId ?? undefined} data={graph} layers={layers} onLayers={onLayers} />
+          )
+        ) : steps === 0 ? (
           <div className="empty">
             <p>
-              {flowId ? "This flow uses no dataset yet" : projectId ? "This project has no flows with a dataset yet" : "There are no flows with a dataset yet"}, so
-              there is no lineage to show. <Link to="/projects">Open Projects</Link>
+              No mappings use {field ? "this field" : "this dataset"} yet, so there is no lineage to show.{" "}
+              <Link to={datasetLink} state={originState}>Open {dataset!.name}</Link>
             </p>
           </div>
-        ) : view === "table" && steps > 0 ? (
-          <LineageTable edges={data.upstream} />
+        ) : view === "table" ? (
+          <LineageTables data={data} headingLevel="h2" />
         ) : (
-          <LineageDiagram key={loaded.depth} flowId={flowId ?? undefined} data={graph} layers={layers} onLayers={onLayers} />
-        )
-      ) : steps === 0 ? (
-        <div className="empty">
-          <p>
-            No mappings use {field ? "this field" : "this dataset"} yet, so there is no lineage to show.{" "}
-            <Link to={datasetLink} state={originState}>Open {dataset!.name}</Link>
-          </p>
-        </div>
-      ) : view === "table" ? (
-        <LineageTables data={data} headingLevel="h2" />
-      ) : (
-        <LineageDiagram key={loaded.depth} startId={dataset!.id} data={data} layers={layers} onLayers={onLayers} />
-      )}
+          <LineageDiagram key={loaded.depth} startId={dataset!.id} data={data} layers={layers} onLayers={onLayers} />
+        )}
+      </Suspense>
     </div>
   );
 }
