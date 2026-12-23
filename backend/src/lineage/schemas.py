@@ -56,6 +56,30 @@ class LineageDatasetRef(CustomModel):
     system_name: str
 
 
+class LineageGraphDataset(LineageDatasetRef):
+    kind: DatasetKind
+    flow_count: int  # of all flows, also those outside the scope
+
+
+class LineageGraphHop(CustomModel):
+    """A hop between two datasets, with or without mappings."""
+
+    flow: FlowRef
+    source_dataset_id: uuid.UUID
+    target_dataset_id: uuid.UUID
+
+
+class LineageGraphOut(CustomModel):
+    """US-2307: how the datasets of all flows, a project or a flow connect. Steps have no start to
+    count from, so their ``hop`` is 0."""
+
+    datasets: list[LineageGraphDataset]
+    hops: list[LineageGraphHop]
+    steps: list[LineageHopEdge]
+    has_cycles: bool
+    truncated: bool
+
+
 class DatasetLineageOut(CustomModel):
     """US-2301: lineage of all fields of a dataset. ``truncated``: only the nearest steps are in."""
 

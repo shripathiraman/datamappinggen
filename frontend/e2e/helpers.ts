@@ -242,6 +242,7 @@ export function keyRoutes(ids: SeededIds): string[] {
     "/systems",
     `/systems/${ids.systemId}`,
     `/datasets/${ids.datasetId}`,
+    "/lineage",
     `/datasets/${ids.datasetId}/lineage`,
     `/fields/${ids.fieldId}/lineage`,
     "/catalogue",

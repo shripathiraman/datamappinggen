@@ -380,7 +380,7 @@ async def test_dataset_lineage_speed_and_cut(
     assert (len(body["downstream"]), body["truncated"]) == (2000, False)
     assert elapsed < 2.0, f"200 fields x 10 hops took {elapsed:.3f}s"
 
-    monkeypatch.setattr(service, "MAX_DATASET_STEPS", 1000)
+    monkeypatch.setattr(service, "MAX_STEPS", 1000)
     # Dataset 7 has 1,400 steps before it and 600 after it.
     body = (await admin.get(f"/api/datasets/{datasets[7]['id']}/lineage")).json()
     assert (len(body["upstream"]), len(body["downstream"])) == (500, 500)

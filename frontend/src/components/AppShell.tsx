@@ -1,4 +1,4 @@
-import { Activity, Boxes, CircleHelp, FileSpreadsheet, FolderKanban, Menu, Network, PanelLeftClose, PanelLeftOpen, Search, Users, X } from "lucide-react";
+import { Activity, Boxes, CircleHelp, FileSpreadsheet, FolderKanban, Menu, Network, PanelLeftClose, PanelLeftOpen, Search, Users, Waypoints, X } from "lucide-react";
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { NavLink, Link, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthContext";
@@ -157,6 +157,10 @@ export function AppShell() {
             <NavLink to="/impact" className="rail__link">
               <Activity aria-hidden size={18} />
               <span className="rail__label">Impact</span>
+            </NavLink>
+            <NavLink to="/lineage" className="rail__link">
+              <Waypoints aria-hidden size={18} />
+              <span className="rail__label">Lineage</span>
             </NavLink>
             <NavLink to="/questions" className="rail__link">
               <CircleHelp aria-hidden size={18} />

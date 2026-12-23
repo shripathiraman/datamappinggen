@@ -864,6 +864,8 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .lin-node__title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0; font-size: 1rem; font-weight: 600; }
 .lin-node__title a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .lin-node__sub { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--step--1); color: var(--text-2); overflow-wrap: anywhere; }
+.lin-node__toggle { min-height: 28px; padding: 0 var(--space-1); color: var(--text-2); font-weight: 400; }
+.lin-scope { display: flex; align-items: center; gap: var(--space-2); margin-inline-end: auto; }
 .lin-node ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); background: var(--surface-2); }
 .lin-col { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 30px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border); }
 .lin-col code { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
@@ -880,6 +882,7 @@ button.lin-col:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .lin-line__hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
 .lin-line__hit:hover + .lin-line { stroke: var(--text); stroke-width: 2.5; opacity: 1; }
 .lin-line[data-cycle] { stroke-dasharray: 2 5; stroke-width: 2.5; stroke-linecap: round; }
+.lin-line[data-outside]:not([data-cycle]) { stroke-dasharray: 6 5; }
 .lin-line[data-path="on"] { stroke: var(--accent); stroke-width: 2.5; }
 .lin-line[data-path="off"] { opacity: 0.25; }
 #lin-arrow path { fill: var(--border-strong); }
@@ -1193,6 +1196,9 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 /* US-2004: the flow page puts the mapping grid first: a tight header, the diagram as a compact
    strip that can be folded away, and open questions as a badge that opens a drawer. */
 .page--flow { gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+/* The way to the lineage graph sits beside the breadcrumb: the rows below have no width left at 768 and 1366 px. */
+.flow-top { flex-wrap: wrap; }
+.flow-top .btn { min-height: 28px; margin-block: -4px; }
 .flow-head { align-items: flex-start; gap: var(--space-2) var(--space-4); }
 .flow-head__text { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 320px; }
 .flow-head h1 { font-size: var(--step-2); line-height: 1.2; }
@@ -1214,12 +1220,13 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 .flow-strip__title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-width: 0; }
 .flow-strip__summary { font-size: var(--step--1); }
 .flow-strip__hop { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--step--1); color: var(--text-2); }
-.flow-strip__hop select, .flow-strip__pick {
+.flow-strip__hop select, .flow-strip__pick, .lin-scope select {
   min-height: 32px; max-width: min(280px, 30vw); padding: 0 var(--space-2); font: inherit; font-size: var(--step--1); color: var(--text);
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
 }
 .flow-strip .section-head { flex-wrap: wrap; }
 .flow-strip__pick { width: 8rem; }
+.lin-scope select { width: 320px; max-width: 100%; }
 .flow-strip__diagram[hidden] { display: none; }
 /* A tall diagram scrolls inside its own box instead of pushing the grid down. */
 .flow-strip__diagram .flow-canvas { max-height: 220px; overflow: auto; }

@@ -27,9 +27,10 @@ async function seed(page: Page, tables: Record<string, { path: string; sensitive
     const flow = await apiCall<Id & { nodes: Id[] }>(page, "POST", `/projects/${project.id}/flows`, { name: unique(`${from} to ${to}`), scenario: 4 });
     await apiCall(page, "PATCH", `/nodes/${flow.nodes[0]!.id}`, { dataset_id: datasets[from]!.id });
     await apiCall(page, "PATCH", `/nodes/${flow.nodes[1]!.id}`, { dataset_id: datasets[to]!.id });
-    await apiCall(page, "PUT", `/flows/${flow.id}/hops/${flow.nodes[0]!.id}/${flow.nodes[1]!.id}/mappings`, { rows });
+    if (rows.length > 0) await apiCall(page, "PUT", `/flows/${flow.id}/hops/${flow.nodes[0]!.id}/${flow.nodes[1]!.id}/mappings`, { rows });
+    return flow;
   };
-  return { name, system, datasets, map };
+  return { name, system, project, datasets, map };
 }
 
 const card = (page: Page, name: string) => page.getByRole("article", { name });
@@ -50,7 +51,7 @@ test("US-2302: a dataset's lineage opens as cards from left to right", async ({ 
   await map("raw_orders", "fact_orders", [{ source_field_ids: [raw!.fields.c2!], target_field_id: fact!.fields["order.total"]! }]);
 
   await page.goto(`/datasets/${stg!.id}`);
-  await page.getByRole("link", { name: "Lineage", exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: "Lineage", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/datasets/${stg!.id}/lineage$`));
   await expect(page.getByRole("heading", { level: 1, name: "Lineage: stg_orders" })).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(3);
@@ -145,7 +146,7 @@ test("US-2302: a viewer sees one field's lineage, with loops, drift and errors s
   // Arriving from the catalogue, the way back stays on the page.
   await page.goto("/catalogue?q=alpha&view=list&entity=dataset");
   await page.locator(`a[href^="/datasets/${alpha!.id}"]`).first().click();
-  await page.getByRole("link", { name: "Lineage", exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: "Lineage", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Lineage: alpha" })).toBeVisible();
   await page.getByRole("button", { name: "Table" }).click();
   await page.getByRole("link", { name: "Back to Catalogue" }).click();
@@ -311,4 +312,124 @@ test("US-2304: a click on a line shows every mapping behind it", async ({ page }
   await clickLine(page, line);
   await expect(panel.getByRole("alert")).toContainText("Other sources of the same mapping can't be shown.");
   await expect(concat.getByText(`${name} › crm › first`)).toBeVisible();
+});
+
+test("US-2307: all flows on one page, narrowed to a project, a flow, a dataset or a column", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { name, project, datasets, map } = await seed(page, {
+    raw: [{ path: "id" }, { path: "note" }],
+    stage: [{ path: "id" }],
+    mart: [{ path: "id" }],
+    audit: [{ path: "at" }],
+  });
+  const { raw, stage, mart, audit } = datasets as Required<typeof datasets>;
+  const load = await map("raw", "stage", [{ source_field_ids: [raw!.fields.id!], target_field_id: stage!.fields.id! }]);
+  const publish = await map("stage", "mart", [{ source_field_ids: [stage!.fields.id!], target_field_id: mart!.fields.id! }]);
+  await map("raw", "audit", []);
+  const line = (from: Id, to: Id) => page.locator(`[data-line="${from.id}:${to.id}"]`);
+  const columnLine = page.locator(`[data-line="${stage!.fields.id}:${mart!.fields.id}"]`);
+  const scope = page.getByRole("combobox", { name: "Scope" });
+
+  // From the menu: every flow of the app.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Lineage" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Lineage" })).toBeVisible();
+  await expect(line(raw!, stage!)).toBeAttached();
+  await expect(scope).toHaveValue("/lineage");
+
+  // One project: closed cards, a line per hop, also where nothing is mapped yet.
+  await scope.selectOption({ label: name });
+  await expect(page).toHaveURL(new RegExp(`/lineage\\?project=${project.id}$`));
+  await expect(page.getByRole("article")).toHaveCount(4);
+  await expect(scope).toBeFocused();
+  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(page.locator("[data-line]")).toHaveCount(3);
+  await expect(line(raw!, audit!)).toBeAttached();
+  await expect(card(page, "audit").getByText("None mapped")).toBeVisible();
+  await expect(page.locator("[data-outside]")).toHaveCount(0);
+  expect(await left(page, "raw")).toBeLessThan(await left(page, "stage"));
+  expect(await left(page, "stage")).toBeLessThan(await left(page, "mart"));
+  await expect(card(page, "stage").getByText("Shared (2 flows)")).toBeVisible();
+  await expect(card(page, "mart").getByText("Shared")).toHaveCount(0);
+
+  // Opening a card swaps its hop lines for column lines; a column opens the cards on its path.
+  const toggle = card(page, "mart").getByRole("button", { name: "1 column of mart" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(columnLine).toBeAttached();
+  await expect(line(stage!, mart!)).toHaveCount(0);
+  await expect(line(raw!, stage!)).toBeAttached();
+  await card(page, "mart").getByRole("button", { name: /^id/ }).click();
+  await expect(card(page, "raw").getByRole("listitem")).toHaveCount(1);
+  await expect(card(page, "audit").getByRole("listitem")).toHaveCount(0);
+  await expect(columnLine).toHaveAttribute("data-path", "on");
+  await page.reload();
+  await expect(card(page, "raw").getByRole("listitem")).toHaveCount(1);
+  await card(page, "mart").getByRole("button", { name: /^id/ }).click();
+  await expect(page.locator("[data-path]")).toHaveCount(0);
+  await toggle.click();
+  await expect(card(page, "mart").getByRole("listitem")).toHaveCount(0);
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+
+  await page.getByRole("button", { name: "Table" }).click();
+  await expect(page.getByRole("table", { name: "Mapped columns" }).getByRole("row")).toHaveCount(3);
+  await expect(page.getByText("Hop 0")).toHaveCount(0);
+
+  // One flow, from its own page: what feeds it is dashed, a flow beside it is left out.
+  await page.goto(`/flows/${publish.id}`);
+  await page.getByRole("link", { name: "Lineage graph" }).click();
+  await expect(page).toHaveURL(new RegExp(`/lineage\\?flow=${publish.id}$`));
+  await expect(page.getByRole("article")).toHaveCount(3);
+  await expect(line(raw!, stage!)).toHaveAttribute("data-outside", "true");
+  await expect(line(stage!, mart!)).not.toHaveAttribute("data-outside");
+  await expect(scope).toHaveValue(`/lineage?flow=${publish.id}`);
+  await expect(page.getByText("Dashed lines belong to other flows.")).toBeVisible();
+
+  // A dataset, one of its columns, and another flow.
+  await scope.selectOption({ label: `${name} › stage` });
+  await expect(page.getByRole("heading", { level: 1, name: "Lineage: stage" })).toBeVisible();
+  await scope.selectOption({ label: "id" });
+  await expect(page).toHaveURL(new RegExp(`/fields/${stage!.fields.id}/lineage$`));
+  await expect(scope).toHaveValue(`/fields/${stage!.fields.id}/lineage`);
+  await scope.selectOption(`/lineage?flow=${load.id}`);
+  await expect(line(stage!, mart!)).toHaveAttribute("data-outside", "true");
+});
+
+test("US-2307: loops, a hop within one dataset, and nothing to show", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { project, datasets, map } = await seed(page, { ping: [{ path: "a" }], pong: [{ path: "b" }] });
+  const { ping, pong } = datasets as Required<typeof datasets>;
+  await map("ping", "pong", [{ source_field_ids: [ping!.fields.a!], target_field_id: pong!.fields.b! }]);
+  await map("pong", "ping", [{ source_field_ids: [pong!.fields.b!], target_field_id: ping!.fields.a! }]);
+  await map("ping", "ping", []);
+  await page.goto(`/lineage?project=${project.id}`);
+  await expect(page.getByText("Cycle detected")).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await expect(page.locator("[data-line]")).toHaveCount(2);
+
+  // Too much to show, and the Scope list out of reach: the page still works.
+  await page.route("**/api/lineage/flows", (route) => route.fulfill({ status: 500, json: { detail: "Down" } }));
+  await page.route("**/api/lineage/graph?*", async (route) => {
+    const json = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...json, truncated: true } });
+  });
+  await page.reload();
+  await expect(page.getByText("Only the first 2 steps are here.")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Scope" }).locator("option:checked")).toHaveText("Current scope");
+  await page.unroute("**/api/lineage/graph?*");
+
+  const empty = await apiCall<Id>(page, "POST", "/projects", { name: unique("Empty") });
+  const flow = await apiCall<Id>(page, "POST", `/projects/${empty.id}/flows`, { name: "Bare", scenario: 4 });
+  await page.goto(`/lineage?flow=${flow.id}`);
+  await expect(page.getByText("This flow uses no dataset yet")).toBeVisible();
+  await page.goto(`/lineage?project=${empty.id}`);
+  await expect(page.getByText("This project has no flows with a dataset yet")).toBeVisible();
+  await page.route("**/api/lineage/graph?*", (route) =>
+    route.fulfill({ json: { datasets: [], hops: [], steps: [], has_cycles: false, truncated: false } }),
+  );
+  await page.goto("/lineage");
+  await expect(page.getByText("There are no flows with a dataset yet")).toBeVisible();
+  await page.getByRole("link", { name: "Open Projects" }).click();
+  await expect(page).toHaveURL(/\/projects$/);
 });

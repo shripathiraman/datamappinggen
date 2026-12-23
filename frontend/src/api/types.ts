@@ -506,6 +506,21 @@ export interface FieldLineage extends LineageSteps {
   field: LineageFieldRef;
 }
 
+/** US-2307: how the datasets of all flows, a project or a flow connect. All steps are in `upstream`. */
+export interface LineageGraph extends LineageSteps {
+  datasets: {
+    id: string;
+    name: string;
+    kind: DatasetKind;
+    system_id: string;
+    system_name: string;
+    /** Flows that use it, also outside the scope. */
+    flow_count: number;
+  }[];
+  hops: { flow: FlowRef; source_dataset_id: string; target_dataset_id: string }[];
+  truncated: boolean;
+}
+
 /** US-2301: lineage of all fields of a dataset. */
 export interface DatasetLineage extends LineageSteps {
   dataset: { id: string; name: string; system_id: string; system_name: string };
