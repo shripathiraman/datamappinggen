@@ -852,7 +852,7 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 /* Lineage diagram (US-2302), look taken from the prototype (ADR-0009) */
 .lin-viewport {
   display: grid; grid-template-columns: max-content; justify-content: safe center; align-items: start;
-  min-height: 320px; max-height: max(320px, calc(100vh - 325px)); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background-color: var(--bg);
+  min-height: 320px; max-height: max(320px, calc(100vh - 310px)); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background-color: var(--bg);
   background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 38%, transparent) 1px, transparent 1px);
   background-size: 20px 20px;
 }
@@ -864,18 +864,25 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 /* On a tablet the panel goes under the diagram, so that it never hides the path it explains. */
 @media (max-width: 1120px) { .lin-layout { grid-template-columns: minmax(0, 1fr); } }
 .lin-canvas { position: relative; display: grid; gap: var(--space-2); min-width: 0; }
-.lin-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
-.lin-tools details[open] { flex-basis: 100%; }
-.lin-find { width: 220px; min-height: 34px; padding: 0 var(--space-3); color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); font: inherit; font-size: var(--step--1); }
-.lin-zoom { display: flex; align-items: center; margin-inline-start: auto; font-size: var(--step--1); }
+.lin-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--step--1); }
+.lin-toolbar__diagram { display: contents; }
+.lin-toolbar select, .lin-toolbar input[type="search"] { min-height: 36px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: inherit; }
+.lin-toolbar select { max-width: 280px; padding: 0 var(--space-2); }
+.lin-toolbar__search { position: relative; display: flex; align-items: center; flex: 1 1 200px; max-width: 320px; color: var(--text-2); }
+.lin-toolbar__search svg { position: absolute; left: 10px; pointer-events: none; }
+.lin-toolbar__search input { width: 100%; padding: 0 var(--space-3) 0 32px; }
+.lin-toolbar__buttons { display: flex; gap: var(--space-2); margin-inline-start: auto; }
+.lin-toolbar .btn[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent-strong); border-color: var(--accent); }
+.lin-layers { position: relative; }
+.lin-layers summary { list-style: none; }
+.lin-layers > div { position: absolute; z-index: 5; right: 0; top: calc(100% + 6px); display: grid; gap: var(--space-2); width: max-content; padding: var(--space-3); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.lin-layers label { display: inline-flex; align-items: center; gap: var(--space-2); }
+.lin-zoom { position: absolute; z-index: 2; left: 14px; bottom: 14px; display: flex; align-items: center; padding: 3px; font-size: var(--step--1); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.lin-zoom .btn--icon { width: 36px; }
 .lin-zoom output { min-width: 3rem; text-align: center; }
 .lin-map { position: absolute; z-index: 2; right: var(--space-5); bottom: var(--space-5); width: 160px; max-height: 110px; padding: 4px; pointer-events: none; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); }
 .lin-map rect { fill: var(--border-strong); }
 .lin-map .lin-map__seen { fill: var(--accent-wash); fill-opacity: 0.5; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.lin-layers { font-size: var(--step--1); }
-.lin-layers summary { width: max-content; cursor: pointer; font-weight: 500; }
-.lin-layers > div { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); padding-top: var(--space-2); }
-.lin-layers label { display: inline-flex; align-items: center; gap: var(--space-2); }
 .lin-panel h2:focus { outline: none; }
 .lin-panel h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .lin-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); font-size: var(--step--1); overflow-wrap: anywhere; }
@@ -891,7 +898,6 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .lin-node__sub { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--step--1); color: var(--text-2); overflow-wrap: anywhere; }
 .lin-node__toggle { min-height: 28px; padding: 0 var(--space-1); color: var(--text-2); font-weight: 400; }
 .lin-scope { display: flex; align-items: center; gap: var(--space-2); }
-.lin-bar, .lin-scopes { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .lin-node__more { font-size: var(--step--1); font-style: italic; color: var(--text-2); }
 .lin-node ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); background: var(--surface-2); }
 .lin-col { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 30px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border); }
@@ -1264,7 +1270,6 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 }
 .flow-strip .section-head { flex-wrap: wrap; }
 .flow-strip__pick { width: 8rem; }
-.lin-scope select { max-width: 320px; }
 .flow-strip__diagram[hidden] { display: none; }
 /* A tall diagram scrolls inside its own box instead of pushing the grid down. */
 .flow-strip__diagram .flow-canvas { max-height: 220px; overflow: auto; }
