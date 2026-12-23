@@ -100,6 +100,22 @@ async def hop_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, tuple[i
     return {(s, t): (m, n) for s, t, m, n in rows.all()}
 
 
+async def used_source_counts(db: AsyncSession, flow_id: uuid.UUID) -> dict[Pair, int]:
+    """US-2204: LEAF source fields that at least one mapping reads, per hop of the flow."""
+    rows = await db.execute(
+        select(
+            Mapping.source_node_id,
+            Mapping.target_node_id,
+            func.count(MappingSource.field_id.distinct()),
+        )
+        .join(MappingSource, MappingSource.mapping_id == Mapping.id)
+        .join(Field, Field.id == MappingSource.field_id)
+        .where(Mapping.flow_id == flow_id, _is_leaf())
+        .group_by(Mapping.source_node_id, Mapping.target_node_id)
+    )
+    return {(s, t): n for s, t, n in rows.all()}
+
+
 async def field_counts(db: AsyncSession, dataset_ids: set[uuid.UUID]) -> dict[uuid.UUID, int]:
     """US-304: leaf fields per dataset (parents are grid rows but aren't counted)."""
     if not dataset_ids:

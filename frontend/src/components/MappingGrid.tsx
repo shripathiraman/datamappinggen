@@ -284,6 +284,7 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   }, [canWrite, flowId, source.id, target.id, reload, questionReload]);
 
   const rows = useMemo(() => (hop ? treeRows(hop.target_fields) : []), [hop]);
+  const sourceLeaves = useMemo(() => treeRows(hop?.source_fields ?? []).filter((r) => !r.hasChildren), [hop]);
   const sourceById = useMemo(() => new Map((hop?.source_fields ?? []).map((f) => [f.id, f])), [hop]);
   const highlightTarget = highlight ? [...mappings.values()].find((m) => m.id === highlight)?.target_field_id : undefined;
 
@@ -314,6 +315,10 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
   useEffect(() => {
     if (hop && source.dataset && target.dataset) onCounts?.(target.id, mappedCount, notNeededCount, leaves.length, source.id);
   }, [hop, mappedCount, notNeededCount, leaves.length, target.id, source.id, source.dataset, target.dataset, onCounts]);
+
+  // US-2204: source columns this hop drops. For information only: completeness ignores them.
+  const usedSources = new Set([...mappings.values()].flatMap((m) => m.source_field_ids));
+  const unusedSources = sourceLeaves.filter((r) => !usedSources.has(r.field.id));
 
   const valueFor = (id: string): RowValue => drafts.get(id) ?? valueOf(mappings.get(id));
 
@@ -597,6 +602,20 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
           {notNeededCount > 0 && `, ${notNeededCount} not needed`}
           {nested && " (parent objects aren't counted)"}.{percent !== null && ` ${percent}% complete.`}
         </p>
+        {unusedSources.length > 0 && (
+          <details className="grid-tips">
+            <summary>
+              {unusedSources.length} source {unusedSources.length === 1 ? "field" : "fields"} not used
+            </summary>
+            <ul className="unused-sources" aria-label="Source fields not used">
+              {unusedSources.map(({ field }) => (
+                <li key={field.id}>
+                  <code>{field.path}</code> {typeLabel(field)}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {canWrite && (
           // US-2004: tips fold away so the grid starts higher on a laptop screen.
           <details className="grid-tips">

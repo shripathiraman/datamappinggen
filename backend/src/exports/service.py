@@ -16,6 +16,7 @@ from src.projects import service as projects_service
 from src.projects.schemas import FlowOut, HopSummary, NodeOut
 
 SUMMARY_SHEET = "Summary"
+UNUSED_SHEET = "Unused source fields"
 _INVALID_SHEET_CHARS = re.compile(r"[\\/?*\[\]:]")
 _MAX_SHEET_LEN = 31
 
@@ -54,6 +55,7 @@ async def _append_flow_hops(
     used_lower: set[str],
     *,
     flow_prefix: str = "",
+    unused: list[list[str]] | None = None,
 ) -> list[tuple[int, str, NodeOut, NodeOut, HopSummary]]:
     entries: list[tuple[int, str, NodeOut, NodeOut, HopSummary]] = []
     # US-1601: one sheet per hop, from the flow's hops (its edges when branching).
@@ -75,6 +77,14 @@ async def _append_flow_hops(
         ws.append([_text_cell(ws, col, bold=True) for col in columns])
         for row in export_rows(hop_out):
             ws.append([_text_cell(ws, row.get(col, "")) for col in columns])
+        if unused is not None:
+            skip = {f.parent_field_id for f in hop_out.source_fields}
+            skip |= {field_id for m in hop_out.mappings for field_id in m.source_field_ids}
+            unused.extend(
+                [sheet_name, _node_label(src), _node_label(tgt), f.path, f.data_type]
+                for f in hop_out.source_fields
+                if f.id not in skip
+            )
         entries.append((idx, sheet_name, src, tgt, hop_summary))
     return entries
 
@@ -84,10 +94,19 @@ async def export_flow_xlsx(db: AsyncSession, flow_id: uuid.UUID) -> tuple[bytes,
     flow: FlowOut = await flows_service.flow_out(db, await flows_service.get_flow(db, flow_id))
 
     wb = Workbook(write_only=True)
-    used_lower = {SUMMARY_SHEET.lower()}
+    used_lower = {SUMMARY_SHEET.lower(), UNUSED_SHEET.lower()}
     columns = [c.name for c in MAPPINGS.columns] + list(MAPPINGS.export_only)
 
-    hop_entries = await _append_flow_hops(db, wb, flow, columns, used_lower)
+    unused: list[list[str]] = []
+    hop_entries = await _append_flow_hops(db, wb, flow, columns, used_lower, unused=unused)
+
+    # US-2204: source fields no mapping of their hop reads.
+    ws = wb.create_sheet(UNUSED_SHEET)
+    ws.freeze_panes = "A2"
+    header = ("Sheet", "Source", "Target", "Source field", "Type")
+    ws.append([_text_cell(ws, h, bold=True) for h in header])
+    for row in unused:
+        ws.append([_text_cell(ws, value) for value in row])
 
     summary = wb.create_sheet(SUMMARY_SHEET)
     summary.append(

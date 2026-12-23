@@ -71,8 +71,8 @@ async def test_export_flow_xlsx_sheets_summary_and_formula_safety(admin: AsyncCl
     assert 'filename="Order-Export.xlsx"' in resp.headers["content-disposition"]
 
     wb = load_workbook(io.BytesIO(resp.content))
-    assert len(wb.sheetnames) == 3
-    assert wb.sheetnames[-1] == "Summary"
+    assert len(wb.sheetnames) == 4
+    assert wb.sheetnames[-2:] == ["Unused source fields", "Summary"]
     hop1_name, hop2_name = wb.sheetnames[0], wb.sheetnames[1]
     assert len(hop1_name) <= 31
     assert len(hop2_name) <= 31
