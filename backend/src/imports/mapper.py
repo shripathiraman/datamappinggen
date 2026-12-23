@@ -60,6 +60,7 @@ _SYNONYMS: dict[TemplateKind, dict[str, tuple[str, ...]]] = {
             "note",
         ),
         "example": ("sample", "sample_value", "example_value"),
+        "allowed_values": ("code_list", "valid_values", "permitted_values"),
     },
     TemplateKind.MAPPINGS: {
         "source_paths": (

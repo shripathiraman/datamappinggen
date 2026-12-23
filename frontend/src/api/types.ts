@@ -188,6 +188,8 @@ export interface CatalogueField {
   business_name: string | null;
   description: string | null;
   example: string | null;
+  /** US-2202: the values or codes the field may hold, as free text. */
+  allowed_values: string | null;
   missing_in_source?: boolean;
   audit: AuditInfo;
 }

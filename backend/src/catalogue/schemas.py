@@ -96,6 +96,7 @@ class FieldCreate(CustomModel):
     business_name: OptionalText = Field(default=None, max_length=256)
     description: OptionalText = Field(default=None, max_length=4000)
     example: OptionalText = Field(default=None, max_length=1000)
+    allowed_values: OptionalText = Field(default=None, max_length=4000)
 
     @model_validator(mode="after")
     def _name_or_path(self) -> "FieldCreate":
@@ -128,6 +129,7 @@ class FieldUpdate(CustomModel):
     business_name: OptionalText = Field(default=None, max_length=256)
     description: OptionalText = Field(default=None, max_length=4000)
     example: OptionalText = Field(default=None, max_length=1000)
+    allowed_values: OptionalText = Field(default=None, max_length=4000)
 
 
 class FieldOut(CustomModel):
@@ -147,6 +149,7 @@ class FieldOut(CustomModel):
     business_name: str | None = None
     description: str | None
     example: str | None
+    allowed_values: str | None = None
     missing_in_source: bool = False
     audit: AuditInfo
 

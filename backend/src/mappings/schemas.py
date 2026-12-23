@@ -31,6 +31,8 @@ class HopField(CustomModel):
     missing_in_source: bool = False
     # US-2207
     business_name: str | None = None
+    # US-2202
+    allowed_values: str | None = None
     # US-2201: holds personal or sensitive data.
     sensitive: bool = False
 

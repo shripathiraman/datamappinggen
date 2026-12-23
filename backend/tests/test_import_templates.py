@@ -27,6 +27,7 @@ FIELD_COLUMNS = [
     "business_name",
     "description",
     "example",
+    "allowed_values",
 ]
 MAPPING_COLUMNS = [
     "source_paths",

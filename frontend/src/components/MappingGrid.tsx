@@ -1024,6 +1024,7 @@ function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending
                     {NO_SOURCE.has(value.transform_type) && error && <span className="source-cell__error">{error}</span>}
                     {mapping && !draft && <Warnings target={f.path} warnings={mapping.warnings} sourceById={sourceById} />}
                   </div>
+                  <AllowedValues fields={[f, ...hop.source_fields.filter((s) => value.source_field_ids.includes(s.id))]} />
                   <div className="mapping-panel__group">
                     <p className="mapping-panel__label">Notes</p>
                     <NoteCell field={f} note={mapping?.note ?? null} openQuestion={mapping?.open_question ?? false} readOnly={!canWrite} onChange={onAnnotate} />
@@ -1049,6 +1050,27 @@ function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending
         />
       </div>
     </aside>
+  );
+}
+
+/** US-2202: the allowed values of the row's target and source fields; nothing when none has any. */
+function AllowedValues({ fields }: { fields: HopField[] }) {
+  const withValues = fields.filter((f) => f.allowed_values);
+  if (!withValues.length) return null;
+  return (
+    <div className="mapping-panel__group">
+      <p className="mapping-panel__label">Allowed values</p>
+      <dl className="allowed-values" aria-label="Allowed values">
+        {withValues.map((f) => (
+          <div key={f.id}>
+            <dt>
+              {f === fields[0] ? "Target" : "Source"} <code>{f.path}</code>
+            </dt>
+            <dd>{f.allowed_values}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 

@@ -137,7 +137,7 @@
 | US-2107 Update Impact Report, sample data and flow cloning for question records | E21 Open questions redesign | P1 | MVP2 | [#243](https://github.com/shripathiraman/datamappinggen/issues/243) | Closed |
 | US-2108 Remove legacy mapping.open_question flag and write path | E21 Open questions redesign | P1 | MVP2 | [#244](https://github.com/shripathiraman/datamappinggen/issues/244) | Closed |
 | US-2201 Mark sensitive (PII) fields | E22 Capture and lineage gaps | P1 | MVP2 | [#227](https://github.com/shripathiraman/datamappinggen/issues/227) | Closed |
-| US-2202 Allowed values on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#228](https://github.com/shripathiraman/datamappinggen/issues/228) | Open |
+| US-2202 Allowed values on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#228](https://github.com/shripathiraman/datamappinggen/issues/228) | Closed |
 | US-2203 Filter and join note on every hop | E22 Capture and lineage gaps | P1 | MVP2 | [#229](https://github.com/shripathiraman/datamappinggen/issues/229) | Closed |
 | US-2204 Source fields not used in a hop | E22 Capture and lineage gaps | P1 | MVP2 | [#230](https://github.com/shripathiraman/datamappinggen/issues/230) | Closed |
 | US-2205 Search inside mapping rules, notes and open questions | E22 Capture and lineage gaps | P1 | MVP2 | [#231](https://github.com/shripathiraman/datamappinggen/issues/231) | Closed |
