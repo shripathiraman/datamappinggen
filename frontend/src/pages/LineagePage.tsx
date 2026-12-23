@@ -137,28 +137,30 @@ function Lineage({
           {field ? <code>{field.path}</code> : dataset?.name}
         </h1>
         <p className="page__lede">Where the data comes from and where it goes, across all flows.{flowId && " Dashed lines belong to other flows."}</p>
-        <div className="actions">
+        <div className="section-head lin-bar">
           <LineageScope current={scopeUrl} {...scopesOf(data)} />
-          {steps > 0 && field && (
-            <a href={`/api/fields/${field.id}/lineage.xlsx`} download className="btn btn--secondary btn--sm">
-              <Download aria-hidden size={18} />
-              Download Excel
-            </a>
-          )}
           {steps > 0 && (
-            <div className="cat-segmented" role="group" aria-label="Lineage view">
-              {VIEWS.map(({ value, label, icon: Icon }) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`cat-segmented__btn${view === value ? " is-active" : ""}`}
-                  aria-pressed={view === value}
-                  onClick={() => showView(value)}
-                >
-                  <Icon aria-hidden size={15} />
-                  {label}
-                </button>
-              ))}
+            <div className="actions">
+              {field && (
+                <a href={`/api/fields/${field.id}/lineage.xlsx`} download className="btn btn--secondary btn--sm">
+                  <Download aria-hidden size={18} />
+                  Download Excel
+                </a>
+              )}
+              <div className="cat-segmented" role="group" aria-label="Lineage view">
+                {VIEWS.map(({ value, label, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`cat-segmented__btn${view === value ? " is-active" : ""}`}
+                    aria-pressed={view === value}
+                    onClick={() => showView(value)}
+                  >
+                    <Icon aria-hidden size={15} />
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>

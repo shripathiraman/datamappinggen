@@ -865,7 +865,8 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .lin-node__title a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .lin-node__sub { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--step--1); color: var(--text-2); overflow-wrap: anywhere; }
 .lin-node__toggle { min-height: 28px; padding: 0 var(--space-1); color: var(--text-2); font-weight: 400; }
-.lin-scope { display: flex; align-items: center; gap: var(--space-2); margin-inline-end: auto; }
+.lin-scope { display: flex; align-items: center; gap: var(--space-2); }
+.lin-bar { flex-wrap: wrap; }
 .lin-node ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); background: var(--surface-2); }
 .lin-col { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 30px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border); }
 .lin-col code { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
