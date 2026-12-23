@@ -4,7 +4,7 @@ import { RequireAdmin, RequireAuth } from "./auth/guards";
 import { AppShell } from "./components/AppShell";
 import { CataloguePage } from "./pages/CataloguePage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
-import { FieldLineagePage } from "./pages/FieldLineagePage";
+import { LineagePage } from "./pages/LineagePage";
 import { FlowPage } from "./pages/FlowPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { HomePage } from "./pages/HomePage";
@@ -42,8 +42,9 @@ export function App() {
             <Route path="systems" element={<SystemsPage />} />
             <Route path="systems/:systemId" element={<SystemDetailPage />} />
             <Route path="datasets/:datasetId" element={<DatasetDetailPage />} />
+            <Route path="datasets/:datasetId/lineage" element={<LineagePage />} />
             <Route path="datasets/:datasetId/impact" element={<ImpactReportPage kind="dataset" />} />
-            <Route path="fields/:fieldId/lineage" element={<FieldLineagePage />} />
+            <Route path="fields/:fieldId/lineage" element={<LineagePage />} />
             <Route path="fields/:fieldId/impact" element={<ImpactReportPage kind="field" />} />
             <Route path="import" element={<ImportPage />} />
             <Route path="impact" element={<ImpactPage />} />

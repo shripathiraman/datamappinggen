@@ -474,8 +474,11 @@ export interface LineageFieldRef {
   name: string;
   path: string;
   data_type: string;
+  sensitive: boolean;
+  missing_in_source: boolean;
   dataset_id: string;
   dataset_name: string;
+  dataset_kind: DatasetKind;
   system_id: string;
   system_name: string;
 }
@@ -493,11 +496,21 @@ export interface LineageHopEdge {
   is_cycle: boolean;
 }
 
-export interface FieldLineage {
-  field: LineageFieldRef;
+export interface LineageSteps {
   upstream: LineageHopEdge[];
   downstream: LineageHopEdge[];
   has_cycles: boolean;
+}
+
+export interface FieldLineage extends LineageSteps {
+  field: LineageFieldRef;
+}
+
+/** US-2301: lineage of all fields of a dataset. */
+export interface DatasetLineage extends LineageSteps {
+  dataset: { id: string; name: string; system_id: string; system_name: string };
+  /** Only the nearest steps are in the answer. */
+  truncated: boolean;
 }
 
 export interface ImpactRow {

@@ -122,7 +122,7 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
   - Provide quick filters for **Side** (`Reads from` / `Writes to`, matching row badges), **Project / Flow**, **Transform type**, and **Open questions only**, synced to URL search params (`side`, `flow`, `transform`, `open`) merged without overwriting `?field=` on `DatasetDetailPage`. Clarify when unique mapping count differs from table row count (same mapping touching both sides).
   - Use directional side badges (`Reads from` / `Writes to`), `.num` (`tabular-nums`) on summary counts, a stable loading skeleton (avoiding bare `<h1>` layout jumps), and an `inline-flex` gap + `overflow-wrap: anywhere` around `source → target` paths in the Mapping column.
 
-## Lineage diagram (E23, planned)
+## Lineage diagram (E23, cards built in US-2302)
 
 - **Look:** reuse the tokens and card style of the flow diagram (`.flow-card`), so the two diagrams look alike in light and dark themes. The screen is reused from the prototype (ADR-0009).
 - **Card:** dataset name first, system and kind below, then the column rows. The starting dataset has a **Start** badge. Unmapped columns shown by **Show all columns** are muted.

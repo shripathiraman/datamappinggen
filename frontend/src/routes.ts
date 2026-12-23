@@ -49,3 +49,5 @@ export const datasetFieldUrl = (datasetId: string, fieldId: string, fromUrl?: st
   withImpactOrigin(`/datasets/${datasetId}?field=${encodeURIComponent(fieldId)}`, fromUrl);
 
 export const fieldLineageUrl = (fieldId: string) => `/fields/${fieldId}/lineage`;
+
+export const datasetLineageUrl = (datasetId: string) => `/datasets/${datasetId}/lineage`;

@@ -849,6 +849,26 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 .lineage__cycle { margin-inline-start: var(--space-1); color: var(--warn, #9a6700); border-color: var(--warn, #9a6700); }
 .lineage__rule { display: block; margin-top: var(--space-1); font-size: 0.78rem; color: var(--text-2); }
 
+/* Lineage diagram (US-2302), look taken from the prototype (ADR-0009) */
+.lin-viewport {
+  display: flex; align-items: flex-start; gap: 80px; min-height: 320px; max-height: calc(100vh - 230px); padding: var(--space-5);
+  overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background-color: var(--bg);
+  background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 38%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.lin-viewport:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lin-rank { display: grid; gap: var(--space-5); flex: none; width: 264px; }
+.lin-node { min-width: 0; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
+.lin-node[data-start] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-wash); }
+.lin-node__head { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); }
+.lin-node__title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0; font-size: 1rem; font-weight: 600; }
+.lin-node__title a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.lin-node__sub { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--step--1); color: var(--text-2); overflow-wrap: anywhere; }
+.lin-node ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); background: var(--surface-2); }
+.lin-col { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 30px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border); }
+.lin-col code { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+.lin-node__foot { display: flex; flex-wrap: wrap; justify-content: space-between; }
+
 /* Impact report (US-703) */
 .impact__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .impact__subject { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }

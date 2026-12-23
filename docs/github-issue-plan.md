@@ -145,7 +145,7 @@
 | US-2207 Business name on a field | E22 Capture and lineage gaps | P2 | MVP2 | [#239](https://github.com/shripathiraman/datamappinggen/issues/239) | Closed |
 | US-2208 Connect two datasets from the lineage page | E22 Capture and lineage gaps | P2 | Later | [#283](https://github.com/shripathiraman/datamappinggen/issues/283) | Open |
 | US-2301 Lineage for a whole dataset | E23 Lineage diagram | P0 | MVP2 | [#271](https://github.com/shripathiraman/datamappinggen/issues/271) | Closed |
-| US-2302 Diagram view with dataset cards | E23 Lineage diagram | P0 | MVP2 | [#272](https://github.com/shripathiraman/datamappinggen/issues/272) | Open |
+| US-2302 Diagram view with dataset cards | E23 Lineage diagram | P0 | MVP2 | [#272](https://github.com/shripathiraman/datamappinggen/issues/272) | Closed |
 | US-2303 Column-to-column lines and path highlight | E23 Lineage diagram | P0 | MVP2 | [#273](https://github.com/shripathiraman/datamappinggen/issues/273) | Open |
 | US-2304 See the rule behind a line | E23 Lineage diagram | P0 | MVP2 | [#274](https://github.com/shripathiraman/datamappinggen/issues/274) | Open |
 | US-2305 Zoom, mini-map and column search | E23 Lineage diagram | P1 | MVP2 | [#275](https://github.com/shripathiraman/datamappinggen/issues/275) | Open |

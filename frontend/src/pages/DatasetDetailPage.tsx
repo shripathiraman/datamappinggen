@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Database, Download, FileSpreadsheet, Plus, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, Database, Download, FileSpreadsheet, Plus, Upload, Waypoints } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
@@ -17,6 +17,7 @@ import { CheckboxField, TextArea, TextField } from "../components/Field";
 import { Tabs } from "../components/Tabs";
 import { UsedIn } from "../components/UsedIn";
 import { FieldLineage } from "../components/FieldLineage";
+import { datasetLineageUrl } from "../routes";
 import { ImpactReport } from "../components/ImpactReport";
 import { QuestionsList } from "../components/RowQuestions";
 import { DiscoverDialog } from "../components/DiscoverDialog";
@@ -197,6 +198,10 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
             {dataset.description && <p className="page__lede">{dataset.description}</p>}
           </div>
           <div className="actions">
+            <Link to={datasetLineageUrl(datasetId)} state={originState} className="btn btn--secondary">
+              <Waypoints aria-hidden size={18} />
+              Lineage
+            </Link>
             <a
               href={`/api/datasets/${datasetId}/export.xlsx`}
               download
