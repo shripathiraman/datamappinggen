@@ -1,13 +1,17 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import type { CatalogueField, LineageDataset, LineageFieldRef, LineageHop, LineageHopEdge, LineageSteps } from "../api/types";
 import { DatasetKindBadge } from "../pages/SystemDetailPage";
+import { LineageMiniMap } from "./LineageMiniMap";
 import { LineagePanel, type Picked } from "./LineagePanel";
 import { SensitiveBadge } from "./SensitiveBadge";
+import { useZoom } from "./useZoom";
 
 const FIRST_COLUMNS = 15;
+/** US-2305: a column that was searched for is shown at least this large. */
+const READABLE = 0.75;
 
 type Column = Pick<CatalogueField, "id" | "path" | "sensitive" | "missing_in_source">;
 
@@ -79,9 +83,10 @@ export interface Layers {
   types: boolean;
   progress: boolean;
   sensitive: boolean;
+  miniMap: boolean;
 }
 
-export const DEFAULT_LAYERS: Layers = { otherFlows: true, types: true, progress: true, sensitive: false };
+export const DEFAULT_LAYERS: Layers = { otherFlows: true, types: true, progress: true, sensitive: false, miniMap: true };
 
 type LineEnd = Pick<LineageFieldRef, "id" | "path" | "dataset_id"> & { sensitive?: boolean };
 
@@ -166,6 +171,7 @@ interface Curve {
 /** Where each line runs, measured from the rows on screen; a hidden column's line ends at "Show N more", or at the header when the columns are closed. */
 function curvesOf(plane: HTMLElement, lines: Line[]): Curve[] {
   const origin = plane.getBoundingClientRect();
+  const zoom = Number(plane.style.zoom);
   const rows = new Map<string, DOMRect>();
   for (const el of plane.querySelectorAll<HTMLElement>("[data-line-end]")) rows.set(el.dataset.lineEnd!, el.getBoundingClientRect());
   const rowOf = (end: LineEnd) => rows.get(end.id) ?? rows.get(footId(end.dataset_id)) ?? rows.get(headId(end.dataset_id))!;
@@ -174,10 +180,10 @@ function curvesOf(plane: HTMLElement, lines: Line[]): Curve[] {
     // Mostly left to right. A line back leaves on the left; one within a rank bends around on the right.
     const forward = to.left >= from.right;
     const back = to.right <= from.left;
-    const x1 = (back ? from.left : from.right) - origin.left;
-    const y1 = from.top + from.height / 2 - origin.top;
-    const x2 = (forward ? to.left - 2 : to.right + 2) - origin.left;
-    const y2 = to.top + to.height / 2 - origin.top;
+    const x1 = ((back ? from.left : from.right) - origin.left) / zoom;
+    const y1 = (from.top + from.height / 2 - origin.top) / zoom;
+    const x2 = ((forward ? to.left : to.right) - origin.left) / zoom + (forward ? -2 : 2);
+    const y2 = (to.top + to.height / 2 - origin.top) / zoom;
     const bend = Math.max(48, Math.abs(x2 - x1) * 0.45);
     const bend1 = x1 + (back ? -bend : bend);
     const bend2 = x2 + (forward ? -bend : bend);
@@ -210,16 +216,13 @@ function DatasetCard({
   onSelect: (columnId: string) => void;
 }) {
   const { dataset, columns } = card;
-  // A shared link may point at a column further down.
-  const [showMore, setShowMore] = useState(() => columns.slice(FIRST_COLUMNS).some((c) => c.id === selectedId));
+  const [showMore, setShowMore] = useState(false);
+  // A shared link or a search may point at a column further down.
+  if (!showMore && columns.slice(FIRST_COLUMNS).some((c) => c.id === selectedId)) setShowMore(true);
   const [unmapped, setUnmapped] = useState<Column[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLElement>(null);
   const titleId = `lineage-card-${dataset.id}`;
-
-  useEffect(() => {
-    if (isStart) ref.current?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [isStart]);
 
   // Picked in the side panel, the card may be out of view.
   useEffect(() => {
@@ -349,7 +352,7 @@ function Lines({
   };
   const marker = (l: Line) => (isSensitive(l) ? "lin-arrow-sensitive" : state(l) === "on" ? "lin-arrow-on" : "lin-arrow");
   return (
-    <div aria-hidden>
+    <div aria-hidden className="lin-lines">
       <svg className="lin-wires">
         <defs>
           {["lin-arrow", "lin-arrow-on", "lin-arrow-sensitive"].map((id) => (
@@ -413,6 +416,7 @@ function LayersMenu({ layers, flowId, onChange }: { layers: Layers & { columns: 
     ["types", "Transformation types"],
     ["progress", "Flow names and progress"],
     ["sensitive", "Highlight sensitive (PII)"],
+    ["miniMap", "Mini-map"],
   ];
   return (
     <details className="lin-layers">
@@ -429,12 +433,44 @@ function LayersMenu({ layers, flowId, onChange }: { layers: Layers & { columns: 
   );
 }
 
+/** US-2305: matches system, dataset and column names. The browser brings the list and its keys. */
+function FindColumn({ cards, onFind }: { cards: Card[]; onFind: (columnId: string) => void }) {
+  const ids = useMemo(
+    () => new Map(cards.flatMap(({ dataset: d, columns }) => columns.map((c) => [`${d.name} › ${c.path} (${d.system_name})`, c.id]))),
+    [cards],
+  );
+  return (
+    <>
+      <input
+        type="search"
+        className="lin-find"
+        list="lineage-columns"
+        aria-label="Find a column"
+        placeholder="Find a column"
+        autoComplete="off"
+        onChange={(e) => {
+          const id = ids.get(e.target.value);
+          if (!id) return;
+          e.target.value = "";
+          onFind(id);
+        }}
+      />
+      <datalist id="lineage-columns">
+        {[...ids.keys()].map((text) => (
+          <option key={text} value={text} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
 /**
  * US-2302: the datasets of a lineage as cards, sources to the left of the start and targets to the
  * right. US-2303: lines join the columns, and a click on a column highlights its path. US-2304: a
  * click on a line shows its mappings. US-2307: without a start, it shows whole flows with the cards
  * closed; with `flowId`, the hops of other flows are dashed. US-2309: the panel beside it explains
  * whatever is clicked. US-2308: hops carry their flow and progress, and `layers` says what shows.
+ * US-2305: it opens fitted, zooms, and finds a column by name.
  */
 export function LineageDiagram({
   startId,
@@ -450,8 +486,12 @@ export function LineageDiagram({
   onLayers: (layers: Layers) => void;
 }) {
   const ranks = useMemo(() => layOut(startId, data), [startId, data]);
+  const cards = useMemo(() => ranks.flat(), [ranks]);
   const lines = useMemo(() => linesOf(data), [data]);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
+  const { zoom, zoomTo, fit } = useZoom(viewportRef, planeRef);
+  const found = useRef<string | null>(null);
   const [curves, setCurves] = useState<Curve[]>([]);
   const [picked, setPicked] = useState<Picked | null>(null);
   const pickedFrom = useRef<Element | null>(null);
@@ -464,7 +504,7 @@ export function LineageDiagram({
   const selectedId = lines.some((l) => l.source.id === columnParam || l.target.id === columnParam) ? columnParam : null;
   const path = useMemo(() => (selectedId ? pathOf(selectedId, lines) : null), [selectedId, lines]);
   const datasetsOn = (columnPath: Path) =>
-    ranks.flat().flatMap((c) => (c.columns.some((f) => columnPath?.columnIds.has(f.id)) ? [c.dataset.id] : []));
+    cards.flatMap((c) => (c.columns.some((f) => columnPath?.columnIds.has(f.id)) ? [c.dataset.id] : []));
   const columnsOpen = layers.columns ?? Boolean(startId);
   const allIds = data.datasets.map((d) => d.id);
   const [openIds, setOpenIds] = useState(() => new Set(columnsOpen ? allIds : datasetsOn(path)));
@@ -508,12 +548,26 @@ export function LineageDiagram({
     pickedFrom.current = document.activeElement;
     setPicked(next);
   };
-  const pickColumn = (id: string) => {
+  const openColumn = (id: string) => {
     setPicked(null);
-    if (id === selectedId && !picked) return select(null);
     select(id);
     setOpenIds((was) => new Set([...was, ...datasetsOn(pathOf(id, lines))]));
   };
+  const pickColumn = (id: string) => {
+    if (id !== selectedId || picked) return openColumn(id);
+    select(null);
+  };
+  const findColumn = (id: string) => {
+    found.current = id;
+    openColumn(id);
+  };
+  // Only now the card of the found column is open.
+  useEffect(() => {
+    if (!found.current || found.current !== selectedId) return;
+    found.current = null;
+    zoomTo(Math.max(zoom, READABLE));
+    planeRef.current!.querySelector(`[data-line-end="${selectedId}"]`)!.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [selectedId, openIds, zoom, zoomTo]);
   /** First what was picked last, then the highlighted path under it. */
   const clear = useCallback(() => {
     if (!picked) return select(null);
@@ -533,15 +587,31 @@ export function LineageDiagram({
   return (
     <div className="lin-layout">
       <div className="lin-canvas">
-        <LayersMenu
-          layers={{ ...layers, columns: columnsOpen }}
-          flowId={flowId}
-          onChange={(next) => {
-            onLayers(next);
-            if (next.columns !== columnsOpen) setOpenIds(new Set(next.columns ? allIds : []));
-          }}
-        />
+        <div className="lin-tools">
+          <LayersMenu
+            layers={{ ...layers, columns: columnsOpen }}
+            flowId={flowId}
+            onChange={(next) => {
+              onLayers(next);
+              if (next.columns !== columnsOpen) setOpenIds(new Set(next.columns ? allIds : []));
+            }}
+          />
+          <FindColumn cards={cards} onFind={findColumn} />
+          <div className="lin-zoom" role="group" aria-label="Zoom">
+            <button type="button" className="btn btn--ghost btn--sm" aria-label="Zoom out" onClick={() => zoomTo(zoom / 1.2)}>
+              <ZoomOut aria-hidden size={15} />
+            </button>
+            <output className="num">{Math.round(zoom * 100)}%</output>
+            <button type="button" className="btn btn--ghost btn--sm" aria-label="Zoom in" onClick={() => zoomTo(zoom * 1.2)}>
+              <ZoomIn aria-hidden size={15} />
+            </button>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={fit}>
+              Fit to screen
+            </button>
+          </div>
+        </div>
         <div
+          ref={viewportRef}
           className="lin-viewport"
           role="region"
           aria-label="Lineage diagram"
@@ -551,9 +621,9 @@ export function LineageDiagram({
           }}
         >
           <div className="lin-plane" ref={planeRef}>
-            {ranks.map((cards) => (
-              <div key={cards[0]!.dataset.id} className="lin-rank">
-                {cards.map((card) => (
+            {ranks.map((rank) => (
+              <div key={rank[0]!.dataset.id} className="lin-rank">
+                {rank.map((card) => (
                   <DatasetCard
                     key={card.dataset.id}
                     card={card}
@@ -579,12 +649,13 @@ export function LineageDiagram({
             />
           </div>
         </div>
+        {layers.miniMap && <LineageMiniMap viewportRef={viewportRef} planeRef={planeRef} zoom={zoom} drawn={curves} />}
       </div>
       <LineagePanel
         data={data}
         picked={picked}
         column={selectedId && path ? { id: selectedId, ...path.steps } : null}
-        columnsOf={(id) => ranks.flat().find((c) => c.dataset.id === id)!.columns}
+        columnsOf={(id) => cards.find((c) => c.dataset.id === id)!.columns}
         hasOtherFlows={Boolean(flowId)}
         onPick={pick}
         onPickColumn={pickColumn}
