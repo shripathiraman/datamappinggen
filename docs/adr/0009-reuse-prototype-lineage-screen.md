@@ -22,7 +22,20 @@ ADR-0008 chose React Flow for the lineage diagram. Later the same day it turned 
 
 - **Positive:** the screen the user already likes is the starting point, and no new dependency is needed.
 - **Negative:** the mini-map (US-2305) and keyboard access to lines (US-2306) must be written by hand.
-- **Negative:** we maintain the zoom and drawing code ourselves. How it behaves with large tables is not known until the check is done.
+- **Negative:** we maintain the zoom and drawing code ourselves. How it behaves with large tables is covered by the check below.
+
+## Result of the check (2026-12-23)
+
+The prototype's `LineageGraph` was tried with 50 datasets of 20 columns and 500 lines, all cards open, in headless Chromium without a GPU. The second column slows the processor down 4 times, to stand in for a weak laptop.
+
+| | Normal speed | 4 times slower |
+|---|---|---|
+| Open the diagram | 0.1–0.2 s | 0.4 s |
+| Click a column to highlight its path | 0.2 s | 0.9 s |
+| One step of a drag or zoom, as written | 17 ms | 68 ms |
+| One step of a drag or zoom, after the change below | 17 ms | 37 ms |
+
+**Decision:** reuse the prototype's drawing code; React Flow is not needed. One change is required in the move (US-2302): panning and zooming must move the drawing directly instead of redrawing every line at each step.
 
 ## Alternatives considered
 

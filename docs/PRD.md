@@ -175,7 +175,7 @@ Shripathi's four needs for v1: every data point captured, proper mapping, search
 
 ### Scope — MVP2 Extension: Lineage diagram (`E23`, 2026-12-22)
 
-Approved by Shripathi on 2026-12-22 as an epic with user stories. Building has not started.
+Approved by Shripathi on 2026-12-22 as an epic with user stories. Being built since 2026-12-23, after E22.
 
 - **[Certain] In scope (`#270`):** a Diagram / Table switch on the lineage page, dataset cards laid out left to right, column-to-column lines, full-path highlight, the rule behind each line, lineage for a whole dataset, zoom, mini-map and column search.
 - **[Certain] Added 2026-12-22 from Shripathi's prototype:** a Lineage page in the main menu for all flows, a project or a flow; shared-dataset badges; the sensitive (PII) path; hop labels with progress; a layers menu; a side panel for datasets, hops and column traces; a depth limit and Focus here (US-2307 – US-2310). Moving cards by hand is Later (US-2311).
@@ -398,7 +398,7 @@ Dates are not committed. Order of delivery:
 | M2 Speed | E5, E8, E6 (Postgres) | Round trip Excel import → edit → export |
 | M3 Insight | E7, US-603 | Impact question answered in < 1 min on seeded data |
 | **MVP1 release** | M0–M3 | Baselines measured; first of the 5 scenario projects started |
-| **MVP2** | E20 (done), E22, E9, E21, E10 (re-planned 2026-12-19); E23 lineage diagram, timing open | Usable at 768–1920 px; PII, hop filters and lineage export in place; running on shared server with SSO; open questions owned and answered in the app; versioning and approvals |
+| **MVP2** | E20 (done), E22, E9, E21, E10 (re-planned 2026-12-19); E23 lineage diagram (right after E22) | Usable at 768–1920 px; PII, hop filters and lineage export in place; running on shared server with SSO; open questions owned and answered in the app; versioning and approvals |
 
 ## Open Questions
 
@@ -409,7 +409,7 @@ Dates are not committed. Order of delivery:
 | 3 | Do we need a `viewer` role in MVP1? | Shripathi | **Resolved 2026-12-12:** yes, roles are admin, editor, viewer |
 | 4 | Which 5 real projects (one per scenario) will we map in the first month? | Shripathi | Open. [Sample projects](sample-projects.md) are placeholders until then |
 | 5 | Should OpenAPI / JSON Schema import come in MVP2? | Shripathi | **Resolved 2026-12-12:** MVP1 (US-606) |
-| 6 | When do we build the lineage diagram (E23): now, or after the first real project is mapped? | Shripathi | Open. Recommended: after the first real project |
+| 6 | When do we build the lineage diagram (E23): now, or after the first real project is mapped? | Shripathi | Resolved 2026-12-22: now, right after E22 |
 
 ## Appendix
 
