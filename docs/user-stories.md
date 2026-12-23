@@ -909,6 +909,7 @@ As a **tech lead**, I want to open the lineage diagram in full screen so that I 
 ### US-2313 Overview panel that folds away — P1
 Issue [#303](https://github.com/shripathiraman/datamappinggen/issues/303). Depends on BUG-229.
 As a **BA**, I want an Overview panel that I can fold away so that I see what the lineage holds, or give the diagram the full width.
+- The panel and the diagram share one frame and are equally high; the panel scrolls by itself. [UI]
 - With nothing selected, the panel shows the counts, the line legend, the shared datasets with their system and number of flows, and the flows in view with their project and number of hops. [UI]
 - A click on a dataset, hop, line or column replaces the overview with its details; closing them brings it back. [UI]
 - The panel can be folded away and opened again. It starts open on wide screens and folded on small ones. [UI]

@@ -465,7 +465,7 @@ test("US-2309: the side panel explains the picture, a dataset, a hop and a colum
   await expect(heading).toHaveText("Overview");
   await expect(panel.locator("dl")).toHaveText("Datasets4Hops3Shared2Mappings3");
   await expect(section("Lines").getByRole("listitem")).toHaveCount(4);
-  await expect(section("Flows (3)").getByRole("listitem")).toHaveCount(3);
+  await expect(section("Flows in view (3)").getByRole("listitem")).toHaveCount(3);
   await axe();
 
   // A shared dataset, from the list. Escape gives the overview back.
@@ -534,14 +534,15 @@ test("US-2309: the side panel explains the picture, a dataset, a hop and a colum
   await expect(heading).toBeFocused();
 
   // One flow in scope, on a tablet: the panel is under the diagram and nothing runs off the page.
-  await section("Flows (3)").getByRole("link", { name: publish.name }).click();
+  await section("Flows in view (3)").getByRole("link", { name: publish.name }).click();
   await expect(page).toHaveURL(new RegExp(`flow=${publish.id}$`));
   await expect(section("Lines").getByRole("listitem")).toHaveCount(5);
   await page.setViewportSize({ width: 768, height: 1024 });
   const [below, picture] = [await panel.boundingBox(), await page.getByRole("region", { name: "Lineage diagram" }).boundingBox()];
-  expect(below!.y).toBeGreaterThan(picture!.y + picture!.height);
+  expect(below!.y).toBeGreaterThanOrEqual(picture!.y + picture!.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await page.goto(`/datasets/${hub!.id}/lineage`);
+  await page.getByRole("button", { name: "Overview panel" }).click(); // starts folded at this width
   await expect(panel.locator("dl")).toHaveText("Datasets3Hops2Shared2Mappings3");
   await expect(page.getByText(name).first()).toBeVisible();
 });
@@ -959,7 +960,23 @@ test("BUG-229: one toolbar above the diagram, and the zoom bar at its bottom lef
   await card(page, "raw").getByRole("button", { name: "a", exact: true }).click();
   await layers.click();
   const menu = page.getByRole("group", { name: "Layers" });
-  await expect(menu.getByRole("checkbox", { name: "Columns" })).toHaveCount(0);
+  // Columns is in the menu too, and both are on as long as one card shows its columns.
+  const columnsBox = menu.getByRole("checkbox", { name: "Columns and schema mappings" });
+  const shown = async (on: boolean, count: number) => {
+    await expect(columnsBox).toBeChecked({ checked: on });
+    await expect(columns).toHaveAttribute("aria-pressed", String(on));
+    await expect(rows).toHaveCount(count);
+  };
+  await shown(true, 2);
+  await columnsBox.click();
+  await shown(false, 0);
+  await columnsBox.click();
+  await shown(true, 2);
+  await columnsBox.click();
+  await page.keyboard.press("Escape");
+  await card(page, "raw").getByRole("button", { name: "1 column of raw" }).click();
+  await layers.click();
+  await shown(true, 1);
   await menu.getByText("Mini-map").click();
   await expect(menu.getByRole("checkbox", { name: "Mini-map" })).not.toBeChecked();
   await settleAnimations(page);
@@ -1066,4 +1083,72 @@ test("US-2312: the diagram opens in full screen and keeps its state", async ({ p
   await page.getByRole("link", { name: "Open dataset" }).click();
   await expect(page).toHaveURL(new RegExp(`/datasets/${raw!.id}$`));
   expect(await locked()).toBe(false);
+});
+
+test("US-2313: the overview folds away, and a selection always shows", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { name, datasets, map } = await seed(page, { raw: [{ path: "a" }], stage: [{ path: "a" }], mart: [{ path: "a" }] });
+  const { raw, stage, mart } = datasets as Required<typeof datasets>;
+  const load = await map("raw", "stage", [{ source_field_ids: [raw!.fields.a!], target_field_id: stage!.fields.a! }]);
+  await map("stage", "mart", [{ source_field_ids: [stage!.fields.a!], target_field_id: mart!.fields.a! }]);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`/datasets/${stage!.id}/lineage`);
+  const panel = page.locator(".lin-panel");
+  const toggle = page.getByRole("button", { name: "Overview panel" });
+  const diagram = page.getByRole("region", { name: "Lineage diagram" });
+  const width = async () => (await diagram.boundingBox())!.width;
+  const column = card(page, "raw").getByRole("button", { name: /^a( on the highlighted path)?$/ });
+
+  // The overview: counts, legend, shared datasets and flows.
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.locator(".lin-counts")).toHaveText("Datasets3Hops2Shared1Mappings2");
+  await expect(panel.getByRole("listitem").filter({ hasText: `${name} · 2 flows` })).toHaveCount(1);
+  await expect(panel.getByRole("listitem").filter({ hasText: load.name })).toContainText(`${name} · 1 hop`);
+  const narrow = await width();
+
+  // One frame with the diagram: side by side without a gap, equally high, and it scrolls by itself.
+  const [left, right] = [(await diagram.boundingBox())!, (await panel.boundingBox())!];
+  expect(Math.abs(right.x - left.x - left.width)).toBeLessThanOrEqual(1);
+  expect([right.y, right.height]).toEqual([left.y, left.height]);
+  expect(await panel.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+
+  // Folded by keyboard, it leaves its place to the diagram, also in another scope.
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toBeFocused();
+  await expect(panel.locator(".lin-counts")).toHaveCount(0);
+  expect(await width()).toBeGreaterThan(narrow + 200);
+  await page.getByRole("combobox", { name: "Scope" }).selectOption({ label: `${name} › raw` });
+  await expect(page.getByRole("heading", { level: 1, name: "Lineage: raw" })).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+  // A selection opens it; without one it folds again, and the focus has a place to go.
+  await column.click();
+  await expect(panel.getByRole("heading", { level: 2, name: "a", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear trace" }).click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(diagram).toBeFocused();
+  await card(page, "raw").getByRole("button", { name: "raw", exact: true }).click();
+  await expect(panel.getByRole("heading", { level: 2, name: "raw" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(panel.locator(".lin-counts")).toBeVisible();
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of [768, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.reload();
+      // On a small screen it starts folded.
+      await expect(toggle).toHaveAttribute("aria-expanded", String(width > 768));
+      for (const open of ["true", "false"]) {
+        if ((await toggle.getAttribute("aria-expanded")) !== open) await toggle.click();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+        await settleAnimations(page);
+        expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+      }
+    }
+  }
 });

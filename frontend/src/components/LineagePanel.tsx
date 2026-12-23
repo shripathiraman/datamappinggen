@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Database, PanelRightClose, PanelRightOpen, Workflow, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { errorText } from "../api/client";
@@ -37,6 +37,15 @@ function PickButton({ onClick, children }: { onClick: () => void; children: Reac
   );
 }
 
+function OverviewItem({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <li>
+      <Icon aria-hidden size={16} />
+      <div>{children}</div>
+    </li>
+  );
+}
+
 const LEGEND = [
   { text: "Mapping or hop" },
   { text: "Path of the chosen column", "data-path": "on" },
@@ -47,18 +56,23 @@ const LEGEND = [
 function Overview({ data, hasOtherFlows, onPick }: { data: LineageSteps; hasOtherFlows: boolean; onPick: (p: Picked) => void }) {
   const shared = data.datasets.filter((d) => d.flows.length > 1);
   const flows = [...new Map(data.hops.map((h) => [h.flow.id, h.flow])).values()];
+  const counts = {
+    Datasets: data.datasets.length,
+    Hops: data.hops.length,
+    Shared: shared.length,
+    Mappings: data.hops.reduce((sum, h) => sum + h.mapped, 0),
+  };
+  const hopsOf = (flowId: string) => data.hops.filter((h) => h.flow.id === flowId).length;
   return (
     <>
       <p className="muted">Click a dataset, a line or a column to see what is behind it.</p>
-      <dl className="cat-dl">
-        <dt>Datasets</dt>
-        <dd>{data.datasets.length}</dd>
-        <dt>Hops</dt>
-        <dd>{data.hops.length}</dd>
-        <dt>Shared</dt>
-        <dd>{shared.length}</dd>
-        <dt>Mappings</dt>
-        <dd>{data.hops.reduce((sum, h) => sum + h.mapped, 0)}</dd>
+      <dl className="lin-counts">
+        {Object.entries(counts).map(([name, count]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd className="num">{count.toLocaleString()}</dd>
+          </div>
+        ))}
       </dl>
       <Section title="Lines">
         <ul className="lin-list lin-legend">
@@ -73,24 +87,26 @@ function Overview({ data, hasOtherFlows, onPick }: { data: LineageSteps; hasOthe
         </ul>
       </Section>
       <Section title="Shared datasets" count={shared.length}>
-        <ul className="lin-list">
+        <ul className="lin-list lin-items">
           {shared.map((d) => (
-            <li key={d.id}>
+            <OverviewItem key={d.id} icon={Database}>
               <PickButton onClick={() => onPick({ datasetId: d.id })}>{d.name}</PickButton>
               <span className="muted">
-                {d.system_name}, {d.flows.length} flows
+                {d.system_name} · {d.flows.length} flows
               </span>
-            </li>
+            </OverviewItem>
           ))}
         </ul>
       </Section>
-      <Section title="Flows" count={flows.length}>
-        <ul className="lin-list">
+      <Section title="Flows in view" count={flows.length}>
+        <ul className="lin-list lin-items">
           {flows.map((f) => (
-            <li key={f.id}>
+            <OverviewItem key={f.id} icon={Workflow}>
               <Link to={lineageUrl("flow", f.id)}>{f.name}</Link>
-              <span className="muted">{f.project_name}</span>
-            </li>
+              <span className="muted">
+                {f.project_name} · {hopsOf(f.id)} {hopsOf(f.id) === 1 ? "hop" : "hops"}
+              </span>
+            </OverviewItem>
           ))}
         </ul>
       </Section>
@@ -284,6 +300,8 @@ export function LineagePanel({
   column,
   columnsOf,
   hasOtherFlows,
+  folded,
+  onFold,
   onPick,
   onPickColumn,
   onClear,
@@ -294,6 +312,9 @@ export function LineagePanel({
   column: { id: string; upstream: LineageHopEdge[]; downstream: LineageHopEdge[] } | null;
   columnsOf: (datasetId: string) => LineageFieldRef[];
   hasOtherFlows: boolean;
+  /** US-2313: only the overview can be folded away; a selection always shows. */
+  folded: boolean;
+  onFold: (folded: boolean) => void;
   onPick: (picked: Picked) => void;
   onPickColumn: (id: string) => void;
   onClear: () => void;
@@ -336,12 +357,12 @@ export function LineagePanel({
   }
 
   return (
-    <aside className="lin-panel" aria-labelledby="lineage-panel-title">
+    <aside className="lin-panel" data-folded={folded || undefined} aria-labelledby="lineage-panel-title">
       <div className="cat-inspector__head">
         <h2 id="lineage-panel-title" ref={headingRef} tabIndex={-1} className="cat-inspector__title">
           {title}
         </h2>
-        {(picked || column) && (
+        {picked || column ? (
           <button
             type="button"
             className="btn btn--ghost btn--sm"
@@ -353,9 +374,20 @@ export function LineagePanel({
             <X aria-hidden size={16} />
             {picked ? "Close" : "Clear trace"}
           </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn--ghost btn--icon btn--sm"
+            aria-expanded={!folded}
+            aria-label="Overview panel"
+            title={folded ? "Open the overview" : "Fold the overview away"}
+            onClick={() => onFold(!folded)}
+          >
+            {folded ? <PanelRightOpen aria-hidden size={18} /> : <PanelRightClose aria-hidden size={18} />}
+          </button>
         )}
       </div>
-      {body}
+      {!folded && body}
     </aside>
   );
 }
