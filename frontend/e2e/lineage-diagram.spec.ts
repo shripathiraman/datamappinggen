@@ -699,3 +699,96 @@ test("US-2310: Depth limits how far the picture reaches, and Focus here moves it
   await depth.selectOption("3 hops");
   await expect(page.getByRole("alert")).toContainText("Down for a moment");
 });
+
+test("US-2305: zoom, mini-map and Find a column", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const names = ["one", "two", "three", "four", "five", "six"];
+  const columns = Array.from({ length: 20 }, (_, i) => ({ path: `c${i + 1}` }));
+  const { name, project, datasets, map } = await seed(page, Object.fromEntries(names.map((n) => [n, columns])));
+  for (const [i, from] of names.slice(0, -1).entries()) {
+    const to = names[i + 1]!;
+    await map(from, to, columns.map(({ path }) => ({ source_field_ids: [datasets[from]!.fields[path]!], target_field_id: datasets[to]!.fields[path]! })));
+  }
+  const viewport = page.getByRole("region", { name: "Lineage diagram" });
+  const percent = page.getByRole("group", { name: "Zoom" }).getByRole("status");
+  const zoom = async () => Number((await percent.textContent())!.replace("%", ""));
+  const width = async () => (await card(page, "one").boundingBox())!.width;
+  const miniMap = page.getByRole("img", { name: "Mini-map" });
+  const frame = async () => Number(await miniMap.locator(".lin-map__seen").getAttribute("width"));
+
+  // It opens fitted: every card is in view, and the lines meet their columns.
+  await page.goto(`/datasets/${datasets.three!.id}/lineage`);
+  for (const n of names) await expect(card(page, n)).toBeInViewport({ ratio: 1 });
+  const fitted = await zoom();
+  expect(fitted).toBeLessThan(100);
+  expect(await viewport.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const id = `${datasets.one!.fields.c1}:${datasets.two!.fields.c1}`;
+  const lineStart = async () => (await page.locator(`[data-line="${id}"]`).boundingBox())!.x;
+  const cardEnd = async () => (await card(page, "one").boundingBox())!.x + (await width());
+  expect(Math.abs((await lineStart()) - (await cardEnd()))).toBeLessThan(3);
+  await expect(miniMap.locator("rect")).toHaveCount(names.length + 1);
+  const all = await frame();
+
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  expect(await zoom()).toBeCloseTo(fitted * 1.44, -1);
+  expect(Math.abs((await lineStart()) - (await cardEnd()))).toBeLessThan(3);
+  await expect.poll(frame).toBeLessThan(all);
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  expect(await zoom()).toBeCloseTo(fitted * 1.2, -1);
+  await page.getByRole("button", { name: "Fit to screen" }).click();
+  await expect(percent).toHaveText(`${fitted}%`);
+  await expect.poll(frame).toBe(all);
+
+  // The wheel alone scrolls the page; with Ctrl it zooms on what is under the pointer.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const box = (await card(page, "one").boundingBox())!;
+  await page.mouse.move(box.x + 5, box.y + 5);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(percent).toHaveText(`${fitted}%`);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole("button", { name: "Fit to screen" }).click();
+  const before = (await card(page, "six").boundingBox())!;
+  await page.mouse.move(before.x, before.y);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -400);
+  await expect.poll(zoom).toBeGreaterThan(fitted * 2);
+  const after = (await card(page, "six").boundingBox())!;
+  expect(Math.abs(after.x - before.x)).toBeLessThan(40);
+  await page.mouse.wheel(0, -4000);
+  await expect(percent).toHaveText("200%");
+  await page.mouse.wheel(0, 9000);
+  await expect(percent).toHaveText("10%");
+  await page.keyboard.up("Control");
+  expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
+
+  // The mini-map can be hidden.
+  await page.getByText("Layers", { exact: true }).click();
+  await page.getByRole("checkbox", { name: "Mini-map" }).uncheck();
+  await expect(miniMap).toHaveCount(0);
+
+  // Find: a closed card opens, also past its first 15 columns, and the path is highlighted.
+  await page.goto(`/lineage?project=${project.id}`);
+  const find = page.getByRole("combobox", { name: "Find a column" });
+  await expect(page.locator("#lineage-columns option")).toHaveCount(120);
+  await expect(card(page, "five").getByRole("listitem")).toHaveCount(0);
+  await find.fill("five");
+  await expect(card(page, "five").getByRole("listitem")).toHaveCount(0);
+  await find.fill(`five › c19 (${name})`);
+  const row = card(page, "five").getByRole("button", { name: "c19" });
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(row).toBeInViewport({ ratio: 1 });
+  await expect(find).toHaveValue("");
+  expect(await zoom()).toBeGreaterThanOrEqual(75);
+  await expect(page.locator(`[data-line="${datasets.one!.fields.c19}:${datasets.two!.fields.c19}"]`)).toHaveAttribute("data-path", "on");
+  // Searched for again, it comes back into view and stays highlighted.
+  await viewport.evaluate((el) => el.scrollTo(0, 0));
+  await expect(row).not.toBeInViewport();
+  await find.fill(`five › c19 (${name})`);
+  await expect(row).toBeInViewport({ ratio: 1 });
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+});
