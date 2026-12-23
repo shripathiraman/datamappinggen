@@ -77,6 +77,8 @@ function Lineage({
   const [loaded, setLoaded] = useState<{ data: FieldLineage | DatasetLineage | LineageGraph; depth?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
+  // The diagram puts its own controls in the toolbar; the Table view has none.
+  const [tools, setTools] = useState<HTMLElement | null>(null);
   // All flows and a project have no start to count from.
   const hasStart = Boolean(fieldId || datasetId || flowId);
   const view = params.get("view") === "table" ? "table" : "diagram";
@@ -144,59 +146,45 @@ function Lineage({
   return (
     <div className="page page--wide">
       <BackToCatalogue />
-      <header className="page__head">
-        {dataset && (
-          <nav aria-label="Breadcrumb" className="crumb">
-            <Link to={`/systems/${dataset.system_id}`} state={originState}>{dataset.system_name}</Link>
-            <span aria-hidden> › </span>
-            <Link to={datasetLink} state={originState}>{dataset.name}</Link>
-          </nav>
-        )}
-        <h1>
-          Lineage{dataset && ": "}
-          {field ? <code>{field.path}</code> : dataset?.name}
-        </h1>
-        <p className="page__lede">Where the data comes from and where it goes, across all flows.</p>
-        <div className="section-head lin-bar">
-          <div className="lin-scopes">
-            <LineageScope current={scopeUrl} depth={depth} {...scopesOf(data)} />
-            <label className="lin-scope">
-              Depth
-              <select value={(hasStart && depth) || ""} disabled={!hasStart} onChange={(e) => setParam("depth", e.target.value)}>
-                {DEPTHS.map((d) => (
-                  <option key={d} value={d}>
-                    {d} {d === "1" ? "hop" : "hops"}
-                  </option>
-                ))}
-                <option value="">All hops</option>
-              </select>
-            </label>
-          </div>
-          {steps > 0 && (
-            <div className="actions">
-              {field && (
-                <a href={`/api/fields/${field.id}/lineage.xlsx`} download className="btn btn--secondary btn--sm">
-                  <Download aria-hidden size={18} />
-                  Download Excel
-                </a>
-              )}
-              <div className="cat-segmented" role="group" aria-label="Lineage view">
-                {VIEWS.map(({ value, label, icon: Icon }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={`cat-segmented__btn${view === value ? " is-active" : ""}`}
-                    aria-pressed={view === value}
-                    onClick={() => setParam("view", value === "table" ? value : "")}
-                  >
-                    <Icon aria-hidden size={15} />
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+      <header className="page__head--row">
+        <div className="page__head">
+          {dataset && (
+            <nav aria-label="Breadcrumb" className="crumb">
+              <Link to={`/systems/${dataset.system_id}`} state={originState}>{dataset.system_name}</Link>
+              <span aria-hidden> › </span>
+              <Link to={datasetLink} state={originState}>{dataset.name}</Link>
+            </nav>
           )}
+          <h1>
+            Lineage{dataset && ": "}
+            {field ? <code>{field.path}</code> : dataset?.name}
+          </h1>
+          <p className="page__lede">Where the data comes from and where it goes, across all flows.</p>
         </div>
+        {steps > 0 && (
+          <div className="actions">
+            {field && (
+              <a href={`/api/fields/${field.id}/lineage.xlsx`} download className="btn btn--secondary btn--sm">
+                <Download aria-hidden size={18} />
+                Download Excel
+              </a>
+            )}
+            <div className="cat-segmented" role="group" aria-label="Lineage view">
+              {VIEWS.map(({ value, label, icon: Icon }) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`cat-segmented__btn${view === value ? " is-active" : ""}`}
+                  aria-pressed={view === value}
+                  onClick={() => setParam("view", value === "table" ? value : "")}
+                >
+                  <Icon aria-hidden size={15} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </header>
 
       {data.has_cycles && <CycleNotice />}
@@ -206,6 +194,21 @@ function Lineage({
           lineage from the <Link to="/catalogue">Catalogue</Link>.
         </p>
       )}
+      <div className="lin-toolbar">
+        <LineageScope current={scopeUrl} depth={depth} {...scopesOf(data)} />
+        <label className="lin-scope">
+          Depth
+          <select value={(hasStart && depth) || ""} disabled={!hasStart} onChange={(e) => setParam("depth", e.target.value)}>
+            {DEPTHS.map((d) => (
+              <option key={d} value={d}>
+                {d} {d === "1" ? "hop" : "hops"}
+              </option>
+            ))}
+            <option value="">All hops</option>
+          </select>
+        </label>
+        <div ref={setTools} className="lin-toolbar__diagram" />
+      </div>
       <Suspense fallback={<p className="muted">Loading lineage…</p>}>
         {graph ? (
           graph.datasets.length === 0 ? (
@@ -218,7 +221,7 @@ function Lineage({
           ) : view === "table" && steps > 0 ? (
             <LineageTable edges={data.upstream} />
           ) : (
-            <LineageDiagram key={loaded.depth} flowId={flowId ?? undefined} data={graph} layers={layers} onLayers={onLayers} />
+            <LineageDiagram key={loaded.depth} flowId={flowId ?? undefined} data={graph} layers={layers} onLayers={onLayers} tools={tools} />
           )
         ) : steps === 0 ? (
           <div className="empty">
@@ -230,7 +233,7 @@ function Lineage({
         ) : view === "table" ? (
           <LineageTables data={data} headingLevel="h2" />
         ) : (
-          <LineageDiagram key={loaded.depth} startId={dataset!.id} data={data} layers={layers} onLayers={onLayers} />
+          <LineageDiagram key={loaded.depth} startId={dataset!.id} data={data} layers={layers} onLayers={onLayers} tools={tools} />
         )}
       </Suspense>
     </div>

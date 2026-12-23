@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronRight, Layers as LayersIcon, Maximize2, Minus, Plus, RotateCcw, Search, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SyntheticEvent } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import type { CatalogueField, LineageDataset, LineageFieldRef, LineageHop, LineageHopEdge, LineageSteps } from "../api/types";
@@ -425,19 +426,34 @@ function Lines({
   );
 }
 
-function LayersMenu({ layers, flowId, onChange }: { layers: Layers & { columns: boolean }; flowId?: string; onChange: (l: Layers) => void }) {
-  const items: [keyof Layers, string][] = [
-    ["columns", "Columns"],
-    ...(flowId ? [["otherFlows", "Links of other flows"] as [keyof Layers, string]] : []),
+function LayersMenu({ layers, flowId, onChange }: { layers: Layers; flowId?: string; onChange: (l: Layers) => void }) {
+  const items: [Exclude<keyof Layers, "columns">, string][] = [
+    ...(flowId ? [["otherFlows", "Links of other flows"] as ["otherFlows", string]] : []),
     ["types", "Transformation types"],
     ["progress", "Flow names and progress"],
     ["sensitive", "Highlight sensitive (PII)"],
     ["miniMap", "Mini-map"],
   ];
   return (
-    <details className="lin-layers">
-      <summary>Layers</summary>
-      <div role="group" aria-label="Layers">
+    <details
+      className="lin-layers"
+      // It lies over the diagram, so it closes when the focus or a click goes elsewhere.
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !e.currentTarget.open) return;
+        e.preventDefault(); // keeps the highlighted path
+        e.currentTarget.open = false;
+        e.currentTarget.querySelector("summary")!.focus();
+      }}
+    >
+      <summary className="btn btn--secondary btn--sm">
+        <LayersIcon aria-hidden size={15} />
+        Layers
+      </summary>
+      {/* Can take the focus, so that a click between the boxes isn't one elsewhere. */}
+      <div role="group" aria-label="Layers" tabIndex={-1}>
         {items.map(([key, text]) => (
           <label key={key}>
             <input type="checkbox" checked={layers[key]} onChange={(e) => onChange({ ...layers, [key]: e.target.checked })} />
@@ -449,6 +465,14 @@ function LayersMenu({ layers, flowId, onChange }: { layers: Layers & { columns: 
   );
 }
 
+function ZoomButton({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={label} title={label} onClick={onClick}>
+      <Icon aria-hidden size={15} />
+    </button>
+  );
+}
+
 /** US-2305: matches system, dataset and column names. The browser brings the list and its keys. */
 function FindColumn({ cards, onFind }: { cards: Card[]; onFind: (columnId: string) => void }) {
   const ids = useMemo(
@@ -456,13 +480,13 @@ function FindColumn({ cards, onFind }: { cards: Card[]; onFind: (columnId: strin
     [cards],
   );
   return (
-    <>
+    <div className="lin-toolbar__search">
+      <Search aria-hidden size={15} />
       <input
         type="search"
-        className="lin-find"
         list="lineage-columns"
-        aria-label="Find a column"
-        placeholder="Find a column"
+        aria-label="Search dataset or column"
+        placeholder="Search dataset or column…"
         autoComplete="off"
         onChange={(e) => {
           const id = ids.get(e.target.value);
@@ -476,7 +500,7 @@ function FindColumn({ cards, onFind }: { cards: Card[]; onFind: (columnId: strin
           <option key={text} value={text} />
         ))}
       </datalist>
-    </>
+    </div>
   );
 }
 
@@ -494,12 +518,15 @@ export function LineageDiagram({
   data,
   layers = DEFAULT_LAYERS,
   onLayers,
+  tools,
 }: {
   startId?: string;
   flowId?: string;
   data: LineageSteps;
   layers?: Layers;
   onLayers: (layers: Layers) => void;
+  /** BUG-229: where the page has room for the search, Columns and Layers. */
+  tools: HTMLElement | null;
 }) {
   const ranks = useMemo(() => layOut(startId, data), [startId, data]);
   const cards = useMemo(() => ranks.flat(), [ranks]);
@@ -523,7 +550,8 @@ export function LineageDiagram({
     cards.flatMap((c) => (c.columns.some((f) => columnPath?.columnIds.has(f.id)) ? [c.dataset.id] : []));
   const columnsOpen = layers.columns ?? Boolean(startId);
   const allIds = data.datasets.map((d) => d.id);
-  const [openIds, setOpenIds] = useState(() => new Set(columnsOpen ? allIds : datasetsOn(path)));
+  const startOpen = () => new Set(columnsOpen ? allIds : datasetsOn(path));
+  const [openIds, setOpenIds] = useState(startOpen);
   const toggle = (id: string) =>
     setOpenIds((was) => {
       const now = new Set(was);
@@ -603,29 +631,27 @@ export function LineageDiagram({
   return (
     <div className="lin-layout">
       <div className="lin-canvas">
-        <div className="lin-tools">
-          <LayersMenu
-            layers={{ ...layers, columns: columnsOpen }}
-            flowId={flowId}
-            onChange={(next) => {
-              onLayers(next);
-              if (next.columns !== columnsOpen) setOpenIds(new Set(next.columns ? allIds : []));
-            }}
-          />
-          <FindColumn cards={cards} onFind={findColumn} />
-          <div className="lin-zoom" role="group" aria-label="Zoom">
-            <button type="button" className="btn btn--ghost btn--sm" aria-label="Zoom out" onClick={() => zoomTo(zoom / 1.2)}>
-              <ZoomOut aria-hidden size={15} />
-            </button>
-            <output className="num">{Math.round(zoom * 100)}%</output>
-            <button type="button" className="btn btn--ghost btn--sm" aria-label="Zoom in" onClick={() => zoomTo(zoom * 1.2)}>
-              <ZoomIn aria-hidden size={15} />
-            </button>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={fit}>
-              Fit to screen
-            </button>
-          </div>
-        </div>
+        {tools &&
+          createPortal(
+            <>
+              <FindColumn cards={cards} onFind={findColumn} />
+              <div className="lin-toolbar__buttons">
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  aria-pressed={columnsOpen}
+                  onClick={() => {
+                    onLayers({ ...layers, columns: !columnsOpen });
+                    setOpenIds(new Set(columnsOpen ? [] : allIds));
+                  }}
+                >
+                  Columns
+                </button>
+                <LayersMenu layers={layers} flowId={flowId} onChange={onLayers} />
+              </div>
+            </>,
+            tools,
+          )}
         <div
           ref={viewportRef}
           className="lin-viewport"
@@ -665,6 +691,20 @@ export function LineageDiagram({
               onOpen={(line) => pick(line.hops.length > 0 ? { hops: line.hops } : { line })}
             />
           </div>
+        </div>
+        <div className="lin-zoom" role="group" aria-label="Zoom">
+          <ZoomButton icon={Minus} label="Zoom out" onClick={() => zoomTo(zoom / 1.2)} />
+          <output className="num">{Math.round(zoom * 100)}%</output>
+          <ZoomButton icon={Plus} label="Zoom in" onClick={() => zoomTo(zoom * 1.2)} />
+          <ZoomButton icon={Maximize2} label="Fit to screen" onClick={fit} />
+          <ZoomButton
+            icon={RotateCcw}
+            label="Reset layout"
+            onClick={() => {
+              setOpenIds(startOpen());
+              requestAnimationFrame(fit); // once the cards have their new size
+            }}
+          />
         </div>
         {layers.miniMap && <LineageMiniMap viewportRef={viewportRef} planeRef={planeRef} zoom={zoom} drawn={curves} />}
       </div>

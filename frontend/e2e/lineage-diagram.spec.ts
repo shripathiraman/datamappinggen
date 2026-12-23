@@ -592,7 +592,7 @@ test("US-2308: hop labels, transformation types, the sensitive highlight and the
   await expect(line(hub!.id, app!.id)).not.toHaveAttribute("data-sensitive");
 
   // Columns opens every card; the hop keeps its label.
-  await layer("Columns").check();
+  await page.getByRole("button", { name: "Columns", exact: true }).click();
   await expect(email).toHaveAttribute("data-sensitive", "true");
   await expect(line(crm!.fields.city!, hub!.fields.town!)).not.toHaveAttribute("data-sensitive");
   await expect(page.locator(".lin-line__label", { hasText: /^expression, Sensitive$/ })).toHaveCount(1);
@@ -604,6 +604,7 @@ test("US-2308: hop labels, transformation types, the sensitive highlight and the
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
+  await page.getByText("Layers", { exact: true }).click();
   await layer("Transformation types").uncheck();
   await expect(page.locator(".lin-line__label", { hasText: "expression" })).toHaveCount(0);
   await layer("Flow names and progress").uncheck();
@@ -616,8 +617,7 @@ test("US-2308: hop labels, transformation types, the sensitive highlight and the
   await page.getByRole("combobox", { name: "Scope" }).selectOption({ label: `${name} › hub` });
   await expect(page.getByRole("heading", { level: 1, name: "Lineage: hub" })).toBeVisible();
   await expect(email).toHaveAttribute("data-sensitive", "true");
-  await page.getByText("Layers", { exact: true }).click();
-  await layer("Columns").uncheck();
+  await page.getByRole("button", { name: "Columns", exact: true }).click();
   await expect(page.getByRole("article").getByRole("listitem")).toHaveCount(0);
 
   // With one flow in scope, the links of the others can go.
@@ -771,7 +771,7 @@ test("US-2305: zoom, mini-map and Find a column", async ({ page }) => {
 
   // Find: a closed card opens, also past its first 15 columns, and the path is highlighted.
   await page.goto(`/lineage?project=${project.id}`);
-  const find = page.getByRole("combobox", { name: "Find a column" });
+  const find = page.getByRole("combobox", { name: "Search dataset or column" });
   await expect(page.locator("#lineage-columns option")).toHaveCount(120);
   await expect(card(page, "five").getByRole("listitem")).toHaveCount(0);
   await find.fill("five");
@@ -908,4 +908,81 @@ test("US-2306: columns, lines and hops work by keyboard, on every screen size an
   await expect(page.getByRole("alert")).toContainText("The diagram could not be loaded");
   await page.getByRole("button", { name: "Table" }).click();
   await expect(page.getByRole("region", { name: "Upstream lineage" })).toBeVisible();
+});
+
+test("BUG-229: one toolbar above the diagram, and the zoom bar at its bottom left", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { project, datasets, map } = await seed(page, { raw: [{ path: "a" }], mart: [{ path: "a" }] });
+  const { raw, mart } = datasets as Required<typeof datasets>;
+  await map("raw", "mart", [{ source_field_ids: [raw!.fields.a!], target_field_id: mart!.fields.a! }]);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`/lineage?project=${project.id}`);
+  const scope = page.getByRole("combobox", { name: "Scope" });
+  const search = page.getByRole("combobox", { name: "Search dataset or column" });
+  const columns = page.getByRole("button", { name: "Columns", exact: true });
+  const layers = page.locator("summary", { hasText: "Layers" });
+  const zoomBar = page.getByRole("group", { name: "Zoom" });
+  const box = async (of: Locator) => (await of.boundingBox())!;
+
+  // Left to right on one line, and wide enough for a laptop.
+  await expect(columns).toBeVisible();
+  const row: Awaited<ReturnType<typeof box>>[] = [];
+  for (const control of [scope, page.getByRole("combobox", { name: "Depth" }), search, columns, layers]) row.push(await box(control));
+  row.slice(1).forEach((b, i) => {
+    expect(b.x).toBeGreaterThan(row[i]!.x + row[i]!.width);
+    expect(Math.abs(b.y + b.height / 2 - row[i]!.y - row[i]!.height / 2)).toBeLessThan(3);
+  });
+  const diagram = await box(page.getByRole("region", { name: "Lineage diagram" }));
+  const bar = await box(zoomBar);
+  expect(row[0]!.y).toBeLessThan(diagram.y);
+  expect(bar.x - diagram.x).toBeLessThan(20);
+  expect(diagram.y + diagram.height - bar.y - bar.height).toBeLessThan(20);
+  expect(diagram.y + diagram.height).toBeLessThanOrEqual(768);
+
+  // Columns is a switch; Reset undoes what was opened or closed by hand, and the zoom.
+  const rows = page.getByRole("article").getByRole("listitem");
+  await expect(columns).toHaveAttribute("aria-pressed", "false");
+  await columns.click();
+  await expect(columns).toHaveAttribute("aria-pressed", "true");
+  await expect(rows).toHaveCount(2);
+  await zoomBar.getByRole("button", { name: "Reset layout" }).click();
+  const start = await zoomBar.getByRole("status").textContent();
+  await card(page, "raw").getByRole("button", { name: "1 column of raw" }).click();
+  await zoomBar.getByRole("button", { name: "Zoom out" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(zoomBar.getByRole("status")).not.toHaveText(start!);
+  await zoomBar.getByRole("button", { name: "Reset layout" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(zoomBar.getByRole("status")).toHaveText(start!);
+
+  // The Layers menu closes with Escape, which keeps the highlighted path, and with a click elsewhere.
+  await card(page, "raw").getByRole("button", { name: "a", exact: true }).click();
+  await layers.click();
+  const menu = page.getByRole("group", { name: "Layers" });
+  await expect(menu.getByRole("checkbox", { name: "Columns" })).toHaveCount(0);
+  await menu.getByText("Mini-map").click();
+  await expect(menu.getByRole("checkbox", { name: "Mini-map" })).not.toBeChecked();
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(layers).toBeFocused();
+  await expect(page).toHaveURL(/column=/);
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/column=/);
+  await layers.click();
+  await expect(menu).toBeVisible();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(menu).toBeHidden();
+
+  // At tablet size the menu stays on the page; the Table view has no use for the diagram's controls.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await layers.click();
+  expect((await box(menu)).x).toBeGreaterThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.getByRole("button", { name: "Table" }).click();
+  await expect(scope).toBeVisible();
+  await expect(search).toHaveCount(0);
+  await expect(columns).toHaveCount(0);
+  await expect(zoomBar).toHaveCount(0);
 });
