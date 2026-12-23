@@ -986,3 +986,84 @@ test("BUG-229: one toolbar above the diagram, and the zoom bar at its bottom lef
   await expect(columns).toHaveCount(0);
   await expect(zoomBar).toHaveCount(0);
 });
+
+test("US-2312: the diagram opens in full screen and keeps its state", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { name, datasets, map } = await seed(page, { raw: [{ path: "a" }, { path: "b" }], mart: [{ path: "a" }, { path: "b" }] });
+  const { raw, mart } = datasets as Required<typeof datasets>;
+  await map("raw", "mart", ["a", "b"].map((p) => ({ source_field_ids: [raw!.fields[p]!], target_field_id: mart!.fields[p]! })));
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`/datasets/${mart!.id}/lineage?depth=2`);
+  const modal = page.getByRole("dialog", { name: "Lineage: mart" });
+  const button = page.getByRole("button", { name: "Full screen" });
+  const percent = page.getByRole("group", { name: "Zoom" }).getByRole("status");
+  const column = card(page, "raw").getByRole("button", { name: /^a( on the highlighted path)?$/ });
+  const diagram = page.getByRole("region", { name: "Lineage diagram" });
+
+  // Zoom, opened cards, depth and the highlighted column are the same inside.
+  await column.click();
+  await card(page, "mart").getByRole("button", { name: "2 columns of mart" }).click();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  const zoom = (await percent.textContent())!;
+  const small = (await diagram.boundingBox())!;
+  const same = async () => {
+    await expect(percent).toHaveText(zoom);
+    await expect(column).toHaveAttribute("aria-pressed", "true");
+    await expect(card(page, "mart").getByRole("listitem")).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Depth" })).toHaveValue("2");
+  };
+  await button.click();
+  await expect(modal).toBeVisible();
+  await same();
+  const large = (await diagram.boundingBox())!;
+  expect(large.width * large.height).toBeGreaterThan(small.width * small.height * 1.4);
+  expect(large.y + large.height).toBeLessThanOrEqual(768);
+
+  // Only the modal can be reached.
+  const locked = () => page.getByRole("link", { name: "Projects", exact: true }).evaluate((el) => el.closest("[inert]") !== null);
+  expect(await locked()).toBe(true);
+  const outside = () => page.evaluate(() => document.activeElement !== document.body && !document.activeElement!.closest("[role=dialog]"));
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    expect(await outside()).toBe(false);
+  }
+
+  // Escape clears the search, then the column, and only then closes; the focus goes back to the button.
+  await page.getByRole("combobox", { name: "Search dataset or column" }).fill("no such column");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("combobox", { name: "Search dataset or column" })).toHaveValue("");
+  await expect(page).toHaveURL(/column=/);
+  await page.keyboard.press("Escape");
+  await expect(column).toHaveAttribute("aria-pressed", "false");
+  await expect(modal).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(percent).toHaveText(zoom);
+  expect(await locked()).toBe(false);
+  await column.click();
+  await button.click();
+  await modal.getByRole("button", { name: "Close full screen" }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(column).toHaveAttribute("aria-pressed", "true");
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of [768, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      if ((await modal.count()) === 0) await button.click();
+      expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      await settleAnimations(page);
+      expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+    }
+  }
+
+  // Another scope stays in full screen; another page does not.
+  await page.getByRole("combobox", { name: "Scope" }).selectOption({ label: `${name} › raw` });
+  await expect(page.getByRole("dialog", { name: "Lineage: raw" })).toBeVisible();
+  await card(page, "raw").getByRole("button", { name: "raw", exact: true }).click();
+  await page.getByRole("link", { name: "Open dataset" }).click();
+  await expect(page).toHaveURL(new RegExp(`/datasets/${raw!.id}$`));
+  expect(await locked()).toBe(false);
+});

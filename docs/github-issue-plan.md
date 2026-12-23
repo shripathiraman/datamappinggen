@@ -155,6 +155,8 @@
 | US-2309 Side panel for datasets, hops and column traces | E23 Lineage diagram | P1 | MVP2 | [#280](https://github.com/shripathiraman/datamappinggen/issues/280) | Closed |
 | US-2310 Depth limit and Focus here | E23 Lineage diagram | P1 | MVP2 | [#281](https://github.com/shripathiraman/datamappinggen/issues/281) | Closed |
 | US-2311 Move cards and reset the layout | E23 Lineage diagram | P2 | Later | [#282](https://github.com/shripathiraman/datamappinggen/issues/282) | Open |
+| US-2312 Full screen lineage diagram | E23 Lineage diagram | P1 | MVP2 | [#302](https://github.com/shripathiraman/datamappinggen/issues/302) | Closed |
+| US-2313 Overview panel that folds away | E23 Lineage diagram | P1 | MVP2 | [#303](https://github.com/shripathiraman/datamappinggen/issues/303) | Open |
 
 **Totals:** 23 epics (E1–E23). Re-planned 2026-12-19: E16 (rest), E17 and E18 are in the Later milestone; E20 (6 stories, all done) and E21 (5 stories) added. Scope check 2026-12-19: E22 (7 stories, incl. US-2207 business name) and US-1504 added. Updated 2026-12-20: E21 expanded to 8 stories (`US-2106` import, `US-2107` impact/sample/clone, `US-2108` Option B legacy flag removal); `US-1504` and `US-2201` synced as Closed. Updated 2026-12-22: E23 Lineage diagram added with 6 stories, then extended to 11 from Shripathi's prototype, and `US-2208` added to E22; other rows were not re-synced.
 

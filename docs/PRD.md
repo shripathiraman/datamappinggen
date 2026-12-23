@@ -106,7 +106,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 | E20 | Works on any screen (done 2026-12-19) | MVP2 | US-2001 – US-2006 |
 | E21 | Open questions redesign | MVP2 | US-2101 – US-2108 |
 | E22 | Capture and lineage gaps | MVP2 (US-2208 Later) | US-2201 – US-2208 |
-| E23 | Lineage diagram | MVP2 (US-2311 Later) | US-2301 – US-2311 |
+| E23 | Lineage diagram | MVP2 (US-2311 Later) | US-2301 – US-2313 |
 
 ## Scope
 
