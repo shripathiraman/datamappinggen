@@ -24,7 +24,7 @@ async function seed(page: Page, tables: Record<string, { path: string; sensitive
     datasets[table] = { ...ds, fields };
   }
   const map = async (from: string, to: string, rows: Row[]) => {
-    const flow = await apiCall<Id & { nodes: Id[] }>(page, "POST", `/projects/${project.id}/flows`, { name: unique(`${from} to ${to}`), scenario: 4 });
+    const flow = await apiCall<Id & { name: string; nodes: Id[] }>(page, "POST", `/projects/${project.id}/flows`, { name: unique(`${from} to ${to}`), scenario: 4 });
     await apiCall(page, "PATCH", `/nodes/${flow.nodes[0]!.id}`, { dataset_id: datasets[from]!.id });
     await apiCall(page, "PATCH", `/nodes/${flow.nodes[1]!.id}`, { dataset_id: datasets[to]!.id });
     if (rows.length > 0) await apiCall(page, "PUT", `/flows/${flow.id}/hops/${flow.nodes[0]!.id}/${flow.nodes[1]!.id}/mappings`, { rows });
@@ -207,7 +207,7 @@ test("US-2303: lines join the columns, and a click on a column highlights its pa
   // One line per pair: 17 + 2 + 1 inside mart + the loop's 2, with the pair mapped by two flows counted.
   await expect(page.locator("[data-line]")).toHaveCount(22);
   await expect(page.getByText("2 mappings", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("Cycle", { exact: true })).toHaveCount(2);
+  await expect(page.locator(".lin-line__label", { hasText: "Cycle" })).toHaveCount(2);
   await expect(page.locator("[data-line][data-cycle]")).toHaveCount(2);
   expect(await gap(page, first, "start", column("raw", "c1"))).toBeLessThan(2);
   expect(await gap(page, first, "end", column("stage", "c1"))).toBeLessThan(2);
@@ -238,18 +238,18 @@ test("US-2303: lines join the columns, and a click on a column highlights its pa
   // The three ways to clear it.
   await column("stage", "c1").click();
   await expect(page).toHaveURL(/\/lineage$/);
-  await expect(page.locator("[data-path]")).toHaveCount(0);
+  await expect(page.locator(".lin-viewport [data-path]")).toHaveCount(0);
   await column("mart", "total").click();
   await expect(page.locator('[data-line][data-path="on"]')).toHaveCount(5);
   await page.keyboard.press("Tab");
   await expect(page.locator('[data-line][data-path="on"]')).toHaveCount(5);
   await page.keyboard.press("Escape");
-  await expect(page.locator("[data-path]")).toHaveCount(0);
+  await expect(page.locator(".lin-viewport [data-path]")).toHaveCount(0);
   await column("mart", "total").click();
   await card(page, "mart").getByText("Table", { exact: true }).click();
   await expect(page.locator('[data-line][data-path="on"]')).toHaveCount(5);
   await page.getByRole("region", { name: "Lineage diagram" }).click({ position: { x: 5, y: 5 } });
-  await expect(page.locator("[data-path]")).toHaveCount(0);
+  await expect(page.locator(".lin-viewport [data-path]")).toHaveCount(0);
 
   // The column survives the Table view and a shared link, also when it is further down.
   await page.goto(`/datasets/${stage!.id}/lineage?column=${raw!.fields.c17}`);
@@ -259,7 +259,7 @@ test("US-2303: lines join the columns, and a click on a column highlights its pa
   await expect(column("raw", "c17")).toHaveAttribute("aria-pressed", "true");
   await page.goto(`/datasets/${stage!.id}/lineage?column=${crypto.randomUUID()}`);
   await expect(page.locator("[data-line]")).toHaveCount(22);
-  await expect(page.locator("[data-path]")).toHaveCount(0);
+  await expect(page.locator(".lin-viewport [data-path]")).toHaveCount(0);
 });
 
 test("US-2304: a click on a line shows every mapping behind it", async ({ page }) => {
@@ -279,7 +279,7 @@ test("US-2304: a click on a line shows every mapping behind it", async ({ page }
   await expect(page.locator("[data-line]")).toHaveCount(2);
   const line = `${crm!.fields.first}:${full}`;
   await clickLine(page, line);
-  const panel = page.getByRole("dialog", { name: "first to full_name" });
+  const panel = page.getByRole("complementary", { name: "first to full_name" });
   const mappings = panel.getByRole("region", { name: /^Mapping in crm to hub/ });
   await expect(mappings).toHaveCount(2);
   const concat = mappings.filter({ hasText: "concat" });
@@ -341,11 +341,11 @@ test("US-2307: all flows on one page, narrowed to a project, a flow, a dataset o
   await expect(page).toHaveURL(new RegExp(`/lineage\\?project=${project.id}$`));
   await expect(page.getByRole("article")).toHaveCount(4);
   await expect(scope).toBeFocused();
-  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByRole("article").getByRole("listitem")).toHaveCount(0);
   await expect(page.locator("[data-line]")).toHaveCount(3);
   await expect(line(raw!, audit!)).toBeAttached();
   await expect(card(page, "audit").getByText("None mapped")).toBeVisible();
-  await expect(page.locator("[data-outside]")).toHaveCount(0);
+  await expect(page.locator(".lin-viewport [data-outside]")).toHaveCount(0);
   expect(await left(page, "raw")).toBeLessThan(await left(page, "stage"));
   expect(await left(page, "stage")).toBeLessThan(await left(page, "mart"));
   await expect(card(page, "stage").getByText("Shared (2 flows)")).toBeVisible();
@@ -366,7 +366,7 @@ test("US-2307: all flows on one page, narrowed to a project, a flow, a dataset o
   await page.reload();
   await expect(card(page, "raw").getByRole("listitem")).toHaveCount(1);
   await card(page, "mart").getByRole("button", { name: /^id/ }).click();
-  await expect(page.locator("[data-path]")).toHaveCount(0);
+  await expect(page.locator(".lin-viewport [data-path]")).toHaveCount(0);
   await toggle.click();
   await expect(card(page, "mart").getByRole("listitem")).toHaveCount(0);
   await settleAnimations(page);
@@ -384,7 +384,7 @@ test("US-2307: all flows on one page, narrowed to a project, a flow, a dataset o
   await expect(line(raw!, stage!)).toHaveAttribute("data-outside", "true");
   await expect(line(stage!, mart!)).not.toHaveAttribute("data-outside");
   await expect(scope).toHaveValue(`/lineage?flow=${publish.id}`);
-  await expect(page.getByText("Dashed lines belong to other flows.")).toBeVisible();
+  await expect(page.getByText("Hop of another flow")).toBeVisible();
 
   // A dataset, one of its columns, and another flow.
   await scope.selectOption({ label: `${name} › stage` });
@@ -432,4 +432,116 @@ test("US-2307: loops, a hop within one dataset, and nothing to show", async ({ p
   await expect(page.getByText("There are no flows with a dataset yet")).toBeVisible();
   await page.getByRole("link", { name: "Open Projects" }).click();
   await expect(page).toHaveURL(/\/projects$/);
+});
+
+test("US-2309: the side panel explains the picture, a dataset, a hop and a column", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const { name, project, datasets, map } = await seed(page, {
+    crm: [{ path: "first" }, { path: "last" }],
+    hub: [{ path: "full_name" }, { path: "legacy_id" }, { path: "source" }, { path: "phone" }],
+    app: [{ path: "nick" }],
+    bare: [],
+  });
+  const { crm, hub, app } = datasets as Required<typeof datasets>;
+  const load = await map("crm", "hub", [
+    { source_field_ids: [crm!.fields.first!, crm!.fields.last!], target_field_id: hub!.fields.full_name!, transform_type: "concat", rule: "first + last" },
+    { source_field_ids: [], target_field_id: hub!.fields.source!, transform_type: "constant", rule: "'CRM'" },
+    { source_field_ids: [], target_field_id: hub!.fields.legacy_id!, transform_type: "not_needed", rule: "Retired in 2020" },
+  ]);
+  await apiCall(page, "POST", `/flows/${load.id}/hops/${load.nodes[0]!.id}/${load.nodes[1]!.id}/questions`, { text: "Which rows?" });
+  const publish = await map("hub", "app", [{ source_field_ids: [hub!.fields.full_name!], target_field_id: app!.fields.nick! }]);
+  await map("app", "bare", []);
+
+  const panel = page.getByRole("complementary");
+  const heading = panel.getByRole("heading", { level: 2 });
+  const section = (title: string) => panel.locator(".cat-inspector__section").filter({ has: page.getByRole("heading", { level: 3, name: title }) });
+  const axe = async () => {
+    await settleAnimations(page);
+    expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+  };
+
+  // Nothing chosen: the whole picture in numbers.
+  await page.goto(`/lineage?project=${project.id}`);
+  await expect(heading).toHaveText("Overview");
+  await expect(panel.locator("dl")).toHaveText("Datasets4Hops3Shared2Mappings3");
+  await expect(section("Lines").getByRole("listitem")).toHaveCount(3);
+  await expect(section("Flows (3)").getByRole("listitem")).toHaveCount(3);
+  await axe();
+
+  // A shared dataset, from the list. Escape gives the overview back.
+  await section("Shared datasets (2)").getByRole("button", { name: "hub" }).click();
+  await expect(heading).toHaveText("hub");
+  await expect(heading).toBeFocused();
+  await expect(card(page, "hub").getByRole("button", { name: "hub", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(section("Flows (2)").getByRole("listitem")).toHaveCount(2);
+  await expect(section("Hops before (1)")).toContainText("75% complete");
+  await expect(section("Hops after (1)")).toContainText("100% complete");
+  await expect(panel.getByRole("link", { name: "Open dataset" })).toHaveAttribute("href", `/datasets/${hub!.id}`);
+  await expect(panel.getByRole("link", { name: "Impact report" })).toHaveAttribute("href", `/datasets/${hub!.id}/impact`);
+  await axe();
+  await page.keyboard.press("Escape");
+  await expect(heading).toHaveText("Overview");
+
+  // From a card, the focus goes back to it.
+  const title = card(page, "bare").getByRole("button", { name: "bare", exact: true });
+  await title.click();
+  await expect(section("Hops before (1)")).toContainText("no target fields yet");
+  await expect(section("Hops after (0)")).toContainText("None");
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(title).toBeFocused();
+
+  // A hop, from a dataset: its rules, what is left out and why, and what is still asked.
+  await card(page, "hub").getByRole("button", { name: "hub", exact: true }).click();
+  await section("Hops before (1)").getByRole("button", { name: "crm to hub" }).click();
+  await expect(heading).toHaveText("crm to hub");
+  await expect(panel.locator("dl")).toContainText("Progress3 of 4 fields, 75% complete");
+  await expect(panel.locator("dl")).toContainText("Questions1 open");
+  await expect(section("Mappings (2)").getByRole("listitem").filter({ hasText: "full_name" })).toHaveText("full_nameconcat from first, lastfirst + last");
+  await expect(section("Mappings (2)").getByRole("listitem").filter({ hasText: "constant" })).toHaveText("sourceconstant'CRM'");
+  await expect(section("Not needed (1)")).toContainText("legacy_idRetired in 2020");
+  await axe();
+  await panel.getByRole("link", { name: "Open mapping" }).click();
+  await expect(page).toHaveURL(new RegExp(`/flows/${load.id}\\?hop=${load.nodes[1]!.id}`));
+  await page.goBack();
+
+  // The same hop from its line; a click on the background closes it.
+  await clickLine(page, `${crm!.id}:${hub!.id}`);
+  await expect(heading).toHaveText("crm to hub");
+  await page.getByRole("region", { name: "Lineage diagram" }).click({ position: { x: 5, y: 5 } });
+  await expect(heading).toHaveText("Overview");
+  await page.route("**/api/flows/*/open-questions", (route) => route.fulfill({ status: 500, json: { detail: "Down for a moment" } }));
+  await clickLine(page, `${crm!.id}:${hub!.id}`);
+  await expect(panel.getByRole("alert")).toContainText("Down for a moment");
+
+  // A column of the dataset: its steps both ways, counted from the column.
+  await card(page, "app").getByRole("button", { name: "app", exact: true }).click();
+  await section("Mapped columns (1)").getByRole("button", { name: "nick" }).click();
+  await expect(heading).toHaveText("nick");
+  const up = section("Upstream (3)").getByRole("listitem");
+  await expect(up.first()).toHaveText(new RegExp(`^Hop 1 hub › full_name.*direct$`));
+  await expect(up.filter({ hasText: "Hop 2" })).toHaveCount(2);
+  await expect(up.filter({ hasText: "crm › last" })).toContainText("first + last");
+  await expect(section("Downstream (0)")).toContainText("None");
+  await axe();
+
+  // A dataset looked at on the way leaves the trace as it was.
+  await card(page, "crm").getByRole("button", { name: "crm", exact: true }).click();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(heading).toHaveText("nick");
+  await panel.getByRole("button", { name: "Clear trace" }).click();
+  await expect(heading).toHaveText("Overview");
+  await expect(page.locator(".lin-viewport [data-path]")).toHaveCount(0);
+  await expect(heading).toBeFocused();
+
+  // One flow in scope, on a tablet: the panel is under the diagram and nothing runs off the page.
+  await section("Flows (3)").getByRole("link", { name: publish.name }).click();
+  await expect(page).toHaveURL(new RegExp(`flow=${publish.id}$`));
+  await expect(section("Lines").getByRole("listitem")).toHaveCount(4);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const [below, picture] = [await panel.boundingBox(), await page.getByRole("region", { name: "Lineage diagram" }).boundingBox()];
+  expect(below!.y).toBeGreaterThan(picture!.y + picture!.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.goto(`/datasets/${hub!.id}/lineage`);
+  await expect(panel.locator("dl")).toHaveText("Datasets3Hops2Shared2Mappings3");
+  await expect(page.getByText(name).first()).toBeVisible();
 });

@@ -40,7 +40,40 @@ class LineageHopEdge(CustomModel):
     is_cycle: bool = False
 
 
-class FieldLineageOut(CustomModel):
+class LineageDatasetRef(CustomModel):
+    id: uuid.UUID
+    name: str
+    system_id: uuid.UUID
+    system_name: str
+
+
+class LineageDataset(LineageDatasetRef):
+    kind: DatasetKind
+    flows: list[FlowRef]  # all that use it, also those outside the picture
+
+
+class LineageHop(CustomModel):
+    """A hop between two datasets, with or without mappings, and how far it is (US-403)."""
+
+    flow: FlowRef
+    source_node: NodeRef
+    target_node: NodeRef
+    source_dataset_id: uuid.UUID
+    target_dataset_id: uuid.UUID
+    mapped: int
+    not_needed: int
+    total: int
+    percent: int | None
+
+
+class LineagePicture(CustomModel):
+    """What a lineage diagram draws besides the steps: its datasets, and the hops between them."""
+
+    datasets: list[LineageDataset]
+    hops: list[LineageHop]
+
+
+class FieldLineageOut(LineagePicture):
     """US-702: upstream and downstream lineage of a catalogue field across flows."""
 
     field: LineageFieldRef
@@ -49,38 +82,16 @@ class FieldLineageOut(CustomModel):
     has_cycles: bool
 
 
-class LineageDatasetRef(CustomModel):
-    id: uuid.UUID
-    name: str
-    system_id: uuid.UUID
-    system_name: str
-
-
-class LineageGraphDataset(LineageDatasetRef):
-    kind: DatasetKind
-    flow_count: int  # of all flows, also those outside the scope
-
-
-class LineageGraphHop(CustomModel):
-    """A hop between two datasets, with or without mappings."""
-
-    flow: FlowRef
-    source_dataset_id: uuid.UUID
-    target_dataset_id: uuid.UUID
-
-
-class LineageGraphOut(CustomModel):
+class LineageGraphOut(LineagePicture):
     """US-2307: how the datasets of all flows, a project or a flow connect. Steps have no start to
     count from, so their ``hop`` is 0."""
 
-    datasets: list[LineageGraphDataset]
-    hops: list[LineageGraphHop]
     steps: list[LineageHopEdge]
     has_cycles: bool
     truncated: bool
 
 
-class DatasetLineageOut(CustomModel):
+class DatasetLineageOut(LineagePicture):
     """US-2301: lineage of all fields of a dataset. ``truncated``: only the nearest steps are in."""
 
     dataset: LineageDatasetRef

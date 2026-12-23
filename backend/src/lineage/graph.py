@@ -8,10 +8,9 @@ from typing import NamedTuple
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.catalogue.models import Dataset, System
 from src.catalogue.schemas import FlowRef
 from src.lineage import service
-from src.lineage.schemas import LineageGraphDataset, LineageGraphHop, LineageGraphOut
+from src.lineage.schemas import LineageGraphOut
 from src.mappings.models import Mapping
 from src.projects.exceptions import FlowNotFound, ProjectNotFound
 from src.projects.models import Flow, FlowEdge, FlowNode, Project
@@ -27,9 +26,7 @@ class _Hop(NamedTuple):
 
 async def all_flows(db: AsyncSession) -> list[FlowRef]:
     rows = await db.execute(
-        select(Flow.id, Flow.name, Flow.project_id, Project.name.label("project_name"))
-        .join(Project, Project.id == Flow.project_id)
-        .order_by(func.lower(Project.name), func.lower(Flow.name))
+        service.flow_select().order_by(func.lower(Project.name), func.lower(Flow.name))
     )
     return [FlowRef.model_validate(r) for r in rows.mappings()]
 
@@ -84,11 +81,7 @@ async def get_graph(
     }
 
     nodes = list(await db.scalars(select(FlowNode).order_by(FlowNode.flow_id, FlowNode.position)))
-    dataset_flows: dict[uuid.UUID, set[uuid.UUID]] = defaultdict(set)
-    for n in nodes:
-        if n.dataset_id:
-            dataset_flows[n.dataset_id].add(n.flow_id)
-    dataset_ids = {d for d, used_by in dataset_flows.items() if used_by & in_scope}
+    dataset_ids = {n.dataset_id for n in nodes if n.dataset_id and n.flow_id in in_scope}
 
     hops = await _hops(db, nodes)
     if flow_id:
@@ -97,19 +90,6 @@ async def get_graph(
     else:
         hops = [h for h in hops if h.flow_id in in_scope]
     dataset_ids |= {d for h in hops for d in (h.source_dataset_id, h.target_dataset_id)}
-
-    datasets = await db.execute(
-        select(
-            Dataset.id,
-            Dataset.name,
-            Dataset.kind,
-            Dataset.system_id,
-            System.name.label("system_name"),
-        )
-        .join(System, System.id == Dataset.system_id)
-        .where(Dataset.id.in_(dataset_ids))
-        .order_by(func.lower(Dataset.name), Dataset.id)
-    )
 
     rows = await db.execute(
         service.step_select()
@@ -130,16 +110,11 @@ async def get_graph(
         db, {i for e in edges for i in (e.source_field_id, e.target_field_id)}
     )
 
-    pairs = dict.fromkeys((h.flow_id, h.source_dataset_id, h.target_dataset_id) for h in hops)
+    picture = await service.get_picture(
+        db, [(h.source_node_id, h.target_node_id) for h in hops], dataset_ids
+    )
     return LineageGraphOut(
-        datasets=[
-            LineageGraphDataset(**d, flow_count=len(dataset_flows[d["id"]]))
-            for d in datasets.mappings()
-        ],
-        hops=[
-            LineageGraphHop(flow=flows[f], source_dataset_id=s, target_dataset_id=t)
-            for f, s, t in pairs
-        ],
+        **dict(picture),
         steps=service.materialize(edges, fields),
         has_cycles=any(e.is_cycle for e in edges),
         truncated=truncated,

@@ -17,18 +17,11 @@ const VIEWS = [
 
 /** What the Scope list offers next to flows and projects: the datasets here, and the start's columns. */
 function scopesOf(data: FieldLineage | DatasetLineage | LineageGraph): { datasets: ScopeOption[]; fields: ScopeOption[] } {
-  const datasets = new Map<string, string>();
-  const fields = new Map<string, string>();
-  if ("hops" in data) {
-    for (const d of data.datasets) datasets.set(d.id, `${d.system_name} › ${d.name}`);
-  } else {
-    const startId = "field" in data ? data.field.dataset_id : data.dataset.id;
-    if ("field" in data) fields.set(data.field.id, data.field.path);
-    else datasets.set(startId, `${data.dataset.system_name} › ${data.dataset.name}`);
-    for (const f of [...("field" in data ? [data.field] : []), ...[...data.upstream, ...data.downstream].flatMap((e) => [e.source_field, e.target_field])]) {
-      datasets.set(f.dataset_id, `${f.system_name} › ${f.dataset_name}`);
-      if (f.dataset_id === startId) fields.set(f.id, f.path);
-    }
+  const datasets = new Map(data.datasets.map((d) => [d.id, `${d.system_name} › ${d.name}`]));
+  const start = "field" in data ? data.field.dataset_id : "dataset" in data ? data.dataset.id : null;
+  const fields = new Map("field" in data ? [[data.field.id, data.field.path]] : []);
+  for (const f of [...data.upstream, ...data.downstream].flatMap((e) => [e.source_field, e.target_field])) {
+    if (f.dataset_id === start) fields.set(f.id, f.path);
   }
   const options = (names: Map<string, string>, url: (id: string) => string) =>
     [...names].map(([id, label]) => ({ url: url(id), label })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
@@ -103,14 +96,13 @@ function Lineage({
     );
   }
 
-  const graph = "hops" in data ? data : null;
   const field = "field" in data ? data.field : null;
-  const dataset =
-    "hops" in data
-      ? null
-      : "field" in data
-      ? { id: data.field.dataset_id, name: data.field.dataset_name, system_id: data.field.system_id, system_name: data.field.system_name }
-      : data.dataset;
+  const dataset = field
+    ? { id: field.dataset_id, name: field.dataset_name, system_id: field.system_id, system_name: field.system_name }
+    : "dataset" in data
+      ? data.dataset
+      : null;
+  const graph = dataset ? null : data;
   const steps = data.upstream.length + data.downstream.length;
   const datasetLink = field ? `/datasets/${field.dataset_id}?field=${field.id}` : `/datasets/${dataset?.id}`;
   const scopeUrl = field
@@ -136,7 +128,7 @@ function Lineage({
           Lineage{dataset && ": "}
           {field ? <code>{field.path}</code> : dataset?.name}
         </h1>
-        <p className="page__lede">Where the data comes from and where it goes, across all flows.{flowId && " Dashed lines belong to other flows."}</p>
+        <p className="page__lede">Where the data comes from and where it goes, across all flows.</p>
         <div className="section-head lin-bar">
           <LineageScope current={scopeUrl} {...scopesOf(data)} />
           {steps > 0 && (

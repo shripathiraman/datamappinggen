@@ -122,12 +122,12 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
   - Provide quick filters for **Side** (`Reads from` / `Writes to`, matching row badges), **Project / Flow**, **Transform type**, and **Open questions only**, synced to URL search params (`side`, `flow`, `transform`, `open`) merged without overwriting `?field=` on `DatasetDetailPage`. Clarify when unique mapping count differs from table row count (same mapping touching both sides).
   - Use directional side badges (`Reads from` / `Writes to`), `.num` (`tabular-nums`) on summary counts, a stable loading skeleton (avoiding bare `<h1>` layout jumps), and an `inline-flex` gap + `overflow-wrap: anywhere` around `source → target` paths in the Mapping column.
 
-## Lineage diagram (E23, cards, lines and the all-flows page built)
+## Lineage diagram (E23, cards, lines, the all-flows page and the side panel built)
 
 - **Look:** reuse the tokens and card style of the flow diagram (`.flow-card`), so the two diagrams look alike in light and dark themes. The screen is reused from the prototype (ADR-0009).
 - **Card:** dataset name first, system and kind below, then the column rows. On the all-flows page cards start closed: lines join the headers until a card is opened. The starting dataset has a **Start** badge. Unmapped columns shown by **Show all columns** are muted.
 - **Lines:** `--border-strong` by default, `--accent` on the highlighted path, everything else dimmed. Hops of flows outside the current scope are dashed. Cycles are dotted and labelled **Cycle**. The sensitive path uses the error red together with the sensitive badge. A line back to the left leaves its card on the left. State never rests on colour alone.
-- **Side panel:** docked to the right of the diagram, like the catalogue's side inspector, and always showing something: the overview, or the selected dataset, hop, line or column. Below 900 px it becomes the standard detail drawer (US-1203).
+- **Side panel:** docked to the right of the diagram, like the catalogue's side inspector, and always showing something: the overview, or the selected dataset, hop, line or column. At 1120 px and below it sits under the diagram, so it never hides the path it explains. Picking something moves the focus to the panel's heading; **Close** or Escape gives it back.
 - **Page:** `.page--wide`. The diagram pans inside its own box and never makes the page scroll sideways at 768 px or wider.
 
 ## Workspace Command Center (`/`, E19 / US-1901)

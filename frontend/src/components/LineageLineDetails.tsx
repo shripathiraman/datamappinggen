@@ -5,7 +5,7 @@ import { fetchFieldLineage } from "../api/lineage";
 import type { LineageFieldRef, LineageHopEdge } from "../api/types";
 import { flowUrl, mappingUrl } from "../routes";
 
-function FieldName({ field }: { field: LineageFieldRef }) {
+export function FieldName({ field }: { field: LineageFieldRef }) {
   return (
     <>
       {field.system_name} › {field.dataset_name} › <code>{field.path}</code>

@@ -24,7 +24,7 @@ async def _graph(client: AsyncClient, **params: str) -> dict:
 
 
 def _names(body: dict) -> dict[str, int]:
-    return {d["name"]: d["flow_count"] for d in body["datasets"]}
+    return {d["name"]: len(d["flows"]) for d in body["datasets"]}
 
 
 def _hops(body: dict) -> set[tuple[str, str, str]]:
@@ -78,6 +78,42 @@ async def test_scopes_shared_datasets_and_neighbour_flows(admin: AsyncClient) ->
         ("Retail", "Publish"),
         ("Retail", "Side"),
     ]
+
+
+async def test_every_lineage_has_its_datasets_and_hops_with_progress(admin: AsyncClient) -> None:
+    sys = await _system(admin, "Progress")
+    src, tgt = [await _dataset(admin, sys, n) for n in ("src", "tgt")]
+    a = await _field(admin, src, "a")
+    x, y, _ = [await _field(admin, tgt, n) for n in ("x", "y", "z")]
+    project = await _project(admin, "Progress")
+    flow, nodes = await _flow_with_datasets(admin, project, "Load", [src, tgt])
+    await _flow_with_datasets(admin, project, "Side", [tgt])
+    r = await admin.put(
+        f"/api/flows/{flow['id']}/hops/{nodes[0]['id']}/{nodes[1]['id']}/mappings",
+        json={
+            "rows": [
+                {"target_field_id": x["id"], "source_field_ids": [a["id"]]},
+                {"target_field_id": y["id"], "transform_type": "not_needed", "rule": "Unused"},
+            ]
+        },
+    )
+    assert r.status_code == 200, r.text
+
+    for url in (
+        f"/api/datasets/{src['id']}/lineage",
+        f"/api/fields/{x['id']}/lineage",
+        f"/api/lineage/graph?flow_id={flow['id']}",
+    ):
+        body = (await admin.get(url)).json()
+        [hop] = body["hops"]
+        assert (hop["mapped"], hop["not_needed"], hop["total"], hop["percent"]) == (1, 1, 3, 66)
+        assert (hop["source_node"]["name"], hop["target_node"]["name"]) == ("src", "tgt")
+        assert (hop["source_dataset_id"], hop["target_dataset_id"]) == (src["id"], tgt["id"])
+        assert hop["flow"]["project_name"] == "Progress"
+        assert [(d["name"], [f["name"] for f in d["flows"]]) for d in body["datasets"]] == [
+            ("src", ["Load"]),
+            ("tgt", ["Load", "Side"]),
+        ]
 
 
 async def test_branching_flow_uses_its_edges_and_gaps_are_left_out(admin: AsyncClient) -> None:
