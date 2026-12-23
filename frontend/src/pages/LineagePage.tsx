@@ -1,10 +1,13 @@
-import { Download, Table2, Waypoints } from "lucide-react";
+import { Cable, Download, Table2, Waypoints } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { fetchDatasetLineage, fetchFieldLineage, fetchLineageGraph } from "../api/lineage";
 import type { DatasetLineage, FieldLineage, LineageGraph } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
 import { BackToCatalogue, useCatalogueOrigin } from "../components/Catalogue";
+import { ConnectDatasets } from "../components/ConnectDatasets";
+import { Dialog } from "../components/Dialog";
 import { CycleNotice, LineageTable, LineageTables } from "../components/FieldLineage";
 import type { Layers, LineageDiagram as Diagram } from "../components/LineageDiagram";
 import { LineageStage } from "../components/LineageStage";
@@ -102,6 +105,8 @@ function Lineage({
       { replace: true, state: originState },
     );
 
+  const { canWrite } = useAuth();
+  const [connecting, setConnecting] = useState(false);
   const leaveFull = useCallback(() => onFull(false), [onFull]);
 
   useEffect(() => {
@@ -169,14 +174,20 @@ function Lineage({
           </h1>
           <p className="page__lede">Where the data comes from and where it goes, across all flows.</p>
         </div>
-        {steps > 0 && (
-          <div className="actions">
-            {field && (
-              <a href={`/api/fields/${field.id}/lineage.xlsx`} download className="btn btn--secondary btn--sm">
-                <Download aria-hidden size={18} />
-                Download Excel
-              </a>
-            )}
+        <div className="actions">
+          {canWrite && (
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => setConnecting(true)}>
+              <Cable aria-hidden size={18} />
+              Connect datasets
+            </button>
+          )}
+          {steps > 0 && field && (
+            <a href={`/api/fields/${field.id}/lineage.xlsx`} download className="btn btn--secondary btn--sm">
+              <Download aria-hidden size={18} />
+              Download Excel
+            </a>
+          )}
+          {steps > 0 && (
             <div className="cat-segmented" role="group" aria-label="Lineage view">
               {VIEWS.map(({ value, label, icon: Icon }) => (
                 <button
@@ -191,9 +202,12 @@ function Lineage({
                 </button>
               ))}
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </header>
+      <Dialog open={connecting} variant="drawer" title="Connect datasets" onClose={() => setConnecting(false)}>
+        <ConnectDatasets projectId={projectId} />
+      </Dialog>
 
       {data.has_cycles && <CycleNotice />}
       {"truncated" in data && data.truncated && (

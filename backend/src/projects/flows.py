@@ -9,13 +9,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
 from src.audit import load_audit_info
+from src.catalogue.constants import DatasetKind
 from src.catalogue.exceptions import DatasetNotFound
+from src.catalogue.models import Dataset
 from src.mappings import queries
 from src.mappings.models import Mapping, MappingSource
+from src.mappings.schemas import HopSave, MappingRow
+from src.mappings.service import write_hop
 from src.projects import hop_notes
-from src.projects.constants import SCENARIO_TEMPLATES
+from src.projects.constants import NODE_TYPE_OF_KIND, SCENARIO_TEMPLATES
 from src.projects.edges import edge_outs
 from src.projects.exceptions import (
+    ConnectionFieldChanged,
     FlowCloneFieldChanged,
     FlowNameTaken,
     FlowNotFound,
@@ -24,6 +29,7 @@ from src.projects.exceptions import (
 from src.projects.models import Flow, FlowEdge, FlowNode, HopNote, Project
 from src.projects.nodes import node_outs
 from src.projects.schemas import (
+    ConnectionCreate,
     EdgeOut,
     FlowClone,
     FlowCreate,
@@ -262,6 +268,20 @@ def _copy_name(name: str, taken: set[str]) -> str:
     return candidate
 
 
+async def _free_name(
+    db: AsyncSession, project_id: uuid.UUID, given: str | None, default: str
+) -> str:
+    """The given name, refused when taken; without one, the default or its first free copy name."""
+    if given is not None:
+        if await _name_taken(db, project_id, given):
+            raise FlowNameTaken()
+        return given
+    taken = set(
+        await db.scalars(select(func.lower(Flow.name)).where(Flow.project_id == project_id))
+    )
+    return _copy_name(default, taken)
+
+
 async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> Flow:
     """US-305: copies a flow, its nodes (same dataset links) and its mappings (same catalogue
     fields, sources in order, transform type and rule) and its hop notes
@@ -276,15 +296,7 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
     project_id = data.project_id or source.project_id
     if await db.get(Project, project_id) is None:
         raise ProjectNotFound()
-    if data.name is not None:
-        if await _name_taken(db, project_id, data.name):
-            raise FlowNameTaken()
-        name = data.name
-    else:
-        taken = set(
-            await db.scalars(select(func.lower(Flow.name)).where(Flow.project_id == project_id))
-        )
-        name = _copy_name(source.name, taken)
+    name = await _free_name(db, project_id, data.name, source.name)
 
     copy = Flow(
         project_id=project_id,
@@ -363,3 +375,50 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
     await _commit(db)
     await db.refresh(copy)
     return copy
+
+
+async def connect_datasets(db: AsyncSession, project_id: uuid.UUID, data: ConnectionCreate) -> Flow:
+    """US-2208: a draft flow of two nodes, with the confirmed mappings, all or nothing."""
+    if await db.get(Project, project_id) is None:
+        raise ProjectNotFound()
+    source = await db.get(Dataset, data.source_dataset_id)
+    target = await db.get(Dataset, data.target_dataset_id)
+    if source is None or target is None:
+        raise DatasetNotFound()
+    default = f"{source.name} to {target.name}"[:128].rstrip()
+    flow = Flow(
+        project_id=project_id,
+        name=await _free_name(db, project_id, data.name, default),
+        # Only an explicit connection can hold a label.
+        branching=data.label is not None,
+    )
+    db.add(flow)
+    await _flush(db)
+    nodes = [
+        FlowNode(
+            flow_id=flow.id,
+            position=i,
+            node_type=NODE_TYPE_OF_KIND[DatasetKind(d.kind)].value,
+            dataset_id=d.id,
+        )
+        for i, d in enumerate((source, target), start=1)
+    ]
+    db.add_all(nodes)
+    await _flush(db)
+    ends = {"source_node_id": nodes[0].id, "target_node_id": nodes[1].id}
+    if data.label is not None:
+        db.add(FlowEdge(flow_id=flow.id, edge_label=data.label, **ends))
+        await _flush(db)
+    if data.mappings:
+        rows = [
+            MappingRow(target_field_id=m.target_field_id, source_field_ids=[m.source_field_id])
+            for m in data.mappings
+        ]
+        try:
+            await write_hop(db, flow.id, nodes[0].id, nodes[1].id, HopSave(rows=rows))
+        except IntegrityError as e:  # a field was deleted since the checks
+            await db.rollback()
+            raise ConnectionFieldChanged() from e
+    await _commit(db)
+    await db.refresh(flow)
+    return flow

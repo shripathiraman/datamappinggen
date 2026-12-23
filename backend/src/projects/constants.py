@@ -1,5 +1,7 @@
 from enum import StrEnum
 
+from src.catalogue.constants import DatasetKind
+
 
 class FlowStatus(StrEnum):
     """``done`` is a label the team sets, not an approval (PRD domain model)."""
@@ -31,3 +33,13 @@ SCENARIOS = tuple(SCENARIO_TEMPLATES)
 
 # US-2203: a hop's filter and its join note, each.
 MAX_HOP_NOTE_LENGTH = 4000
+
+# US-2208: the node type a dataset gets when a flow is made from datasets.
+NODE_TYPE_OF_KIND = {
+    DatasetKind.TABLE: NodeType.DB,
+    DatasetKind.VIEW: NodeType.DB,
+    DatasetKind.API_ENDPOINT: NodeType.API,
+    DatasetKind.MESSAGE: NodeType.API,
+    DatasetKind.UI_SCREEN: NodeType.UI,
+    DatasetKind.FILE: NodeType.FILE,
+}

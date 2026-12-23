@@ -3,6 +3,7 @@ import uuid
 from src.catalogue.constants import DatasetKind
 from src.catalogue.schemas import FlowRef, NodeRef
 from src.mappings.constants import TransformType
+from src.mappings.schemas import MappingSuggestion
 from src.schemas import CustomModel
 
 
@@ -90,6 +91,13 @@ class LineageGraphOut(LineagePicture):
     steps: list[LineageHopEdge]
     has_cycles: bool
     truncated: bool
+
+
+class DatasetConnectionOut(CustomModel):
+    """US-2208: the flows with a hop from one dataset to the other, and columns alike by name."""
+
+    flows: list[FlowRef]
+    suggestions: list[MappingSuggestion]
 
 
 class DatasetLineageOut(LineagePicture):

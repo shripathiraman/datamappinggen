@@ -799,10 +799,10 @@ As a **BA**, I want to give a field a business name next to its technical name s
 - Global and catalogue search match the business name; the catalogue, mapping grid and side panel show it beside the technical name. [API][UI]
 - Flow, dataset, project, impact and lineage Excel exports have a Business name column. [API]
 
-### US-2208 Connect two datasets from the lineage page — P2 (Later)
+### US-2208 Connect two datasets from the lineage page — P2
 Issue [#283](https://github.com/shripathiraman/datamappinggen/issues/283). Depends on US-2307. Kept out of E23, whose pages only read data.
 As a **BA**, I want to connect two datasets from the lineage page so that I can record a missing link where I notice it.
-- Editors and admins have **Connect assets**: pick a source dataset, a target dataset and a project, with an optional flow name and connection label. Viewers don't see it. [API][UI]
+- Editors and admins have **Connect datasets**: pick a source dataset, a target dataset and a project, with an optional flow name and connection label. Viewers don't see it. [API][UI]
 - Columns with matching names are listed as suggestions (US-406). Nothing is mapped until the user confirms each row or the whole list. [API][UI]
 - Creating the connection makes one new draft flow with only the confirmed mappings, and opens it. [API][UI]
 - If a flow already connects the two datasets, the user is told and can open it instead. [API][UI]
