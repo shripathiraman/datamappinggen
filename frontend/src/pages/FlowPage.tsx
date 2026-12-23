@@ -12,7 +12,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router";
-import { ChevronDown, ChevronUp, Download } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { api, errorText } from "../api/client";
 import { hopApi, type OpenQuestion } from "../api/mappings";
 import { QUESTION_TARGET_LABELS } from "../api/questions";
@@ -253,8 +253,15 @@ function FlowDetail({ flowId }: { flowId: string }) {
               download
               className="btn btn--secondary btn--sm"
             >
-              <Download aria-hidden size={18} />
               Export .xlsx
+            </a>
+            <a
+              href={`/api/flows/${flow.id}/end-to-end.xlsx`}
+              download
+              className="btn btn--secondary btn--sm"
+              title="One Excel sheet: every final target field with its sources and rules back to the first node"
+            >
+              End-to-end
             </a>
             {canWrite && (
               <button

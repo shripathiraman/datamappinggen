@@ -47,6 +47,7 @@ async def _load_fields(
                 Field.id,
                 Field.name,
                 Field.path,
+                Field.business_name,
                 Field.data_type,
                 Dataset.id.label("dataset_id"),
                 Dataset.name.label("dataset_name"),

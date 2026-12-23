@@ -11,6 +11,7 @@ class LineageFieldRef(CustomModel):
     id: uuid.UUID
     name: str
     path: str
+    business_name: str | None
     data_type: str
     dataset_id: uuid.UUID
     dataset_name: str
