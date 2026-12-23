@@ -2,15 +2,16 @@ import { ArrowRight, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { errorText } from "../api/client";
-import { fetchGlobalSearch, totalSearchHits } from "../api/search";
+import { fetchGlobalSearch, MAPPING_HIT_LABEL, mappingHitUrl, totalSearchHits } from "../api/search";
 import type { GlobalSearchResult } from "../api/types";
 import { DATASET_KIND_LABEL, SYSTEM_KIND_LABEL } from "../api/types";
+import { MappingHitTitle } from "./MappingHitTitle";
 
 const DROPDOWN_LIMIT = 5;
 const DEBOUNCE_MS = 200;
 
 /**
- * US-701: Persistent top-bar search box across systems, datasets, fields and flows.
+ * US-701: Persistent top-bar search box across systems, datasets, fields, flows and mapping texts.
  * Ctrl+K / Cmd+K focuses the input; Enter opens the full /search results page.
  */
 export function GlobalSearch() {
@@ -95,7 +96,7 @@ export function GlobalSearch() {
           onFocus={() => {
             if (trimmed) setOpen(true);
           }}
-          placeholder="Search systems, datasets, fields, flows…"
+          placeholder="Search systems, datasets, fields, flows, rules…"
           aria-label="Global search"
           autoComplete="off"
           maxLength={200}
@@ -195,6 +196,25 @@ export function GlobalSearch() {
                             {fl.project_name} › {fl.name}
                           </span>
                           <span className="badge">{fl.status}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {activeResult.mappings.items.length > 0 && (
+                <section className="global-search__group" aria-label="Mappings">
+                  <h3 className="global-search__group-title">Mappings</h3>
+                  <ul className="global-search__list">
+                    {activeResult.mappings.items.map((m) => (
+                      <li key={`${m.kind}:${m.id}`}>
+                        <Link to={mappingHitUrl(m)} className="global-search__item" onClick={() => setOpen(false)}>
+                          <span className="global-search__item-main">
+                            <MappingHitTitle hit={m} />
+                            <span className="global-search__snippet">{m.snippet}</span>
+                          </span>
+                          <span className="badge">{MAPPING_HIT_LABEL[m.kind]}</span>
                         </Link>
                       </li>
                     ))}

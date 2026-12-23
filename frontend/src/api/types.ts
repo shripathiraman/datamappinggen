@@ -436,11 +436,28 @@ export interface FlowSearchHit {
   description: string | null;
 }
 
+/** US-2205: one matching text on a mapping row, or on a whole hop when `mapping_id` is null. */
+export interface MappingSearchHit {
+  id: string;
+  kind: "rule" | "note" | "question" | "filter" | "join";
+  snippet: string;
+  project_name: string;
+  flow_id: string;
+  flow_name: string;
+  source_node_id: string;
+  source_name: string;
+  target_node_id: string;
+  target_name: string;
+  mapping_id: string | null;
+  target_path: string | null;
+}
+
 export interface GlobalSearchResult {
   systems: SearchGroup<SystemSearchHit>;
   datasets: SearchGroup<DatasetSearchHit>;
   fields: SearchGroup<FieldSearchHit>;
   flows: SearchGroup<FlowSearchHit>;
+  mappings: SearchGroup<MappingSearchHit>;
 }
 
 export interface LineageFieldRef {

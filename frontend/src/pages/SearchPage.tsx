@@ -2,14 +2,15 @@ import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorText } from "../api/client";
-import { fetchGlobalSearch, totalSearchHits } from "../api/search";
+import { fetchGlobalSearch, MAPPING_HIT_LABEL, mappingHitUrl, totalSearchHits } from "../api/search";
 import { DATASET_KIND_LABEL, SYSTEM_KIND_LABEL, type GlobalSearchResult } from "../api/types";
 import { TextField } from "../components/Field";
+import { MappingHitTitle } from "../components/MappingHitTitle";
 
 const PAGE_LIMIT = 25;
 
 /**
- * US-701: Full grouped search results page across systems, datasets, fields and flows.
+ * US-701: Full grouped search results page across systems, datasets, fields, flows and mapping texts.
  */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -54,7 +55,7 @@ export function SearchPage() {
       <header className="page__head">
         <h1>Search</h1>
         <p className="page__lede">
-          Find systems, datasets, fields and flows by name, path or description.
+          Find systems, datasets, fields and flows by name, path or description, and mappings by their rule, notes or open questions.
         </p>
       </header>
 
@@ -65,7 +66,7 @@ export function SearchPage() {
             type="search"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Search systems, datasets, fields, flows…"
+            placeholder="Search systems, datasets, fields, flows, rules…"
             maxLength={200}
             autoComplete="off"
           />
@@ -86,7 +87,7 @@ export function SearchPage() {
       {loading && <p className="empty">Searching…</p>}
 
       {result && totalSearchHits(result) === 0 && (
-        <p className="empty">No systems, datasets, fields or flows matched “{qParam}”.</p>
+        <p className="empty">Nothing matched “{qParam}”.</p>
       )}
 
       {result && totalSearchHits(result) > 0 && (
@@ -179,6 +180,30 @@ export function SearchPage() {
                       <span className="badge">{fl.status}</span>
                     </Link>
                     {fl.description && <p className="search-page__desc">{fl.description}</p>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {result.mappings.items.length > 0 && (
+            <section className="panel" aria-label="Mappings">
+              <div className="search-page__group-head">
+                <h2 className="section-title">Mappings ({result.mappings.items.length})</h2>
+                {result.mappings.truncated && (
+                  <span className="search-page__truncated">Showing top {PAGE_LIMIT} — refine query to narrow</span>
+                )}
+              </div>
+              <ul className="search-page__list">
+                {result.mappings.items.map((m) => (
+                  <li key={`${m.kind}:${m.id}`} className="search-page__row">
+                    <Link to={mappingHitUrl(m)} className="search-page__link">
+                      <span className="search-page__title">
+                        <MappingHitTitle hit={m} />
+                      </span>
+                      <span className="badge">{MAPPING_HIT_LABEL[m.kind]}</span>
+                    </Link>
+                    <p className="search-page__desc">{m.snippet}</p>
                   </li>
                 ))}
               </ul>
