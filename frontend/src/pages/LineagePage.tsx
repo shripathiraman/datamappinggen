@@ -6,7 +6,7 @@ import { fetchDatasetLineage, fetchFieldLineage, fetchLineageGraph } from "../ap
 import type { DatasetLineage, FieldLineage, LineageGraph } from "../api/types";
 import { BackToCatalogue, useCatalogueOrigin } from "../components/Catalogue";
 import { CycleNotice, LineageTable, LineageTables } from "../components/FieldLineage";
-import { LineageDiagram } from "../components/LineageDiagram";
+import { DEFAULT_LAYERS, LineageDiagram, type Layers } from "../components/LineageDiagram";
 import { LineageScope, type ScopeOption } from "../components/LineageScope";
 import { datasetLineageUrl, fieldLineageUrl, lineageUrl } from "../routes";
 
@@ -36,7 +36,9 @@ export function LineagePage() {
   const { fieldId, datasetId } = useParams();
   const [params] = useSearchParams();
   const whole = fieldId || datasetId ? undefined : { flowId: params.get("flow"), projectId: params.get("project") };
-  return <Lineage key={fieldId ?? datasetId ?? whole?.flowId ?? whole?.projectId} fieldId={fieldId} datasetId={datasetId} {...whole} />;
+  // Kept here, so that another scope or the Table view doesn't reset it.
+  const [layers, setLayers] = useState(DEFAULT_LAYERS);
+  return <Lineage key={fieldId ?? datasetId ?? whole?.flowId ?? whole?.projectId} fieldId={fieldId} datasetId={datasetId} {...whole} layers={layers} onLayers={setLayers} />;
 }
 
 function Lineage({
@@ -44,11 +46,15 @@ function Lineage({
   datasetId,
   flowId,
   projectId,
+  layers,
+  onLayers,
 }: {
   fieldId?: string;
   datasetId?: string;
   flowId?: string | null;
   projectId?: string | null;
+  layers: Layers;
+  onLayers: (layers: Layers) => void;
 }) {
   const [data, setData] = useState<FieldLineage | DatasetLineage | LineageGraph | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -175,7 +181,7 @@ function Lineage({
         ) : view === "table" && steps > 0 ? (
           <LineageTable edges={data.upstream} />
         ) : (
-          <LineageDiagram flowId={flowId ?? undefined} data={graph} />
+          <LineageDiagram flowId={flowId ?? undefined} data={graph} layers={layers} onLayers={onLayers} />
         )
       ) : steps === 0 ? (
         <div className="empty">
@@ -187,7 +193,7 @@ function Lineage({
       ) : view === "table" ? (
         <LineageTables data={data} headingLevel="h2" />
       ) : (
-        <LineageDiagram startId={dataset!.id} data={data} />
+        <LineageDiagram startId={dataset!.id} data={data} layers={layers} onLayers={onLayers} />
       )}
     </div>
   );

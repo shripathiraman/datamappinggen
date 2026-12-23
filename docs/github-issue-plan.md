@@ -151,7 +151,7 @@
 | US-2305 Zoom, mini-map and column search | E23 Lineage diagram | P1 | MVP2 | [#275](https://github.com/shripathiraman/datamappinggen/issues/275) | Open |
 | US-2306 Usable on big lineages, by keyboard and on a tablet | E23 Lineage diagram | P1 | MVP2 | [#276](https://github.com/shripathiraman/datamappinggen/issues/276) | Open |
 | US-2307 Lineage page for all flows, a project or a flow | E23 Lineage diagram | P0 | MVP2 | [#278](https://github.com/shripathiraman/datamappinggen/issues/278) | Closed |
-| US-2308 Sensitive path, hop labels and layers | E23 Lineage diagram | P1 | MVP2 | [#279](https://github.com/shripathiraman/datamappinggen/issues/279) | Open |
+| US-2308 Sensitive path, hop labels and layers | E23 Lineage diagram | P1 | MVP2 | [#279](https://github.com/shripathiraman/datamappinggen/issues/279) | Closed |
 | US-2309 Side panel for datasets, hops and column traces | E23 Lineage diagram | P1 | MVP2 | [#280](https://github.com/shripathiraman/datamappinggen/issues/280) | Closed |
 | US-2310 Depth limit and Focus here | E23 Lineage diagram | P1 | MVP2 | [#281](https://github.com/shripathiraman/datamappinggen/issues/281) | Open |
 | US-2311 Move cards and reset the layout | E23 Lineage diagram | P2 | Later | [#282](https://github.com/shripathiraman/datamappinggen/issues/282) | Open |

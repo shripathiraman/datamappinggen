@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import type { CatalogueField, LineageDataset, LineageFieldRef, LineageHop, LineageHopEdge, LineageSteps } from "../api/types";
@@ -71,7 +71,19 @@ function layOut(startId: string | undefined, data: LineageSteps): Card[][] {
   return [...ranks].sort(([a], [b]) => a - b).map(([, list]) => list);
 }
 
-type LineEnd = Pick<LineageFieldRef, "id" | "path" | "dataset_id">;
+/** US-2308: the details that can be switched on and off. */
+export interface Layers {
+  /** Unset: open for one dataset or column, closed for whole flows. */
+  columns?: boolean;
+  otherFlows: boolean;
+  types: boolean;
+  progress: boolean;
+  sensitive: boolean;
+}
+
+export const DEFAULT_LAYERS: Layers = { otherFlows: true, types: true, progress: true, sensitive: false };
+
+type LineEnd = Pick<LineageFieldRef, "id" | "path" | "dataset_id"> & { sensitive?: boolean };
 
 /** All mappings from one column to another, or (US-2307) all hops from one dataset to another. */
 export interface Line {
@@ -130,7 +142,7 @@ function pathOf(columnId: string, lines: Line[]) {
     for (const [id, hops] of reached) {
       for (const l of byNear.get(id) ?? []) {
         for (const e of l.mappings.values()) steps[side].push({ ...e, hop: hops + 1 });
-        lineIds.add(l.id);
+        lineIds.add(l.id).add(hopLineId(l));
         columnIds.add(l[far].id);
         if (!reached.has(l[far].id)) reached.set(l[far].id, hops + 1);
       }
@@ -140,6 +152,9 @@ function pathOf(columnId: string, lines: Line[]) {
 }
 
 type Path = ReturnType<typeof pathOf> | null;
+
+/** The hop line that the lines between the columns of two datasets take the place of. */
+const hopLineId = (l: Line) => `${l.source.dataset_id}:${l.target.dataset_id}`;
 
 interface Curve {
   line: Line;
@@ -167,7 +182,9 @@ function curvesOf(plane: HTMLElement, lines: Line[]): Curve[] {
     const bend1 = x1 + (back ? -bend : bend);
     const bend2 = x2 + (forward ? -bend : bend);
     const d = `M${x1},${y1} C${bend1},${y1} ${bend2},${y2} ${x2},${y2}`;
-    return { line, d, midX: (x1 + 3 * bend1 + 3 * bend2 + x2) / 8, midY: (y1 + y2) / 2 };
+    // Two hops there and back would have their labels in one place.
+    const midY = (y1 + y2) / 2 + (back && line.hops.length > 0 ? 40 : 0);
+    return { line, d, midX: (x1 + 3 * bend1 + 3 * bend2 + x2) / 8, midY };
   });
 }
 
@@ -302,27 +319,46 @@ function DatasetCard({
   );
 }
 
-/** One line per column pair (US-2303). For screen readers, the Table view says the same in words. */
-function Lines({ curves, path, flowId, onOpen }: { curves: Curve[]; path: Path; flowId?: string; onOpen: (line: Line) => void }) {
+/**
+ * One line per column pair (US-2303). For screen readers, the Table view says the same in words, and
+ * the side panel has the progress of each hop (US-2308).
+ */
+function Lines({
+  curves,
+  path,
+  flowId,
+  layers,
+  sensitiveIds,
+  onOpen,
+}: {
+  curves: Curve[];
+  path: Path;
+  flowId?: string;
+  layers: Layers;
+  sensitiveIds: Set<string>;
+  onOpen: (line: Line) => void;
+}) {
   const state = (l: Line) => (path ? (path.lineIds.has(l.id) ? "on" : "off") : undefined);
+  const isSensitive = (l: Line) => layers.sensitive && sensitiveIds.has(l.id);
+  // Between open columns, a hop has only its label.
+  const joined = new Set(curves.filter(({ line }) => line.hops.length === 0).map(({ line }) => hopLineId(line)));
+  const open = (line: Line) => (e: MouseEvent) => {
+    e.stopPropagation(); // a click on the background clears the highlight
+    onOpen(line);
+  };
+  const marker = (l: Line) => (isSensitive(l) ? "lin-arrow-sensitive" : state(l) === "on" ? "lin-arrow-on" : "lin-arrow");
   return (
     <div aria-hidden>
       <svg className="lin-wires">
         <defs>
-          {["lin-arrow", "lin-arrow-on"].map((id) => (
+          {["lin-arrow", "lin-arrow-on", "lin-arrow-sensitive"].map((id) => (
             <marker key={id} id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
               <path d="M0,1 L9,5 L0,9 z" />
             </marker>
           ))}
         </defs>
-        {curves.map(({ line, d }) => (
-          <g
-            key={line.id}
-            onClick={(e) => {
-              e.stopPropagation(); // a click on the background clears the highlight
-              onOpen(line);
-            }}
-          >
+        {curves.filter(({ line }) => !joined.has(line.id)).map(({ line, d }) => (
+          <g key={line.id} onClick={open(line)}>
             <path d={d} className="lin-line__hit" />
             <path
               d={d}
@@ -331,16 +367,35 @@ function Lines({ curves, path, flowId, onOpen }: { curves: Curve[]; path: Path; 
               data-path={state(line)}
               data-cycle={line.isCycle || undefined}
               data-outside={(flowId && !line.flowIds.has(flowId)) || undefined}
-              markerEnd={state(line) === "on" ? "url(#lin-arrow-on)" : "url(#lin-arrow)"}
+              data-sensitive={isSensitive(line) || undefined}
+              markerEnd={`url(#${marker(line)})`}
             />
           </g>
         ))}
       </svg>
       {curves.map(({ line, midX, midY }) => {
-        const text = [line.isCycle && "Cycle", line.mappings.size > 1 && `${line.mappings.size} mappings`].filter(Boolean).join(", ");
+        const types = [...new Set([...line.mappings.values()].map((e) => e.transform_type))].filter((t) => layers.types && t !== "direct");
+        const text = [line.isCycle && "Cycle", line.mappings.size > 1 && `${line.mappings.size} mappings`, ...types, isSensitive(line) && "Sensitive"]
+          .filter(Boolean)
+          .join(", ");
+        const hops = layers.progress ? line.hops : [];
         return (
-          text && (
-            <span key={line.id} className="lin-line__label" data-path={state(line)} data-cycle={line.isCycle || undefined} style={{ left: midX, top: midY }}>
+          (text || hops.length > 0) && (
+            <span
+              key={line.id}
+              className="lin-line__label"
+              data-hop={line.hops.length > 0 ? line.id : undefined}
+              data-path={state(line)}
+              data-cycle={line.isCycle || undefined}
+              data-sensitive={isSensitive(line) || undefined}
+              style={{ left: midX, top: midY }}
+              onClick={open(line)}
+            >
+              {hops.map((h) => (
+                <span key={`${h.source_node.id}:${h.target_node.id}`} title={h.flow.name}>
+                  {h.flow.name} <b>{`${h.mapped + h.not_needed}/${h.total}`}</b>
+                </span>
+              ))}
               {text}
             </span>
           )
@@ -350,21 +405,48 @@ function Lines({ curves, path, flowId, onOpen }: { curves: Curve[]; path: Path; 
   );
 }
 
+function LayersMenu({ layers, flowId, onChange }: { layers: Layers & { columns: boolean }; flowId?: string; onChange: (l: Layers) => void }) {
+  const items: [keyof Layers, string][] = [
+    ["columns", "Columns"],
+    ...(flowId ? [["otherFlows", "Links of other flows"] as [keyof Layers, string]] : []),
+    ["types", "Transformation types"],
+    ["progress", "Flow names and progress"],
+    ["sensitive", "Highlight sensitive (PII)"],
+  ];
+  return (
+    <details className="lin-layers">
+      <summary>Layers</summary>
+      <div role="group" aria-label="Layers">
+        {items.map(([key, text]) => (
+          <label key={key}>
+            <input type="checkbox" checked={layers[key]} onChange={(e) => onChange({ ...layers, [key]: e.target.checked })} />
+            {text}
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 /**
  * US-2302: the datasets of a lineage as cards, sources to the left of the start and targets to the
  * right. US-2303: lines join the columns, and a click on a column highlights its path. US-2304: a
  * click on a line shows its mappings. US-2307: without a start, it shows whole flows with the cards
  * closed; with `flowId`, the hops of other flows are dashed. US-2309: the panel beside it explains
- * whatever is clicked.
+ * whatever is clicked. US-2308: hops carry their flow and progress, and `layers` says what shows.
  */
 export function LineageDiagram({
   startId,
   flowId,
   data,
+  layers,
+  onLayers,
 }: {
   startId?: string;
   flowId?: string;
   data: LineageSteps;
+  layers: Layers;
+  onLayers: (layers: Layers) => void;
 }) {
   const ranks = useMemo(() => layOut(startId, data), [startId, data]);
   const lines = useMemo(() => linesOf(data), [data]);
@@ -382,9 +464,9 @@ export function LineageDiagram({
   const path = useMemo(() => (selectedId ? pathOf(selectedId, lines) : null), [selectedId, lines]);
   const datasetsOn = (columnPath: Path) =>
     ranks.flat().flatMap((c) => (c.columns.some((f) => columnPath?.columnIds.has(f.id)) ? [c.dataset.id] : []));
-  const [openIds, setOpenIds] = useState(
-    () => new Set(startId ? data.datasets.map((d) => d.id) : datasetsOn(path)),
-  );
+  const columnsOpen = layers.columns ?? Boolean(startId);
+  const allIds = data.datasets.map((d) => d.id);
+  const [openIds, setOpenIds] = useState(() => new Set(columnsOpen ? allIds : datasetsOn(path)));
   const toggle = (id: string) =>
     setOpenIds((was) => {
       const now = new Set(was);
@@ -393,9 +475,12 @@ export function LineageDiagram({
     });
   const drawn = useMemo(() => {
     const columnLines = lines.filter((l) => openIds.has(l.source.dataset_id) || openIds.has(l.target.dataset_id));
-    const joined = new Set(columnLines.map((l) => `${l.source.dataset_id}:${l.target.dataset_id}`));
-    return [...columnLines, ...hopLines.filter((l) => !joined.has(l.id))];
-  }, [lines, hopLines, openIds]);
+    return [...columnLines, ...hopLines].filter((l) => !flowId || layers.otherFlows || l.flowIds.has(flowId));
+  }, [lines, hopLines, openIds, flowId, layers.otherFlows]);
+  const sensitiveIds = useMemo(
+    () => new Set(lines.filter((l) => l.source.sensitive || l.target.sensitive).flatMap((l) => [l.id, hopLineId(l)])),
+    [lines],
+  );
 
   const select = useCallback(
     (id: string | null) =>
@@ -446,35 +531,52 @@ export function LineageDiagram({
 
   return (
     <div className="lin-layout">
-      <div
-        className="lin-viewport"
-        role="region"
-        aria-label="Lineage diagram"
-        tabIndex={0}
-        onClick={(e) => {
-          if ((selectedId || picked) && !(e.target as Element).closest("article")) clear();
-        }}
-      >
-        <div className="lin-plane" ref={planeRef}>
-          {ranks.map((cards) => (
-            <div key={cards[0]!.dataset.id} className="lin-rank">
-              {cards.map((card) => (
-                <DatasetCard
-                  key={card.dataset.id}
-                  card={card}
-                  isStart={card.dataset.id === startId}
-                  isOpen={openIds.has(card.dataset.id)}
-                  isPicked={picked?.datasetId === card.dataset.id}
-                  onToggle={() => toggle(card.dataset.id)}
-                  onPick={() => pick({ datasetId: card.dataset.id })}
-                  selectedId={selectedId}
-                  path={path}
-                  onSelect={pickColumn}
-                />
-              ))}
-            </div>
-          ))}
-          <Lines curves={curves} path={path} flowId={flowId} onOpen={(line) => pick(line.hops.length > 0 ? { hops: line.hops } : { line })} />
+      <div className="lin-canvas">
+        <LayersMenu
+          layers={{ ...layers, columns: columnsOpen }}
+          flowId={flowId}
+          onChange={(next) => {
+            onLayers(next);
+            if (next.columns !== columnsOpen) setOpenIds(new Set(next.columns ? allIds : []));
+          }}
+        />
+        <div
+          className="lin-viewport"
+          role="region"
+          aria-label="Lineage diagram"
+          tabIndex={0}
+          onClick={(e) => {
+            if ((selectedId || picked) && !(e.target as Element).closest("article")) clear();
+          }}
+        >
+          <div className="lin-plane" ref={planeRef}>
+            {ranks.map((cards) => (
+              <div key={cards[0]!.dataset.id} className="lin-rank">
+                {cards.map((card) => (
+                  <DatasetCard
+                    key={card.dataset.id}
+                    card={card}
+                    isStart={card.dataset.id === startId}
+                    isOpen={openIds.has(card.dataset.id)}
+                    isPicked={picked?.datasetId === card.dataset.id}
+                    onToggle={() => toggle(card.dataset.id)}
+                    onPick={() => pick({ datasetId: card.dataset.id })}
+                    selectedId={selectedId}
+                    path={path}
+                    onSelect={pickColumn}
+                  />
+                ))}
+              </div>
+            ))}
+            <Lines
+              curves={curves}
+              path={path}
+              flowId={flowId}
+              layers={layers}
+              sensitiveIds={sensitiveIds}
+              onOpen={(line) => pick(line.hops.length > 0 ? { hops: line.hops } : { line })}
+            />
+          </div>
         </div>
       </div>
       <LineagePanel

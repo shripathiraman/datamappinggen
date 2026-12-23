@@ -851,17 +851,22 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 
 /* Lineage diagram (US-2302), look taken from the prototype (ADR-0009) */
 .lin-viewport {
-  min-height: 320px; max-height: calc(100vh - 230px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background-color: var(--bg);
+  min-height: 320px; max-height: calc(100vh - 270px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background-color: var(--bg);
   background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 38%, transparent) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 .lin-viewport:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.lin-plane { position: relative; display: flex; align-items: flex-start; gap: 80px; width: max-content; padding: var(--space-5); }
+.lin-plane { position: relative; display: flex; align-items: flex-start; gap: 152px; width: max-content; padding: var(--space-5); }
 .lin-rank { position: relative; z-index: 1; pointer-events: none; display: grid; gap: var(--space-5); flex: none; width: 264px; }
 .lin-node { pointer-events: auto; min-width: 0; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
 .lin-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: var(--space-4); }
 /* On a tablet the panel goes under the diagram, so that it never hides the path it explains. */
 @media (max-width: 1120px) { .lin-layout { grid-template-columns: minmax(0, 1fr); } }
+.lin-canvas { display: grid; gap: var(--space-2); min-width: 0; }
+.lin-layers { font-size: var(--step--1); }
+.lin-layers summary { width: max-content; cursor: pointer; font-weight: 500; }
+.lin-layers > div { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); padding-top: var(--space-2); }
+.lin-layers label { display: inline-flex; align-items: center; gap: var(--space-2); }
 .lin-panel h2:focus { outline: none; }
 .lin-panel h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .lin-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); font-size: var(--step--1); overflow-wrap: anywhere; }
@@ -899,10 +904,16 @@ button.lin-col:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .lin-line[data-path="off"] { opacity: 0.25; }
 #lin-arrow path { fill: var(--border-strong); }
 #lin-arrow-on path { fill: var(--accent); }
+#lin-arrow-sensitive path { fill: var(--danger); }
+.lin-line[data-sensitive] { stroke: var(--danger); stroke-width: 2.5; }
 .lin-line__label {
   position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 0 var(--space-1); white-space: nowrap; pointer-events: none;
   font-size: 11px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
 }
+.lin-line__label[data-hop] { pointer-events: auto; cursor: pointer; display: grid; text-align: center; }
+.lin-line__label[data-hop] > span { max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
+.lin-line__label b { display: block; font-variant-numeric: tabular-nums; }
+.lin-line__label[data-sensitive] { color: var(--danger); border-color: var(--danger); }
 .lin-line__label[data-cycle] { color: var(--warn); border-color: var(--warn); }
 .lin-line__label[data-path="off"] { opacity: 0.25; }
 
