@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronRight, Layers as LayersIcon, Maximize2, Minus, Plus, RotateCcw, Search, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SyntheticEvent } from "react";
+import { ChevronDown, ChevronRight, Fullscreen, Layers as LayersIcon, Maximize2, Minus, Plus, RotateCcw, Search, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
@@ -465,9 +465,9 @@ function LayersMenu({ layers, flowId, onChange }: { layers: Layers; flowId?: str
   );
 }
 
-function ZoomButton({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) {
+function ZoomButton({ icon: Icon, label, ...button }: { icon: LucideIcon; label: string } & ComponentProps<"button">) {
   return (
-    <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={label} title={label} onClick={onClick}>
+    <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={label} title={label} {...button}>
       <Icon aria-hidden size={15} />
     </button>
   );
@@ -488,6 +488,11 @@ function FindColumn({ cards, onFind }: { cards: Card[]; onFind: (columnId: strin
         aria-label="Search dataset or column"
         placeholder="Search dataset or column…"
         autoComplete="off"
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || !e.currentTarget.value) return;
+          e.preventDefault(); // keeps the highlighted path
+          e.currentTarget.value = "";
+        }}
         onChange={(e) => {
           const id = ids.get(e.target.value);
           if (!id) return;
@@ -519,6 +524,8 @@ export function LineageDiagram({
   layers = DEFAULT_LAYERS,
   onLayers,
   tools,
+  full,
+  onFull,
 }: {
   startId?: string;
   flowId?: string;
@@ -527,6 +534,8 @@ export function LineageDiagram({
   onLayers: (layers: Layers) => void;
   /** BUG-229: where the page has room for the search, Columns and Layers. */
   tools: HTMLElement | null;
+  full: boolean;
+  onFull: (full: boolean) => void;
 }) {
   const ranks = useMemo(() => layOut(startId, data), [startId, data]);
   const cards = useMemo(() => ranks.flat(), [ranks]);
@@ -622,7 +631,9 @@ export function LineageDiagram({
   useEffect(() => {
     if (!selectedId && !picked) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) clear();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault(); // leaves the full screen open
+      clear();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -705,6 +716,7 @@ export function LineageDiagram({
               requestAnimationFrame(fit); // once the cards have their new size
             }}
           />
+          <ZoomButton icon={Fullscreen} label="Full screen" data-full-screen aria-pressed={full} onClick={() => onFull(!full)} />
         </div>
         {layers.miniMap && <LineageMiniMap viewportRef={viewportRef} planeRef={planeRef} zoom={zoom} drawn={curves} />}
       </div>

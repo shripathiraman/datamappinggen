@@ -898,6 +898,23 @@ As a **tech lead**, I want to limit how far the diagram reaches so that a datase
 - When the depth hides further steps, the last card says that more lineage exists. [API][UI]
 - **Focus here** in the dataset panel makes that dataset the scope; the browser's Back button returns to the previous view. [UI]
 
+### US-2312 Full screen lineage diagram — P1
+Issue [#302](https://github.com/shripathiraman/datamappinggen/issues/302). Depends on BUG-229.
+As a **tech lead**, I want to open the lineage diagram in full screen so that I can read a wide lineage without the rest of the page around it.
+- **Full screen** in the zoom bar opens the diagram in a large modal over the page, with the same toolbar, zoom bar, mini-map and side panel. [UI]
+- Scope, depth, zoom, opened cards and the highlighted column stay as they are when it opens and closes. [UI]
+- Escape first clears the selection or the highlighted column, and closes the modal when nothing is left to clear. A button closes it directly. [UI]
+- The focus stays inside the modal and returns to the button after closing. It works at 768, 1366 and 1920 px, in light and dark. [UI]
+
+### US-2313 Overview panel that folds away — P1
+Issue [#303](https://github.com/shripathiraman/datamappinggen/issues/303). Depends on BUG-229.
+As a **BA**, I want an Overview panel that I can fold away so that I see what the lineage holds, or give the diagram the full width.
+- With nothing selected, the panel shows the counts, the line legend, the shared datasets with their system and number of flows, and the flows in view with their project and number of hops. [UI]
+- A click on a dataset, hop, line or column replaces the overview with its details; closing them brings it back. [UI]
+- The panel can be folded away and opened again. It starts open on wide screens and folded on small ones. [UI]
+- Selecting something opens a folded panel, so the details are never hidden. [UI]
+- It works by keyboard and at 768, 1366 and 1920 px, in light and dark. [UI]
+
 ### US-2311 Move cards and reset the layout — P2 (Later)
 Issue [#282](https://github.com/shripathiraman/datamappinggen/issues/282). Depends on US-2302.
 As **any user**, I want to drag cards so that I can untangle a crowded picture before sharing my screen.

@@ -1,5 +1,5 @@
 import { Download, Table2, Waypoints } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { fetchDatasetLineage, fetchFieldLineage, fetchLineageGraph } from "../api/lineage";
@@ -7,6 +7,7 @@ import type { DatasetLineage, FieldLineage, LineageGraph } from "../api/types";
 import { BackToCatalogue, useCatalogueOrigin } from "../components/Catalogue";
 import { CycleNotice, LineageTable, LineageTables } from "../components/FieldLineage";
 import type { Layers, LineageDiagram as Diagram } from "../components/LineageDiagram";
+import { LineageStage } from "../components/LineageStage";
 import { LineageScope, type ScopeOption } from "../components/LineageScope";
 import { datasetLineageUrl, fieldLineageUrl, lineageUrl } from "../routes";
 
@@ -56,7 +57,8 @@ export function LineagePage() {
   const whole = fieldId || datasetId ? undefined : { flowId: params.get("flow"), projectId: params.get("project") };
   // Kept here, so that another scope or the Table view doesn't reset it.
   const [layers, setLayers] = useState<Layers>();
-  return <Lineage key={fieldId ?? datasetId ?? whole?.flowId ?? whole?.projectId} fieldId={fieldId} datasetId={datasetId} {...whole} layers={layers} onLayers={setLayers} />;
+  const [full, setFull] = useState(false);
+  return <Lineage key={fieldId ?? datasetId ?? whole?.flowId ?? whole?.projectId} fieldId={fieldId} datasetId={datasetId} {...whole} layers={layers} onLayers={setLayers} full={full} onFull={setFull} />;
 }
 
 function Lineage({
@@ -66,6 +68,8 @@ function Lineage({
   projectId,
   layers,
   onLayers,
+  full,
+  onFull,
 }: {
   fieldId?: string;
   datasetId?: string;
@@ -73,6 +77,8 @@ function Lineage({
   projectId?: string | null;
   layers?: Layers;
   onLayers: (layers: Layers) => void;
+  full: boolean;
+  onFull: (full: boolean) => void;
 }) {
   const [loaded, setLoaded] = useState<{ data: FieldLineage | DatasetLineage | LineageGraph; depth?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +101,8 @@ function Lineage({
       },
       { replace: true, state: originState },
     );
+
+  const leaveFull = useCallback(() => onFull(false), [onFull]);
 
   useEffect(() => {
     let current = true;
@@ -194,48 +202,50 @@ function Lineage({
           lineage from the <Link to="/catalogue">Catalogue</Link>.
         </p>
       )}
-      <div className="lin-toolbar">
-        <LineageScope current={scopeUrl} depth={depth} {...scopesOf(data)} />
-        <label className="lin-scope">
-          Depth
-          <select value={(hasStart && depth) || ""} disabled={!hasStart} onChange={(e) => setParam("depth", e.target.value)}>
-            {DEPTHS.map((d) => (
-              <option key={d} value={d}>
-                {d} {d === "1" ? "hop" : "hops"}
-              </option>
-            ))}
-            <option value="">All hops</option>
-          </select>
-        </label>
-        <div ref={setTools} className="lin-toolbar__diagram" />
-      </div>
-      <Suspense fallback={<p className="muted">Loading lineage…</p>}>
-        {graph ? (
-          graph.datasets.length === 0 ? (
+      <LineageStage full={full} title={`Lineage${dataset ? `: ${field?.path ?? dataset.name}` : ""}`} onClose={leaveFull}>
+        <div className="lin-toolbar">
+          <LineageScope current={scopeUrl} depth={depth} {...scopesOf(data)} />
+          <label className="lin-scope">
+            Depth
+            <select value={(hasStart && depth) || ""} disabled={!hasStart} onChange={(e) => setParam("depth", e.target.value)}>
+              {DEPTHS.map((d) => (
+                <option key={d} value={d}>
+                  {d} {d === "1" ? "hop" : "hops"}
+                </option>
+              ))}
+              <option value="">All hops</option>
+            </select>
+          </label>
+          <div ref={setTools} className="lin-toolbar__diagram" />
+        </div>
+        <Suspense fallback={<p className="muted">Loading lineage…</p>}>
+          {graph ? (
+            graph.datasets.length === 0 ? (
+              <div className="empty">
+                <p>
+                  {flowId ? "This flow uses no dataset yet" : projectId ? "This project has no flows with a dataset yet" : "There are no flows with a dataset yet"}, so
+                  there is no lineage to show. <Link to="/projects">Open Projects</Link>
+                </p>
+              </div>
+            ) : view === "table" && steps > 0 ? (
+              <LineageTable edges={data.upstream} />
+            ) : (
+              <LineageDiagram key={loaded.depth} flowId={flowId ?? undefined} data={graph} layers={layers} onLayers={onLayers} tools={tools} full={full} onFull={onFull} />
+            )
+          ) : steps === 0 ? (
             <div className="empty">
               <p>
-                {flowId ? "This flow uses no dataset yet" : projectId ? "This project has no flows with a dataset yet" : "There are no flows with a dataset yet"}, so
-                there is no lineage to show. <Link to="/projects">Open Projects</Link>
+                No mappings use {field ? "this field" : "this dataset"} yet, so there is no lineage to show.{" "}
+                <Link to={datasetLink} state={originState}>Open {dataset!.name}</Link>
               </p>
             </div>
-          ) : view === "table" && steps > 0 ? (
-            <LineageTable edges={data.upstream} />
+          ) : view === "table" ? (
+            <LineageTables data={data} headingLevel="h2" />
           ) : (
-            <LineageDiagram key={loaded.depth} flowId={flowId ?? undefined} data={graph} layers={layers} onLayers={onLayers} tools={tools} />
-          )
-        ) : steps === 0 ? (
-          <div className="empty">
-            <p>
-              No mappings use {field ? "this field" : "this dataset"} yet, so there is no lineage to show.{" "}
-              <Link to={datasetLink} state={originState}>Open {dataset!.name}</Link>
-            </p>
-          </div>
-        ) : view === "table" ? (
-          <LineageTables data={data} headingLevel="h2" />
-        ) : (
-          <LineageDiagram key={loaded.depth} startId={dataset!.id} data={data} layers={layers} onLayers={onLayers} tools={tools} />
-        )}
-      </Suspense>
+            <LineageDiagram key={loaded.depth} startId={dataset!.id} data={data} layers={layers} onLayers={onLayers} tools={tools} full={full} onFull={onFull} />
+          )}
+        </Suspense>
+      </LineageStage>
     </div>
   );
 }
