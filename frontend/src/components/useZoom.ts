@@ -31,9 +31,7 @@ export function useZoom(viewportRef: RefObject<HTMLElement | null>, planeRef: Re
 
   const fit = useCallback(() => {
     const [viewport, plane] = [viewportRef.current!, planeRef.current!];
-    // Less the borders. The viewport grows with the picture up to this height.
-    const height = parseFloat(getComputedStyle(viewport).maxHeight) - 2;
-    const share = Math.min((viewport.offsetWidth - 2) / plane.offsetWidth, height / plane.offsetHeight, 1);
+    const share = Math.min(viewport.offsetWidth / plane.offsetWidth, viewport.offsetHeight / plane.offsetHeight, 1);
     zoomTo(Math.floor(share * 100) / 100);
   }, [viewportRef, planeRef, zoomTo]);
 

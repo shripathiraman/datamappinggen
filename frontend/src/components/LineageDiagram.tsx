@@ -85,6 +85,8 @@ export interface Layers {
   progress: boolean;
   sensitive: boolean;
   miniMap: boolean;
+  /** US-2313: whether the overview shows. Unset: on wide screens. */
+  overview?: boolean;
 }
 
 const DEFAULT_LAYERS: Layers = { otherFlows: true, types: true, progress: true, sensitive: false, miniMap: true };
@@ -426,8 +428,20 @@ function Lines({
   );
 }
 
-function LayersMenu({ layers, flowId, onChange }: { layers: Layers; flowId?: string; onChange: (l: Layers) => void }) {
-  const items: [Exclude<keyof Layers, "columns">, string][] = [
+function LayersMenu({
+  layers,
+  flowId,
+  columnsShown,
+  onColumns,
+  onChange,
+}: {
+  layers: Layers;
+  flowId?: string;
+  columnsShown: boolean;
+  onColumns: () => void;
+  onChange: (l: Layers) => void;
+}) {
+  const items: [Exclude<keyof Layers, "columns" | "overview">, string][] = [
     ...(flowId ? [["otherFlows", "Links of other flows"] as ["otherFlows", string]] : []),
     ["types", "Transformation types"],
     ["progress", "Flow names and progress"],
@@ -454,6 +468,10 @@ function LayersMenu({ layers, flowId, onChange }: { layers: Layers; flowId?: str
       </summary>
       {/* Can take the focus, so that a click between the boxes isn't one elsewhere. */}
       <div role="group" aria-label="Layers" tabIndex={-1}>
+        <label>
+          <input type="checkbox" checked={columnsShown} onChange={onColumns} />
+          Columns and schema mappings
+        </label>
         {items.map(([key, text]) => (
           <label key={key}>
             <input type="checkbox" checked={layers[key]} onChange={(e) => onChange({ ...layers, [key]: e.target.checked })} />
@@ -567,6 +585,12 @@ export function LineageDiagram({
       if (!now.delete(id)) now.add(id);
       return now;
     });
+  /** The Columns button and its box in the Layers menu: on whenever a card shows its columns. */
+  const columnsShown = openIds.size > 0;
+  const toggleColumns = () => {
+    onLayers({ ...layers, columns: !columnsShown });
+    setOpenIds(new Set(columnsShown ? [] : allIds));
+  };
   const drawn = useMemo(() => {
     const columnLines = lines.filter((l) => openIds.has(l.source.dataset_id) || openIds.has(l.target.dataset_id));
     return [...columnLines, ...hopLines].filter((l) => !flowId || layers.otherFlows || l.flowIds.has(flowId));
@@ -596,6 +620,10 @@ export function LineageDiagram({
     for (const card of plane.querySelectorAll("article")) observer.observe(card);
     return () => observer.disconnect();
   }, [drawn, ranks]);
+
+  const [isWide] = useState(() => window.matchMedia("(min-width: 1121px)").matches);
+  const overview = layers.overview ?? isWide;
+  const folded = !overview && !picked && !path;
 
   const pick = (next: Picked) => {
     pickedFrom.current = document.activeElement;
@@ -640,25 +668,17 @@ export function LineageDiagram({
   }, [selectedId, picked, clear]);
 
   return (
-    <div className="lin-layout">
+    <div className="lin-layout" data-folded={folded || undefined}>
       <div className="lin-canvas">
         {tools &&
           createPortal(
             <>
               <FindColumn cards={cards} onFind={findColumn} />
               <div className="lin-toolbar__buttons">
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
-                  aria-pressed={columnsOpen}
-                  onClick={() => {
-                    onLayers({ ...layers, columns: !columnsOpen });
-                    setOpenIds(new Set(columnsOpen ? [] : allIds));
-                  }}
-                >
+                <button type="button" className="btn btn--secondary btn--sm" aria-pressed={columnsShown} onClick={toggleColumns}>
                   Columns
                 </button>
-                <LayersMenu layers={layers} flowId={flowId} onChange={onLayers} />
+                <LayersMenu layers={layers} flowId={flowId} columnsShown={columnsShown} onColumns={toggleColumns} onChange={onLayers} />
               </div>
             </>,
             tools,
@@ -728,7 +748,12 @@ export function LineageDiagram({
         hasOtherFlows={Boolean(flowId)}
         onPick={pick}
         onPickColumn={pickColumn}
-        onClear={clear}
+        folded={folded}
+        onFold={(fold) => onLayers({ ...layers, overview: !fold })}
+        onClear={() => {
+          clear();
+          if (!picked && !overview) viewportRef.current!.focus(); // the panel folds, with its heading
+        }}
       />
     </div>
   );
