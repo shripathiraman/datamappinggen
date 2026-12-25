@@ -3,7 +3,7 @@
 Existing accounts keep working: nobody is asked to change a password they already use.
 
 Revision ID: b3d9f4a07c61
-Revises: f9b7d2e65a48
+Revises: a1c8e3f76b59
 Create Date: 2026-12-25 08:00:00+00:00
 """
 
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "b3d9f4a07c61"
-down_revision: str | None = "f9b7d2e65a48"
+down_revision: str | None = "a1c8e3f76b59"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
