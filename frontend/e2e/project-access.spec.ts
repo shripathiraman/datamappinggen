@@ -133,7 +133,7 @@ test("US-903: an admin shares a system with a project, and stops", async ({ page
   await dialog.getByLabel("Name").fill(system);
   await dialog.getByRole("button", { name: "Add system" }).click();
   await page.getByRole("link", { name: system }).click();
-  await expect(systemProjects(page)).toContainText("Only admins see this system.");
+  await expect(systemProjects(page)).toContainText("Only admins and people with access to all projects see this system.");
 
   for (const name of [first, second]) {
     await systemProjects(page).getByLabel("Share with a project").selectOption({ label: name });
@@ -191,5 +191,5 @@ test("US-903: load errors are shown where they happen", async ({ page }) => {
   const everyone = await apiCall<{ user_id: string }[]>(page, "GET", `/projects/${project.id}/members`);
   for (const m of everyone) await apiCall(page, "DELETE", `/projects/${project.id}/members/${m.user_id}`);
   await page.goto(`/projects/${project.id}`);
-  await expect(members(page)).toContainText("No members yet. Only admins see this project.");
+  await expect(members(page)).toContainText("No members yet. Only admins and people with access to all projects see this project.");
 });

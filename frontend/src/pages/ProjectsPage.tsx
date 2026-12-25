@@ -182,7 +182,7 @@ export function ProjectsPage() {
                 path={`/projects/${selected.id}?confirm=${selected.flow_count}`}
                 noun="project"
                 name={selected.name}
-                warning={selected.flow_count ? `Its ${flows(selected.flow_count)} and their mappings are deleted too. Systems, datasets and fields stay in the catalogue.` : undefined}
+                warning={`${selected.flow_count ? `Its ${flows(selected.flow_count)} and their mappings are deleted too. ` : ""}Systems stay in the catalogue. You lose sight of those that no other project of yours has, until an admin shares them again.`}
                 onRefused={load}
                 onDeleted={() => deleted(selected)}
               />

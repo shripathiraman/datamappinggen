@@ -169,7 +169,7 @@ export function SystemsPage() {
   );
 }
 
-/** US-903: a system belongs to a project. Only an admin may add one that no project sees yet. */
+/** US-903: a system belongs to a project. Only an admin may add one without. */
 function NewSystem({ projects, error, onDone }: { projects: Project[] | null; error: string | null; onDone: (s: System) => void }) {
   const { isAdmin } = useAuth();
   if (error)
@@ -188,8 +188,8 @@ function NewSystem({ projects, error, onDone }: { projects: Project[] | null; er
   const only = projects.length === 1 ? projects[0] : undefined;
   return (
     <SystemForm submitLabel="Add system" busyLabel="Adding…" onSubmit={(body) => api<System>("/systems", { method: "POST", body })} onDone={onDone}>
-      <SelectField label="Project" name="project_id" required={!isAdmin} defaultValue={only?.id ?? ""} hint="Its members see the system. An admin can share it with more projects.">
-        <option value="">{isAdmin ? "None yet (only admins see it)" : "Choose a project"}</option>
+      <SelectField label="Project" name="project_id" required={!isAdmin} defaultValue={only?.id ?? ""} hint={`Its members see the system. ${isAdmin ? "With none, only admins and people with access to all projects do." : "An admin can share it with more projects."}`}>
+        <option value="">{isAdmin ? "None yet" : "Choose a project"}</option>
         {projects.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}

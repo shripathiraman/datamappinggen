@@ -9,6 +9,7 @@ from src.access.exceptions import LastOwner, NotAMember, SystemUsedInProject
 from src.access.models import ProjectMember, ProjectRole, SystemProject
 from src.access.schemas import MemberOut
 from src.access.service import current_access, share
+from src.auth.constants import Role
 from src.auth.models import User
 from src.catalogue.exceptions import SystemNotFound
 from src.catalogue.models import Dataset, System
@@ -57,6 +58,7 @@ async def _change_member(
                 ProjectMember.role == ProjectRole.OWNER,
                 ProjectMember.user_id != user_id,
                 User.is_active,
+                User.role != Role.VIEWER,  # read-only everywhere, so no working Owner
             )
         )
         if not others:

@@ -19,8 +19,8 @@ class SystemCreate(CustomModel):
     description: OptionalText = Field(default=None, max_length=4000)
     project_id: uuid.UUID | None = Field(
         default=None,
-        description="US-903: the project it belongs to. Only an admin may leave it out: then no "
-        "one else sees the system until it is shared.",
+        description="US-903: the project it belongs to. Only an admin may leave it out: then only "
+        "admins and people with access to all projects see the system.",
     )
 
 

@@ -56,7 +56,7 @@ export function SystemProjects({ system, onChanged }: { system: System; onChange
       </h2>
       <p className="muted">
         {system.projects.length === 0
-          ? "Only admins see this system. Share it with a project so that its members can use it."
+          ? "Only admins and people with access to all projects see this system. Share it with a project so that its members can use it."
           : "Members of these projects see this system and can use it in flows."}
       </p>
       <div role="status" aria-live="polite">

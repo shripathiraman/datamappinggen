@@ -77,7 +77,7 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
           {error}
         </p>
       )}
-      {members?.length === 0 && <p className="empty">No members yet. Only admins see this project.</p>}
+      {members?.length === 0 && <p className="empty">No members yet. Only admins and people with access to all projects see this project.</p>}
       {members !== null && members.length > 0 && (
         <div className="table-wrap">
           <table className="table">

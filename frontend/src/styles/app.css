@@ -1361,6 +1361,7 @@ dl.allowed-values > div + div { margin-top: var(--space-2); }
 .add-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); }
 .add-row > .field { flex: 1 1 220px; min-inline-size: 0; }
 /* Level with the inputs, below their labels. */
-.add-row > .btn { margin-block-start: 26px; }
+.add-row > .btn { margin-block-start: 24px; }
 .link-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; justify-items: start; }
 .link-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.input-inline { min-block-size: 36px; padding-inline: var(--space-2); font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); }

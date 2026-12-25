@@ -368,6 +368,9 @@ async def test_a_project_keeps_an_owner(admin: AsyncClient, login_as: LoginAs) -
     await ok(admin, "PATCH", f"/users/{second_id}", {"is_active": False})
     assert (await owner.delete(me)).status_code == 400
     await ok(admin, "PATCH", f"/users/{second_id}", {"is_active": True})
+    await ok(admin, "PATCH", f"/users/{second_id}", {"role": "viewer"})  # nor one who only reads
+    assert (await owner.delete(me)).status_code == 400
+    await ok(admin, "PATCH", f"/users/{second_id}", {"role": "editor"})
     assert (await owner.delete(me)).status_code == 204
     # An admin may leave the project without one.
     last = f"/api/projects/{project['id']}/members/{second_id}"
