@@ -45,7 +45,7 @@ from src.questions.constants import (
 )
 from src.questions.models import Question
 from src.questions.service import compute_days_open, is_overdue, question_counts_for_mappings
-from src.rules.models import MappingRule
+from src.rules.models import LOOKUP_FIELDS, MappingRule
 
 
 async def _hop_nodes(
@@ -120,6 +120,17 @@ async def _mapping_outs(
         select(MappingRule).where(MappingRule.id.in_({m.rule_id for m in mappings if m.rule_id}))
     )
     rule_refs = {r.id: ReusableRuleRef.model_validate(r) for r in rules}
+    looked_up = await db.execute(  # US-1702: the fields that the rows' lookups read
+        select(MappingRule.id, Field.path, Field.sensitive, Field.missing_in_source)
+        .join(Field, Field.id.in_(LOOKUP_FIELDS))
+        .where(MappingRule.id.in_(rule_refs))
+        .order_by(Field.path)
+    )
+    missing_lookup_fields: list[tuple[uuid.UUID, str]] = []
+    for rule_id, path, sensitive, missing in looked_up.all():
+        rule_refs[rule_id].sensitive |= sensitive
+        if missing:
+            missing_lookup_fields.append((rule_id, path))
     source_by_id = {f.id: f for f in source_fields}
     target_by_id = {f.id: f for f in target_fields}
     source_types = {f.id: _field_type(f) for f in source_fields}
@@ -146,6 +157,15 @@ async def _mapping_outs(
                         source_field_id=sid,
                     )
                 )
+        out.extend(
+            MappingWarning(
+                kind=WarningKind.MISSING_IN_SOURCE,
+                message=f"Lookup field '{path}' is missing in source",
+                source_field_id=None,
+            )
+            for rule_id, path in missing_lookup_fields
+            if rule_id == m.rule_id
+        )
         target = target_types.get(m.target_field_id)
         if target is not None:
             picked = [(f, source_types[f]) for f in sources.get(m.id, []) if f in source_types]

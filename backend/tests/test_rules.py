@@ -63,7 +63,7 @@ async def test_create_edit_and_list(admin: AsyncClient) -> None:
 
     r = await admin.post(url, json={**FULL_NAME, "name": "FULL NAME"})
     assert r.status_code == 409
-    for bad in ({"transform_type": "lookup"}, {"name": " "}, {"rule": " "}, {"rule": "x" * 4001}):
+    for bad in ({"transform_type": "direct"}, {"name": " "}, {"rule": " "}, {"rule": "x" * 4001}):
         assert (await admin.post(url, json={**FULL_NAME, **bad})).status_code == 422
 
     r = await admin.patch(f"/api/rules/{rule['id']}", json={"name": "Name", "rule": "b + a"})
@@ -97,7 +97,11 @@ async def test_viewer_reads_but_cannot_write(admin: AsyncClient, login_as: Login
 async def test_row_takes_the_rules_type_and_text(admin: AsyncClient) -> None:
     """AC2/AC3/AC5: linking sets type and text, whatever else the row sends."""
     c, rule, mapping = await linked(admin)
-    assert mapping["reusable_rule"] == {"id": rule["id"], "name": "Full name"}
+    assert mapping["reusable_rule"] == {
+        "id": rule["id"],
+        "name": "Full name",
+        "sensitive": False,
+    }
     assert (mapping["transform_type"], mapping["rule"]) == ("concat", rule["rule"])
     r = await put_full_name(
         admin, c, rule_id=rule["id"], transform_type="constant", rule="something else"

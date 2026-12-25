@@ -535,7 +535,9 @@ def export_rows(hop: HopOut) -> list[dict[str, str]]:
                 "open_question": ("yes" if m.open_question else "no") if m else "",
                 BUSINESS_NAME_COLUMN: f.business_name or "",
                 SENSITIVE_COLUMN: "yes"
-                if f.sensitive or (m and sensitive_sources.intersection(m.source_field_ids))
+                if f.sensitive
+                or (m and sensitive_sources.intersection(m.source_field_ids))
+                or (m and m.reusable_rule and m.reusable_rule.sensitive)
                 else "no",
             }
         )

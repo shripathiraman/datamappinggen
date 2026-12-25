@@ -93,7 +93,7 @@ export function DeleteSection({
       onDeleted();
     } catch (err) {
       setError(errorText(err));
-      type Detail = { flows?: FlowRef[]; mappings?: MappingRef[]; datasets?: NamedRef[]; fields?: NamedRef[]; count?: number };
+      type Detail = { flows?: FlowRef[]; mappings?: MappingRef[]; datasets?: NamedRef[]; fields?: NamedRef[]; lookups?: NamedRef[]; count?: number };
       const raw = err instanceof ApiError ? (err.body as { detail?: unknown } | null)?.detail : undefined;
       const detail: Detail = raw && typeof raw === "object" ? (raw as Detail) : {};
       setBlockers(detail.flows ?? []);
@@ -101,6 +101,7 @@ export function DeleteSection({
       setMappingTotal(detail.count ?? 0);
       if (detail.datasets?.length) setChildren({ label: `Datasets of this ${noun}`, items: detail.datasets, total: detail.count });
       else if (detail.fields?.length) setChildren({ label: noun === "field" ? "Nested fields" : `Fields of this ${noun}`, items: detail.fields, total: detail.count });
+      else if (detail.lookups) setChildren({ label: `Lookups reading this ${noun}`, items: detail.lookups });
       setConfirming(false);
       if (err instanceof ApiError && (err.status === 409 || err.status === 404)) onRefused?.();
     } finally {

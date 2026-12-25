@@ -1,5 +1,5 @@
 from src.catalogue.schemas import MappingRef
-from src.exceptions import Conflict, NotFound
+from src.exceptions import Conflict, DetailedHTTPException, NotFound
 
 
 class RuleNotFound(NotFound):
@@ -8,6 +8,10 @@ class RuleNotFound(NotFound):
 
 class RuleNameTaken(Conflict):
     DETAIL = "This project already has a reusable rule with that name"
+
+
+class InvalidRule(DetailedHTTPException):
+    STATUS_CODE = 422
 
 
 class RuleInUse(Conflict):

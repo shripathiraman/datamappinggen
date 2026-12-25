@@ -4,7 +4,7 @@ from collections import defaultdict
 from typing import Literal
 
 from openpyxl import Workbook
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -20,6 +20,7 @@ from src.projects.exceptions import FlowNotFound
 from src.projects.models import Flow, FlowNode, Project
 from src.questions.constants import UNRESOLVED_STATUS_VALUES
 from src.questions.models import Question
+from src.rules.models import LOOKUP_FIELDS, MappingRule
 
 IMPACT_SHEET = "Impact report"
 SUMMARY_SHEET = "Summary"
@@ -66,88 +67,61 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
         .exists()
         .label("open_question")
     )
-    # Mappings where one of ``field_ids`` is a source field.
-    src_stmt = (
-        select(
-            Mapping.id.label("mapping_id"),
-            Project.id.label("project_id"),
-            Project.name.label("project_name"),
-            Flow.id.label("flow_id"),
-            Flow.name.label("flow_name"),
-            src_node.id.label("source_node_id"),
-            src_node.node_type.label("source_node_type"),
-            src_node.label.label("source_node_label"),
-            src_ds.name.label("source_dataset_name"),
-            tgt_node.id.label("target_node_id"),
-            tgt_node.node_type.label("target_node_type"),
-            tgt_node.label.label("target_node_label"),
-            tgt_ds.name.label("target_dataset_name"),
-            imp_field.id.label("field_id"),
-            imp_field.path.label("field_path"),
-            imp_field.business_name.label("field_business_name"),
-            imp_field.sensitive.label("field_sensitive"),
-            imp_field.dataset_id.label("dataset_id"),
-            tgt_field.path.label("target_path"),
-            Mapping.transform_type,
-            Mapping.rule,
-            Mapping.note,
-            has_open_question,
+
+    def rows_for(field: type[Field]) -> Select:
+        """The columns of a report row; the caller joins ``field``, the impacted one."""
+        return (
+            select(
+                Mapping.id.label("mapping_id"),
+                Project.id.label("project_id"),
+                Project.name.label("project_name"),
+                Flow.id.label("flow_id"),
+                Flow.name.label("flow_name"),
+                src_node.id.label("source_node_id"),
+                src_node.node_type.label("source_node_type"),
+                src_node.label.label("source_node_label"),
+                src_ds.name.label("source_dataset_name"),
+                tgt_node.id.label("target_node_id"),
+                tgt_node.node_type.label("target_node_type"),
+                tgt_node.label.label("target_node_label"),
+                tgt_ds.name.label("target_dataset_name"),
+                field.id.label("field_id"),
+                field.path.label("field_path"),
+                field.business_name.label("field_business_name"),
+                field.sensitive.label("field_sensitive"),
+                field.dataset_id.label("dataset_id"),
+                tgt_field.path.label("target_path"),
+                Mapping.transform_type,
+                Mapping.rule,
+                Mapping.note,
+                has_open_question,
+            )
+            .select_from(Mapping)
+            .join(tgt_field, tgt_field.id == Mapping.target_field_id)
+            .join(Flow, Flow.id == Mapping.flow_id)
+            .join(Project, Project.id == Flow.project_id)
+            .join(src_node, src_node.id == Mapping.source_node_id)
+            .outerjoin(src_ds, src_ds.id == src_node.dataset_id)
+            .join(tgt_node, tgt_node.id == Mapping.target_node_id)
+            .outerjoin(tgt_ds, tgt_ds.id == tgt_node.dataset_id)
+            .where(field.id.in_(field_ids))
         )
+
+    statements: dict[Literal["source", "target", "lookup"], Select] = {
+        "source": rows_for(imp_field)
         .join(MappingSource, MappingSource.mapping_id == Mapping.id)
-        .join(imp_field, imp_field.id == MappingSource.field_id)
-        .join(tgt_field, tgt_field.id == Mapping.target_field_id)
-        .join(Flow, Flow.id == Mapping.flow_id)
-        .join(Project, Project.id == Flow.project_id)
-        .join(src_node, src_node.id == Mapping.source_node_id)
-        .outerjoin(src_ds, src_ds.id == src_node.dataset_id)
-        .join(tgt_node, tgt_node.id == Mapping.target_node_id)
-        .outerjoin(tgt_ds, tgt_ds.id == tgt_node.dataset_id)
-        .where(MappingSource.field_id.in_(field_ids))
-    )
-
-    # Mappings where one of ``field_ids`` is the target field.
-    tgt_stmt = (
-        select(
-            Mapping.id.label("mapping_id"),
-            Project.id.label("project_id"),
-            Project.name.label("project_name"),
-            Flow.id.label("flow_id"),
-            Flow.name.label("flow_name"),
-            src_node.id.label("source_node_id"),
-            src_node.node_type.label("source_node_type"),
-            src_node.label.label("source_node_label"),
-            src_ds.name.label("source_dataset_name"),
-            tgt_node.id.label("target_node_id"),
-            tgt_node.node_type.label("target_node_type"),
-            tgt_node.label.label("target_node_label"),
-            tgt_ds.name.label("target_dataset_name"),
-            tgt_field.id.label("field_id"),
-            tgt_field.path.label("field_path"),
-            tgt_field.business_name.label("field_business_name"),
-            tgt_field.sensitive.label("field_sensitive"),
-            tgt_field.dataset_id.label("dataset_id"),
-            tgt_field.path.label("target_path"),
-            Mapping.transform_type,
-            Mapping.rule,
-            Mapping.note,
-            has_open_question,
-        )
-        .join(tgt_field, tgt_field.id == Mapping.target_field_id)
-        .join(Flow, Flow.id == Mapping.flow_id)
-        .join(Project, Project.id == Flow.project_id)
-        .join(src_node, src_node.id == Mapping.source_node_id)
-        .outerjoin(src_ds, src_ds.id == src_node.dataset_id)
-        .join(tgt_node, tgt_node.id == Mapping.target_node_id)
-        .outerjoin(tgt_ds, tgt_ds.id == tgt_node.dataset_id)
-        .where(Mapping.target_field_id.in_(field_ids))
-    )
-
-    src_rows = (await db.execute(src_stmt)).mappings().all()
-    tgt_rows = (await db.execute(tgt_stmt)).mappings().all()
-
-    tagged: list[tuple[Literal["source", "target"], dict]] = [
-        ("source", dict(r)) for r in src_rows
-    ] + [("target", dict(r)) for r in tgt_rows]
+        .join(imp_field, imp_field.id == MappingSource.field_id),
+        "target": rows_for(tgt_field),
+        # US-1702: the reusable lookup that the mapping uses reads the field.
+        "lookup": rows_for(imp_field)
+        .join(MappingRule, MappingRule.id == Mapping.rule_id)
+        .join(imp_field, imp_field.id.in_(LOOKUP_FIELDS)),
+    }
+    tagged = [
+        (side, row)
+        for side, stmt in statements.items()
+        for row in (await db.execute(stmt)).mappings()
+    ]
 
     if not tagged:
         return []

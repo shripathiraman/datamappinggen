@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, errorText } from "../api/client";
-import type { FieldUsage } from "../api/types";
+import { USAGE_SIDE_LABEL, type FieldUsage } from "../api/types";
 import { flowUrl, mappingUrl } from "../routes";
 
 /**
@@ -84,7 +84,7 @@ export function UsedIn({ path, noun, showField = false }: { path: string; noun: 
                     <code>{u.field_path}</code>
                   </td>
                 )}
-                <td>{u.side === "source" ? "Source" : "Target"}</td>
+                <td>{USAGE_SIDE_LABEL[u.side]}</td>
                 <td className="table__action">
                   <Link
                     className="btn btn--secondary btn--sm"

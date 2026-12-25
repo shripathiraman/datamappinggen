@@ -158,7 +158,7 @@ export function NodeForm({
 }
 
 /** AC1: search-select an existing dataset, or create one inline. */
-export function DatasetPicker({ value, onChange }: { value: PickedDataset | null; onChange: (d: PickedDataset | null) => void }) {
+export function DatasetPicker({ legend = "Dataset", value, onChange }: { legend?: string; value: PickedDataset | null; onChange: (d: PickedDataset | null) => void }) {
   const searchId = useId();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<PickedDataset[] | null>(null);
@@ -189,7 +189,7 @@ export function DatasetPicker({ value, onChange }: { value: PickedDataset | null
 
   return (
     <fieldset className="choice picker">
-      <legend>Dataset</legend>
+      <legend>{legend}</legend>
       <p className="picker__current" aria-live="polite">
         {value ? (
           <>
@@ -224,7 +224,7 @@ export function DatasetPicker({ value, onChange }: { value: PickedDataset | null
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => {
-                // Enter here means "search", not "save the node" (this box sits inside the node form).
+                // Enter here means "search", not "save" (this box sits inside a form).
                 if (e.key === "Enter") e.preventDefault();
               }}
               autoComplete="off"

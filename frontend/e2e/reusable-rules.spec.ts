@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, apiCall, editRow, settleAnimations, signIn, unique } from "./helpers";
 
-// US-1701 (#173): reusable transformation rules of a project.
+// US-1701 (#173): reusable transformation rules of a project. US-1702 (#174): reusable lookups.
 
 interface Seed {
   projectId: string;
@@ -49,7 +49,7 @@ test("US-1701: the Rules Library creates, edits with a confirm, and blocks delet
   // AC1: create; a taken name is explained.
   await library.getByRole("button", { name: "New rule" }).click();
   let dialog = page.getByRole("dialog", { name: "New rule" });
-  await expect(dialog.getByLabel("Type").getByRole("option")).toHaveText(["Concat", "Constant", "Expression"]);
+  await expect(dialog.getByLabel("Type").getByRole("option")).toHaveText(["Concat", "Lookup", "Constant", "Expression"]);
   await dialog.getByLabel("Name").fill("Loaded by");
   await dialog.getByLabel("Type").selectOption("constant");
   await dialog.getByLabel("Rule", { exact: true }).fill("'ETL'");
@@ -275,4 +275,141 @@ test("US-1701: a failed rules request is explained on both screens", async ({ pa
   await page.goto(`/flows/${s.flowId}`);
   await editRow(page, "label");
   await expect(panel(page, "label").getByText("Reusable rules are unavailable: Down for a moment")).toBeVisible();
+});
+
+/** A reference dataset `Countries-…` and, with `rule`, a reusable lookup on it. */
+async function seedLookup(page: Page, s: Seed, rule = true) {
+  const system = await apiCall<{ id: string; name: string }>(page, "POST", "/systems", { name: unique("Ref"), kind: "database" });
+  const dataset = async (name: string, ...paths: string[]) => {
+    const ds = await apiCall<{ id: string }>(page, "POST", `/systems/${system.id}/datasets`, { name, kind: "table" });
+    const ids: string[] = [];
+    for (const path of paths) ids.push((await apiCall<{ id: string }>(page, "POST", `/datasets/${ds.id}/fields`, { path, data_type: "TEXT" })).id);
+    return { id: ds.id, name, fields: ids };
+  };
+  const countries = await dataset(unique("Countries"), "iso2", "name", "region");
+  const lookup = { reference_dataset_id: countries.id, match_key_field_id: countries.fields[0], return_field_id: countries.fields[1], default_value: "Unknown" };
+  const created = rule ? await apiCall<{ id: string }>(page, "POST", `/projects/${s.projectId}/rules`, { name: "Country name", transform_type: "lookup", lookup }) : { id: "" };
+  return { system, countries, dataset, ruleId: created.id };
+}
+
+test("US-1702: a lookup is made in the Rules Library and edited with a confirm", async ({ page }) => {
+  const s = await seed(page);
+  const { system, countries, dataset } = await seedLookup(page, s, false);
+  const empty = await dataset(unique("Empty"));
+  await page.goto(`/projects/${s.projectId}`);
+  const library = page.getByRole("region", { name: "Rules Library" });
+  await library.getByRole("button", { name: "New rule" }).click();
+  let dialog = page.getByRole("dialog", { name: "New rule" });
+  await dialog.getByLabel("Name", { exact: true }).fill("Country name");
+  await dialog.getByLabel("Type").selectOption("lookup");
+  await expect(dialog.getByLabel("Rule", { exact: true })).toHaveCount(0);
+  const picker = dialog.getByRole("group", { name: "Reference dataset" });
+  const key = dialog.getByLabel("Match key");
+  // Without a dataset the form isn't sent: its fields are required.
+  await expect(key.getByRole("option")).toHaveText(["Pick a reference dataset first"]);
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(key).toBeFocused();
+  await picker.getByLabel("Search datasets").fill(empty.name);
+  await picker.getByLabel("Search datasets").press("Enter"); // searches, doesn't save
+  await picker.getByRole("button", { name: `${system.name} › ${empty.name}` }).click();
+  await expect(key.getByRole("option")).toHaveText(["This dataset has no fields yet"]);
+  await picker.getByLabel("Search datasets").fill(countries.name);
+  await picker.getByRole("button", { name: `${system.name} › ${countries.name}` }).click();
+  await expect(key.getByRole("option")).toHaveText(["Pick a field", "iso2", "name", "region"]);
+  await key.selectOption("iso2");
+  await dialog.getByLabel("Return field").selectOption("name");
+  await dialog.getByLabel("Default value (optional)").fill("Unknown");
+  await noAxeViolations(page);
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  const text = `${system.name}.${countries.name} by iso2 → name`;
+  await expect(library.getByRole("row", { name: `Country name Lookup ${text}, else Unknown 0 mappings` })).toBeVisible();
+
+  // A row uses it like any other rule.
+  await page.goto(`/flows/${s.flowId}`);
+  await editRow(page, "label");
+  const edit = panel(page, "label");
+  await edit.getByRole("combobox", { name: "Source for label" }).fill("first_name");
+  await edit.getByRole("option", { name: /first_name/ }).click();
+  await edit.getByRole("combobox", { name: "Reusable rule for label" }).selectOption({ label: "Country name (Lookup)" });
+  await edit.getByRole("button", { name: "Use rule" }).click();
+  await expect(gridRow(page, "label").getByRole("cell", { name: `Lookup Country name ${text}, else Unknown` })).toBeVisible();
+
+  // Opening and closing it is no edit; an edit lists the mapping first.
+  await page.goto(`/projects/${s.projectId}`);
+  await library.getByRole("button", { name: "Edit Country name" }).click();
+  dialog = page.getByRole("dialog", { name: "Country name" });
+  await expect(dialog.getByLabel("Return field").locator("option:checked")).toHaveText("name");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await library.getByRole("button", { name: "Edit Country name" }).click();
+  await dialog.getByLabel("Return field").selectOption("region");
+  await dialog.getByLabel("Default value (optional)").fill("");
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(dialog.getByRole("list", { name: "Mappings this changes" }).getByRole("listitem")).toHaveText([/Load → label/]);
+  await dialog.getByRole("button", { name: "Save and change 1 mapping" }).click();
+  await expect(library.getByRole("row", { name: `Country name Lookup ${system.name}.${countries.name} by iso2 → region 1 mapping` })).toBeVisible();
+});
+
+test("US-1702: a rename keeps someone else's edit, and failed fields are explained", async ({ page }) => {
+  const s = await seed(page);
+  const { countries, ruleId } = await seedLookup(page, s);
+  await page.goto(`/projects/${s.projectId}`);
+  await page.getByRole("button", { name: "Edit Country name" }).click();
+  const theirs = { reference_dataset_id: countries.id, match_key_field_id: countries.fields[0], return_field_id: countries.fields[2], default_value: null };
+  await apiCall(page, "PATCH", `/rules/${ruleId}`, { lookup: theirs });
+  let dialog = page.getByRole("dialog", { name: "Country name" });
+  await dialog.getByLabel("Name", { exact: true }).fill("Land");
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByRole("row", { name: /^Land Lookup .* → region 0 mappings/ })).toBeVisible();
+
+  await page.route("**/api/datasets/*/fields", (route) => route.fulfill({ status: 503, json: { detail: "Down for a moment" } }));
+  await page.getByRole("button", { name: "Edit Land" }).click();
+  dialog = page.getByRole("dialog", { name: "Land" });
+  await expect(dialog.getByRole("alert")).toHaveText("Down for a moment");
+});
+
+test("US-1702: the reference dataset shows the flows that look it up", async ({ page }) => {
+  const s = await seed(page);
+  const { countries, ruleId } = await seedLookup(page, s);
+  await linkRow(page, s, s.targets[0]!, ruleId);
+  await apiCall(page, "PATCH", `/fields/${countries.fields[1]}`, { sensitive: true });
+  await page.goto(`/flows/${s.flowId}`);
+  await expect(gridRow(page, "full_name").getByRole("cell", { name: /Country name Sensitive/ })).toBeVisible();
+
+  // AC2: the impact report, with its filter kept in the address.
+  await page.goto(`/datasets/${countries.id}/impact`);
+  const rows = page.getByRole("table").locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(`.${countries.name} by iso2 → name, else Unknown`);
+  await expect(rows.first()).toContainText("Looks up");
+  await expect(rows.first()).toContainText("Load");
+  await page.getByLabel("Side", { exact: true }).selectOption({ label: "Writes to" });
+  await expect(page.getByText("No impact rows match the selected filters.")).toBeVisible();
+  await page.getByLabel("Side", { exact: true }).selectOption({ label: "Looks up" });
+  await expect(page).toHaveURL(/side=lookup/);
+  await expect(rows).toHaveCount(2);
+  await noAxeViolations(page);
+  await page.goto(`/datasets/${countries.id}/impact?side=nonsense`);
+  await expect(page.getByLabel("Side", { exact: true })).toHaveValue("");
+  await page.goto(`/datasets/${countries.id}/impact?side=lookup`);
+  await expect(page.getByLabel("Side", { exact: true })).toHaveValue("lookup");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByLabel("Side", { exact: true })).toHaveValue("");
+
+  // "Used in" on the dataset page and in the catalogue.
+  await page.goto(`/datasets/${countries.id}`);
+  await expect(page.getByRole("row", { name: /Load .* iso2 Lookup/ })).toBeVisible();
+  const renamed = unique("Lands");
+  await apiCall(page, "PATCH", `/datasets/${countries.id}`, { name: renamed });
+  await page.goto(`/catalogue?view=tree&q=${renamed}`);
+  await page.getByRole("treeitem", { name: new RegExp(renamed) }).last().click();
+  await expect(page.locator(".cat-ref-item__side").first()).toHaveText("Lookup");
+
+  // A field that the lookup reads can't be deleted, and the lookup is named.
+  await page.goto(`/datasets/${countries.id}?field=${countries.fields[0]}`);
+  await apiCall(page, "PUT", `${s.hop}/mappings`, { rows: [{ target_field_id: s.targets[0], rule_id: null }] });
+  const field = page.getByRole("dialog", { name: "iso2" });
+  await field.getByRole("button", { name: "Delete field" }).click();
+  await field.getByRole("button", { name: "Yes, delete field" }).click();
+  await expect(field.getByRole("list", { name: "Lookups reading this field" }).getByRole("listitem")).toHaveText([/› Country name$/]);
 });

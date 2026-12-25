@@ -780,7 +780,7 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
                     </td>
                     {value.reusable_rule ? (
                       <td title={`${meta.label}, ${value.reusable_rule.name}: ${value.rule}`}>
-                        {meta.label} <span className="tag">{value.reusable_rule.name}</span> <code>{value.rule}</code>
+                        {meta.label} <span className="tag">{value.reusable_rule.name}</span> {value.reusable_rule.sensitive && <SensitiveBadge compact />} <code>{value.rule}</code>
                       </td>
                     ) : (
                       <td title={value.rule ? `${meta.label}: ${value.rule}` : meta.label}>{meta.label}</td>
