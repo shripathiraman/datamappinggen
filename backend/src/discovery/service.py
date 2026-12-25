@@ -30,6 +30,7 @@ from src.discovery.schemas import (
     TableDriftOut,
 )
 from src.mappings.models import Mapping, MappingSource
+from src.rules.models import LOOKUP_FIELDS, MappingRule
 
 
 @dataclass(frozen=True)
@@ -166,7 +167,14 @@ async def _mapped_field_ids(db: AsyncSession, field_ids: list[uuid.UUID]) -> set
             select(MappingSource.field_id).where(MappingSource.field_id.in_(field_ids))
         )
     )
-    return targets | sources
+    lookups = set(
+        await db.scalars(
+            select(Field.id)
+            .join(MappingRule, Field.id.in_(LOOKUP_FIELDS))
+            .where(Field.id.in_(field_ids))
+        )
+    )
+    return targets | sources | lookups
 
 
 def _column_changed(existing: Field, col: DiscoveredColumn) -> bool:

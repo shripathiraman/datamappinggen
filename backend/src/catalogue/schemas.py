@@ -182,14 +182,15 @@ class FieldUsage(CustomModel):
     """US-205: one mapping that reads or writes a catalogue field.
 
     ``side`` says whether the field is the mapping's source or its target, so the screen can
-    show the hop as ``source_node → target_node``.
+    show the hop as ``source_node → target_node``; or ``lookup``, when the reusable lookup it
+    uses reads the field (US-1702).
     """
 
     mapping_id: uuid.UUID
     flow: FlowRef
     source_node: NodeRef
     target_node: NodeRef
-    side: Literal["source", "target"]
+    side: Literal["source", "target", "lookup"]
     field_id: uuid.UUID
     field_path: str
 

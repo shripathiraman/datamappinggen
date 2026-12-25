@@ -215,13 +215,18 @@ export interface NodeRef {
   name: string;
 }
 
-/** US-205: one mapping that reads (`source`) or writes (`target`) a catalogue field. */
+/** US-205: how a mapping uses a catalogue field. `lookup`: its reusable lookup reads it (US-1702). */
+export type UsageSide = "source" | "target" | "lookup";
+
+export const USAGE_SIDE_LABEL: Record<UsageSide, string> = { source: "Source", target: "Target", lookup: "Lookup" };
+
+/** US-205: one mapping that uses a catalogue field. */
 export interface FieldUsage {
   mapping_id: string;
   flow: FlowRef;
   source_node: NodeRef;
   target_node: NodeRef;
-  side: "source" | "target";
+  side: UsageSide;
   field_id: string;
   field_path: string;
 }
@@ -556,7 +561,7 @@ export interface ImpactRow {
   flow_name: string;
   source_node: NodeRef;
   target_node: NodeRef;
-  side: "source" | "target";
+  side: UsageSide;
   field_id: string;
   field_path: string;
   dataset_id: string;

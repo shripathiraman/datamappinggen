@@ -4,9 +4,11 @@
 - **Date:** 2026-12-16
 - **Deciders:** Shripathi
 - **Milestone:** MVP2
-- **Amended:** 2026-12-25 (US-1701 cut down)
+- **Amended:** 2026-12-25 (US-1701 cut down; US-1702 built the same way)
 
-> **What US-1701 builds (2026-12-25).** One `mapping_rule` table: project-scoped `concat`, `constant` and `expression` rules, with no versions. `mapping.rule_id` links a row to the rule, and the row keeps a copy of the rule's type and text, so search, lineage, impact and exports read it unchanged. Editing a used rule needs the user to confirm the affected mappings and then updates them all; deleting a used rule is blocked. A flow cloned into another project keeps the text but not the link. Versions (US-1703), lookups (US-1702) and global rules (US-1704) below are still planned, not built.
+> **What US-1701 builds (2026-12-25).** One `mapping_rule` table: project-scoped `concat`, `constant` and `expression` rules, with no versions. `mapping.rule_id` links a row to the rule, and the row keeps a copy of the rule's type and text, so search, lineage, impact and exports read it unchanged. Editing a used rule needs the user to confirm the affected mappings and then updates them all; deleting a used rule is blocked. A flow cloned into another project keeps the text but not the link. Versions (US-1703) and global rules (US-1704) below are still planned, not built.
+>
+> **What US-1702 builds (2026-12-25).** A `lookup` is a row of the same table with four more columns instead of `rule_spec` JSON: `reference_dataset_id`, `match_key_field_id` and `return_field_id`, which are foreign keys, and `default_value`. The app writes the rule's text from them (`Ref.Countries by iso2 → name, else Unknown`) and writes it again when the system, dataset or field is renamed. Editing, deleting, linking and cloning work as in US-1701. A field that a lookup reads can't be deleted. Impact reports and "Used in" list the mappings that use the lookup, with the side `lookup`; the lineage diagram doesn't draw lookups.
 
 ## Context
 

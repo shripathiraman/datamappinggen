@@ -16,7 +16,8 @@ class ImpactRow(CustomModel):
     flow_name: str
     source_node: NodeRef
     target_node: NodeRef
-    side: Literal["source", "target"]
+    # "lookup": the reusable lookup that the mapping uses reads the field (US-1702).
+    side: Literal["source", "target", "lookup"]
     field_id: uuid.UUID
     field_path: str
     # US-2207

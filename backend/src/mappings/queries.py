@@ -15,6 +15,7 @@ from src.mappings.models import Mapping, MappingSource
 from src.projects.models import Flow, FlowNode, Project
 from src.questions.constants import UNRESOLVED_STATUS_VALUES
 from src.questions.models import Question
+from src.rules.models import LOOKUP_FIELDS, MappingRule
 
 Pair = tuple[uuid.UUID, uuid.UUID]
 
@@ -140,7 +141,8 @@ async def delete_mappings_between(db: AsyncSession, pairs: set[Pair]) -> None:
 
 
 async def usages_for_fields(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[FieldUsage]:
-    """Every (mapping, side) where one of ``field_ids`` is the target or a source (US-205)."""
+    """Every (mapping, side) where one of ``field_ids`` is the target or a source (US-205), or
+    is read by the reusable lookup that the mapping uses (US-1702)."""
     if not field_ids:
         return []
     src_node, dst_node = aliased(FlowNode), aliased(FlowNode)
@@ -157,7 +159,15 @@ async def usages_for_fields(db: AsyncSession, field_ids: list[uuid.UUID]) -> lis
         MappingSource.field_id,
         literal("source").label("side"),
     ).where(MappingSource.field_id.in_(field_ids))
-    hits = as_target.union_all(as_source).subquery()
+    looked_up = aliased(Field)
+    as_lookup = (
+        select(Mapping.id, looked_up.id, literal("lookup"))
+        .select_from(Mapping)
+        .join(MappingRule, MappingRule.id == Mapping.rule_id)
+        .join(looked_up, looked_up.id.in_(LOOKUP_FIELDS))
+        .where(looked_up.id.in_(field_ids))
+    )
+    hits = as_target.union_all(as_source, as_lookup).subquery()
     rows = await db.execute(
         select(
             hits.c.mapping_id,

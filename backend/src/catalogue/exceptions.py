@@ -100,6 +100,19 @@ class FieldInUse(Conflict):
         }
 
 
+class FieldInLookups(Conflict):
+    """Deletion is blocked while reusable lookups read the field (US-1702)."""
+
+    def __init__(self, lookups: list[tuple[Any, str]]) -> None:
+        super().__init__()
+        n = len(lookups)
+        self.detail = {
+            "message": f"This field is read by {n} reusable lookup{'s' if n != 1 else ''}. "
+            "Change or delete them first.",
+            "lookups": [{"id": str(i), "name": name} for i, name in lookups],
+        }
+
+
 class FieldHasChildren(Conflict):
     """Deletion is blocked while nested fields hang under this one (same rule as datasets)."""
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { fetchImpactReport, impactXlsxUrl, type ImpactKind } from "../api/impact";
-import type { ImpactReport as ImpactReportData } from "../api/types";
+import type { ImpactReport as ImpactReportData, UsageSide } from "../api/types";
 import { SelectField } from "./Field";
 import { datasetFieldUrl, datasetUrl, flowUrl, hopUrl, mappingUrl, projectUrl } from "../routes";
 
@@ -12,6 +12,9 @@ const KIND_LABEL: Record<ImpactKind, string> = {
   dataset: "Dataset",
   flow: "Flow",
 };
+
+const SIDE_LABEL: Record<UsageSide, string> = { source: "Reads from", target: "Writes to", lookup: "Looks up" };
+const toSide = (raw: string | null): UsageSide | "" => (raw && raw in SIDE_LABEL ? (raw as UsageSide) : "");
 
 function formatSubjectTitle(data: ImpactReportData): string {
   if (data.subject_kind === "field") {
@@ -49,10 +52,7 @@ export function ImpactReport({
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
 
-  const [sideFilter, setSideFilter] = useState<"" | "source" | "target">(() => {
-    const raw = searchParams.get("side");
-    return raw === "source" || raw === "target" ? raw : "";
-  });
+  const [sideFilter, setSideFilter] = useState(() => toSide(searchParams.get("side")));
   const [flowFilter, setFlowFilter] = useState(() => searchParams.get("flow") ?? "");
   const [transformFilter, setTransformFilter] = useState(() => searchParams.get("transform") ?? "");
   const [openOnly, setOpenOnly] = useState(() => searchParams.get("open") === "1");
@@ -61,8 +61,7 @@ export function ImpactReport({
   const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
   if (searchKey !== prevSearchKey) {
     setPrevSearchKey(searchKey);
-    const raw = searchParams.get("side");
-    setSideFilter(raw === "source" || raw === "target" ? raw : "");
+    setSideFilter(toSide(searchParams.get("side")));
     setFlowFilter(searchParams.get("flow") ?? "");
     setTransformFilter(searchParams.get("transform") ?? "");
     setOpenOnly(searchParams.get("open") === "1");
@@ -70,7 +69,7 @@ export function ImpactReport({
 
   const updateFilter = useCallback(
     (key: "side" | "flow" | "transform" | "open", value: string) => {
-      if (key === "side") setSideFilter(value === "source" || value === "target" ? value : "");
+      if (key === "side") setSideFilter(toSide(value));
       else if (key === "flow") setFlowFilter(value);
       else if (key === "transform") setTransformFilter(value);
       else setOpenOnly(value === "1");
@@ -220,7 +219,7 @@ export function ImpactReport({
           {data.rows.length > data.mapping_count && (
             <span>
               {" "}
-              ({data.rows.length} rows — some mappings reference this {kind} on both sides)
+              ({data.rows.length} rows — some mappings use this {kind} more than once)
             </span>
           )}
         </p>
@@ -256,8 +255,11 @@ export function ImpactReport({
               onChange={(e) => updateFilter("side", e.target.value)}
             >
               <option value="">All sides</option>
-              <option value="source">Reads from</option>
-              <option value="target">Writes to</option>
+              {Object.entries(SIDE_LABEL).map(([side, label]) => (
+                <option key={side} value={side}>
+                  {label}
+                </option>
+              ))}
             </SelectField>
             <SelectField
               label="Project / Flow"
@@ -346,8 +348,8 @@ export function ImpactReport({
                       <Link className="impact__subtle-link" to={datasetFieldUrl(r.dataset_id, r.field_id, currentReportUrl)}>
                         <code>{r.field_path}</code>
                       </Link>{" "}
-                      <span className={`badge ${r.side === "source" ? "badge--source" : "badge--target"}`}>
-                        {r.side === "source" ? "Reads from" : "Writes to"}
+                      <span className={`badge ${r.side === "target" ? "badge--target" : "badge--source"}`}>
+                        {SIDE_LABEL[r.side]}
                       </span>
                     </td>
                   )}
