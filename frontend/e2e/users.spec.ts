@@ -81,8 +81,9 @@ test("admin resets a password", async ({ page }) => {
   await expect(page.getByRole("status").getByText(`Password reset for ${username}.`)).toBeVisible();
   await page.keyboard.press("Escape");
   await signOut(page);
-  await signIn(page, username, "a-brand-new-password");
-  await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible();
+  // US-905: the reset password is temporary, so it opens only the page that replaces it.
+  await submitLogin(page, username, "a-brand-new-password");
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
 });
 
 test("admin can't deactivate their own account", async ({ page }) => {
@@ -90,4 +91,8 @@ test("admin can't deactivate their own account", async ({ page }) => {
   await page.goto("/users");
   await page.getByRole("button", { name: `Manage ${ADMIN.username}` }).click();
   await expect(page.getByRole("button", { name: "Deactivate user" })).toBeDisabled();
+  // US-905: their own password is changed where the current one is checked.
+  await expect(page.getByRole("button", { name: "Reset password" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Change your own password in My account" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "My account" })).toBeVisible();
 });

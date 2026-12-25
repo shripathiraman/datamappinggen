@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AuthProvider } from "./auth/AuthContext";
 import { RequireAdmin, RequireAuth } from "./auth/guards";
 import { AppShell } from "./components/AppShell";
+import { AccountPage } from "./pages/AccountPage";
 import { CataloguePage } from "./pages/CataloguePage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { LineagePage } from "./pages/LineagePage";
@@ -34,6 +35,7 @@ export function App() {
             }
           >
             <Route index element={<HomePage />} />
+            <Route path="account" element={<AccountPage />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/:projectId" element={<ProjectDetailPage />} />
             <Route path="flows/:flowId" element={<FlowPage />} />

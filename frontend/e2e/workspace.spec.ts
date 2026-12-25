@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { ADMIN, apiCall, signIn, signOut } from "./helpers";
+import { ADMIN, apiCall, createUser, signIn, signOut } from "./helpers";
 
 const VIEWER_PASSWORD = "correct-horse-battery";
 
@@ -64,12 +64,7 @@ test.describe("US-1901: Workspace command center", () => {
   }) => {
     await signIn(page, ADMIN.username, ADMIN.password);
     const uname = `wsviewer_${Date.now()}`;
-    await apiCall(page, "POST", "/users", {
-      username: uname,
-      display_name: "Vera Viewer",
-      role: "viewer",
-      password: VIEWER_PASSWORD,
-    });
+    await createUser(page, { username: uname, name: "Vera Viewer", password: VIEWER_PASSWORD, role: "Viewer" });
     await signOut(page);
 
     await signIn(page, uname, VIEWER_PASSWORD);

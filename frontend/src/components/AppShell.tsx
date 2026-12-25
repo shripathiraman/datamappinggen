@@ -68,9 +68,6 @@ export function AppShell() {
   const railRef = useRef<HTMLElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
-  // A full page load after sign-out drops all in-memory data and the "return to" deep link,
-  // so the next person to sign in on this browser starts clean at the workspace.
-  const handleSignOut = () => void signOut().then(() => window.location.assign("/login"));
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -173,7 +170,7 @@ export function AppShell() {
               </NavLink>
             )}
           </nav>
-          <UserMenu onSignOut={handleSignOut} />
+          <UserMenu onSignOut={() => void signOut()} />
         </div>
       </header>
       <main id="main" className="main" tabIndex={-1}>

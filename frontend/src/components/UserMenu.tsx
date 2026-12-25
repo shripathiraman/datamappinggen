@@ -1,5 +1,6 @@
-import { ChevronsUpDown, CircleUserRound, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { ChevronsUpDown, CircleUserRound, KeyRound, LogOut, Monitor, Moon, Sun } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { Link } from "react-router";
 import { ROLE_LABEL } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { THEME_CHOICES, useThemePref, type ThemePref } from "../theme";
@@ -8,7 +9,7 @@ const THEME_ICON: Record<ThemePref, typeof Sun> = { light: Sun, dark: Moon, syst
 
 /**
  * US-1202: the bottom of the rail is a disclosure button (name, username, role) that opens a small
- * panel with the Theme choice and Sign out. A disclosure + native radios rather than an ARIA menu:
+ * panel with the Theme choice, My account and Sign out. A disclosure + native radios rather than an ARIA menu:
  * radios keep the current theme announced and arrow keys work for free.
  */
 export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
@@ -85,6 +86,10 @@ export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
           })}
         </fieldset>
         <hr className="menu__sep" />
+        <Link to="/account" className="menu__item" onClick={() => setOpen(false)}>
+          <KeyRound aria-hidden size={16} />
+          My account
+        </Link>
         <button type="button" className="menu__item" onClick={onSignOut}>
           <LogOut aria-hidden size={16} />
           Sign out

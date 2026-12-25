@@ -217,7 +217,7 @@ Approved by Shripathi on 2026-12-22 as an epic with user stories. Being built si
 #### Foundation & access (E1)
 - FR-1: The full app starts with `docker compose up` on a laptop with Docker, with no other install.
 - FR-2: Users sign in with username and password; unauthenticated requests to the API return 401.
-- FR-3: Admins create, deactivate and reset users. Three roles in MVP1: `admin`, `editor`, `viewer`. Viewers can browse, search, view lineage and export, and cannot change anything.
+- FR-3: Admins create, deactivate and reset users. Three roles in MVP1: `admin`, `editor`, `viewer`. Viewers can browse, search, view lineage and export, and cannot change anything. Everyone can change their own password, and a password set by an admin must be replaced at the next sign-in (US-905).
 - FR-4: Every record stores created_by, created_at, updated_by, updated_at.
 
 #### Catalogue (E2)

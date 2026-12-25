@@ -347,6 +347,15 @@ As a **user**, I want to sign in with company SSO so that I do not manage anothe
 - Given OIDC settings, when I sign in, then I am redirected to the IdP and back, and a user is created on first login. [UI]
 - Given SSO is on, then local login is disabled except for a break-glass admin. [API]
 
+### US-905 My account: change my own password — P1
+Issue [#313](https://github.com/shripathiraman/datamappinggen/issues/313), milestone MVP3.
+As a **user**, I want to change my own password so that nobody else, including the admin who created my account, knows it.
+- Given I am signed in, when I open "My account" from the user menu, then I see my name, username and role. [UI]
+- Given my current password and a new one of at least 12 characters, when I save, then the new one works, the old one doesn't, and my other sessions end while this one stays. [API][UI]
+- Given my current password is wrong, or the new one is too short or unchanged, then nothing changes and I see why. [API][UI]
+- Given an admin created my account or reset my password, when I next sign in, then I must choose a new password before anything else; until then the API answers 403 to everything except who I am, changing the password and signing out. [API][UI]
+- Given an account from before this change, or the first admin from `.env`, then no change is forced. [API]
+
 ### US-903 Project-level roles — P1
 As a **project owner**, I want to grant viewer, editor or owner per project so that people only change what they own.
 - Given I am a viewer on a project, when I try to edit a mapping, then I get 403. [API]

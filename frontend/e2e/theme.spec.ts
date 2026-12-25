@@ -174,7 +174,9 @@ test.describe("theme", () => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.y).toBeGreaterThanOrEqual(0);
 
-    await page.keyboard.press("Tab"); // radio group is one tab stop, next is Sign out
+    await page.keyboard.press("Tab"); // radio group is one tab stop
+    await expect(userMenu(page).getByRole("link", { name: "My account" })).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(userMenu(page).getByRole("button", { name: "Sign out" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(button).toBeFocused();

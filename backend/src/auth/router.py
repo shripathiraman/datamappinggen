@@ -5,10 +5,10 @@ from fastapi import APIRouter, Cookie, Depends, Response, status
 from src.auth import service
 from src.auth.config import auth_settings
 from src.auth.constants import CSRF_COOKIE, SESSION_COOKIE
-from src.auth.dependencies import CurrentUser, DbSession, current_session
+from src.auth.dependencies import DbSession, SignedInUser, current_session
 from src.auth.exceptions import InvalidCredentials
 from src.auth.models import UserSession
-from src.auth.schemas import LoginRequest, Principal
+from src.auth.schemas import LoginRequest, PasswordChange, Principal
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -49,5 +49,15 @@ async def logout(
 
 
 @router.get("/me", response_model=Principal)
-async def me(user: CurrentUser) -> Principal:
+async def me(user: SignedInUser) -> Principal:
     return user
+
+
+@router.post("/change-password", response_model=Principal)
+async def change_password(
+    body: PasswordChange,
+    session: Annotated[UserSession, Depends(current_session)],
+    db: DbSession,
+) -> Principal:
+    user = await service.change_password(db, session, body.current_password, body.new_password)
+    return Principal.model_validate(user)

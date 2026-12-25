@@ -7,7 +7,11 @@ from tests.conftest import PASSWORD, LoginAs, api_routes
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # Routes every signed-in user may call regardless of role.
-ANY_ROLE = {("POST", "/api/auth/login"), ("POST", "/api/auth/logout")}
+ANY_ROLE = {
+    ("POST", "/api/auth/login"),
+    ("POST", "/api/auth/logout"),
+    ("POST", "/api/auth/change-password"),
+}
 
 
 def write_routes() -> list[tuple[str, str]]:

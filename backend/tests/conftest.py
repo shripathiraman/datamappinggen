@@ -99,6 +99,11 @@ async def login_as(admin: AsyncClient) -> AsyncIterator[LoginAs]:
             },
         )
         assert r.status_code == 201, r.text
+        async with engine.begin() as conn:  # past the temporary-password step (US-905)
+            await conn.execute(
+                text("UPDATE app_user SET must_change_password = false WHERE username = :u"),
+                {"u": username},
+            )
         c = _client()
         clients.append(c)
         return await login(c, username, PASSWORD)

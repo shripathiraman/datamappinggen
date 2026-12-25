@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth import security
 from src.auth.config import auth_settings
 from src.auth.constants import MIN_PASSWORD_LENGTH, Role
+from src.auth.exceptions import SamePassword, WrongCurrentPassword
 from src.auth.models import User, UserSession
 
 log = logging.getLogger(__name__)
@@ -21,7 +22,13 @@ async def get_user_by_username(db: AsyncSession, username: str) -> User | None:
 async def authenticate(db: AsyncSession, username: str, password: str) -> User | None:
     user = await get_user_by_username(db, username)
     ok = await security.verify_password(user.password_hash if user else None, password)
-    if not ok or user is None or not user.is_active:
+    if not ok or user is None:
+        return None
+    # The password may have changed while it was being checked. Locked until the session is
+    # saved, so a password change ends this session too instead of missing it (US-905).
+    checked_hash = user.password_hash
+    await db.refresh(user, with_for_update=True)
+    if user.password_hash != checked_hash or not user.is_active:
         return None
     if security.needs_rehash(user.password_hash):
         user.password_hash = await security.hash_password(password)
@@ -78,6 +85,23 @@ async def end_all_sessions(db: AsyncSession, user_id: object, keep: str | None =
     if keep:
         stmt = stmt.where(UserSession.id != keep)
     await db.execute(stmt)
+
+
+async def change_password(
+    db: AsyncSession, session: UserSession, current_password: str, new_password: str
+) -> User:
+    """US-905: people replace their own password. Their other sessions end, this one stays."""
+    # The lock keeps an admin's reset at the same moment from being overwritten.
+    user = await db.get_one(User, session.user_id, with_for_update=True, populate_existing=True)
+    if not await security.verify_password(user.password_hash, current_password):
+        raise WrongCurrentPassword()
+    if new_password == current_password:
+        raise SamePassword()
+    user.password_hash = await security.hash_password(new_password)
+    user.must_change_password = False
+    await end_all_sessions(db, user.id, keep=session.id)
+    await db.commit()
+    return user
 
 
 async def bootstrap_admin(db: AsyncSession) -> None:

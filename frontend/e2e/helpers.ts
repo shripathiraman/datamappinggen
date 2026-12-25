@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, request, type Page } from "@playwright/test";
 
 export const ADMIN = {
   username: process.env.ADMIN_USERNAME ?? "admin",
@@ -49,15 +49,30 @@ export async function signOut(page: Page) {
 }
 
 export async function createUser(page: Page, opts: { username: string; name: string; password: string; role: "Admin" | "Editor" | "Viewer" }) {
+  const temporary = `temp-${opts.password}`;
   await page.goto("/users");
   await page.getByRole("button", { name: "Add user" }).click();
   const dialog = page.getByRole("dialog", { name: "Add user" });
   await dialog.getByLabel("Username").fill(opts.username);
   await dialog.getByLabel("Full name").fill(opts.name);
-  await dialog.getByLabel("Temporary password").fill(opts.password);
+  await dialog.getByLabel("Temporary password").fill(temporary);
   await dialog.getByRole("radio", { name: new RegExp(`^${opts.role}`) }).check();
   await dialog.getByRole("button", { name: "Add user" }).click();
   await expect(page.getByRole("status").getByText(`Added ${opts.username}.`)).toBeVisible();
+  await replaceTemporaryPassword(page, opts.username, temporary, opts.password);
+}
+
+/** US-905: a new account must replace its temporary password first. Done outside the browser. */
+async function replaceTemporaryPassword(page: Page, username: string, temporary: string, password: string) {
+  const theirs = await request.newContext({ baseURL: new URL(page.url()).origin });
+  await theirs.post("/api/auth/login", { data: { username, password: temporary } });
+  const csrf = (await theirs.storageState()).cookies.find((c) => c.name === "dmg_csrf")?.value ?? "";
+  const res = await theirs.post("/api/auth/change-password", {
+    headers: { "X-CSRF-Token": csrf },
+    data: { current_password: temporary, new_password: password },
+  });
+  expect(res.status()).toBe(200);
+  await theirs.dispose();
 }
 
 export async function addSystem(page: Page, name: string) {
@@ -251,5 +266,6 @@ export function keyRoutes(ids: SeededIds): string[] {
     "/questions",
     "/search?q=customer",
     "/users",
+    "/account",
   ];
 }

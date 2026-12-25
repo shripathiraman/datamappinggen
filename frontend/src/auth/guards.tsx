@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
+import { ChooseNewPasswordPage } from "../pages/ChooseNewPasswordPage";
 import { ForbiddenPage } from "../pages/ForbiddenPage";
 import { useAuth } from "./AuthContext";
 
@@ -8,6 +9,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (loading) return <div className="boot" aria-busy="true" aria-label="Loading" />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (user.must_change_password) return <ChooseNewPasswordPage />;
   return children;
 }
 
