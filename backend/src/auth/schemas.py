@@ -2,13 +2,18 @@ import uuid
 
 from pydantic import Field
 
-from src.auth.constants import Role
+from src.auth.constants import MIN_PASSWORD_LENGTH, Role
 from src.schemas import CustomModel, Name
 
 
 class LoginRequest(CustomModel):
     username: Name = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)  # never stripped
+
+
+class PasswordChange(CustomModel):
+    current_password: str = Field(min_length=1, max_length=256)  # never stripped
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=256)
 
 
 class Principal(CustomModel):
@@ -18,6 +23,7 @@ class Principal(CustomModel):
     username: str
     display_name: str
     role: Role
+    must_change_password: bool = False
 
     @property
     def can_write(self) -> bool:

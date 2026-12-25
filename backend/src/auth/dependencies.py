@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.audit import current_actor_id
 from src.auth import service
 from src.auth.constants import CSRF_HEADER, SAFE_METHODS, SESSION_COOKIE, Role
-from src.auth.exceptions import AdminOnly, CsrfFailed, ReadOnlyRole
+from src.auth.exceptions import AdminOnly, CsrfFailed, PasswordChangeRequired, ReadOnlyRole
 from src.auth.models import UserSession
 from src.auth.schemas import Principal
 from src.database import get_db
@@ -36,7 +36,11 @@ async def _session_and_principal(
         if not hmac.compare_digest(sent, session.csrf_token):
             raise CsrfFailed()
     principal = Principal(
-        id=user.id, username=user.username, display_name=user.display_name, role=Role(user.role)
+        id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+        role=Role(user.role),
+        must_change_password=user.must_change_password,
     )
     current_actor_id.set(principal.id)
     return session, principal
@@ -48,10 +52,21 @@ async def current_session(
     return pair[0]
 
 
-async def current_user(
+async def signed_in_user(
     pair: Annotated[tuple[UserSession, Principal], Depends(_session_and_principal)],
 ) -> Principal:
+    """Also lets in someone who still has a temporary password (US-905). Only for the routes
+    they need to replace it; everything else uses ``current_user``."""
     return pair[1]
+
+
+SignedInUser = Annotated[Principal, Depends(signed_in_user)]
+
+
+async def current_user(user: SignedInUser) -> Principal:
+    if user.must_change_password:
+        raise PasswordChangeRequired()
+    return user
 
 
 CurrentUser = Annotated[Principal, Depends(current_user)]

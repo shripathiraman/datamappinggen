@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from src.auth.models import User
 from src.config import Config
 from src.database import SessionFactory
-from tests.conftest import PASSWORD, LoginAs, login
+from tests.conftest import PASSWORD, LoginAs
 
 
 async def test_password_whitespace_is_kept(admin: AsyncClient, anon: AsyncClient) -> None:
@@ -52,22 +52,6 @@ async def test_concurrent_duplicate_username_is_409_not_500(admin: AsyncClient) 
     codes = sorted(r.status_code for r in results)
     assert codes.count(201) == 1
     assert set(codes) <= {201, 409}
-
-
-async def test_admin_resetting_own_password_stays_signed_in(admin: AsyncClient) -> None:
-    from httpx import ASGITransport
-
-    from src.main import app
-
-    me = (await admin.get("/api/auth/me")).json()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as laptop2:
-        await login(laptop2, "admin", "admin-password-123")
-        r = await admin.post(
-            f"/api/users/{me['id']}/reset-password", json={"password": "my-new-password-1"}
-        )
-        assert r.status_code == 200
-        assert (await admin.get("/api/auth/me")).status_code == 200  # this session kept
-        assert (await laptop2.get("/api/auth/me")).status_code == 401  # others ended
 
 
 async def test_rehash_on_sign_in_does_not_touch_audit_stamps(

@@ -7,6 +7,7 @@ interface AuthState {
   loading: boolean;
   signIn: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  changePassword: (current: string, next: string) => Promise<void>;
   canWrite: boolean;
   isAdmin: boolean;
 }
@@ -30,11 +31,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    try {
-      await api("/auth/logout", { method: "POST" });
-    } finally {
-      setUser(null);
-    }
+    // A full page load drops all in-memory data and the "return to" deep link, so the next person
+    // to sign in on this browser starts clean at the workspace. A failed call (expired session,
+    // server down) still leaves for the login page.
+    await api("/auth/logout", { method: "POST" }).catch(() => undefined);
+    window.location.assign("/login");
+  }, []);
+
+  const changePassword = useCallback(async (current: string, next: string) => {
+    const body = { current_password: current, new_password: next };
+    setUser(await api<Principal>("/auth/change-password", { method: "POST", body }));
   }, []);
 
   const value = useMemo<AuthState>(
@@ -43,10 +49,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       signIn,
       signOut,
+      changePassword,
       canWrite: user?.role === "admin" || user?.role === "editor",
       isAdmin: user?.role === "admin",
     }),
-    [user, loading, signIn, signOut],
+    [user, loading, signIn, signOut, changePassword],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

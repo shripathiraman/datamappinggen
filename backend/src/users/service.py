@@ -10,7 +10,13 @@ from src.auth.constants import Role
 from src.auth.models import User
 from src.auth.schemas import Principal
 from src.auth.service import end_all_sessions, get_user_by_username
-from src.users.exceptions import CannotChangeSelf, LastAdmin, UsernameTaken, UserNotFound
+from src.users.exceptions import (
+    CannotChangeSelf,
+    LastAdmin,
+    UseMyAccount,
+    UsernameTaken,
+    UserNotFound,
+)
 from src.users.schemas import UserCreate, UserOut, UserUpdate
 
 
@@ -48,6 +54,7 @@ async def create_user(db: AsyncSession, data: UserCreate) -> User:
         display_name=data.display_name,
         password_hash=await security.hash_password(data.password),
         role=data.role,
+        must_change_password=True,
     )
     db.add(user)
     try:
@@ -98,13 +105,18 @@ async def update_user(
 
 
 async def reset_password(
-    db: AsyncSession, user_id: uuid.UUID, password: str, keep_session_id: str | None = None
+    db: AsyncSession, actor: Principal, user_id: uuid.UUID, password: str
 ) -> User:
-    """Ends the user's sessions. When admins reset their own password, the session making
-    the request is kept so they aren't silently signed out mid-task."""
-    user = await get_user(db, user_id)
+    """Ends the user's sessions. The password is temporary: an admin knows it (US-905)."""
+    if user_id == actor.id:
+        raise UseMyAccount()
+    # Same lock as change_password, so the later of the two wins as a whole.
+    user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
+    if user is None:
+        raise UserNotFound()
     user.password_hash = await security.hash_password(password)
-    await end_all_sessions(db, user.id, keep=keep_session_id)
+    user.must_change_password = True
+    await end_all_sessions(db, user.id)
     await db.commit()
     await db.refresh(user)
     return user

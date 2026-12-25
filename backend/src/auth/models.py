@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, func
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.audit import AuditMixin
@@ -17,6 +17,8 @@ class User(AuditMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(16))
     is_active: Mapped[bool] = mapped_column(default=True)
+    # US-905: an admin knows this password, so its owner must replace it at the next sign-in.
+    must_change_password: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     __table_args__ = (
         # Usernames are case-insensitive: "Dana" and "dana" are the same person.

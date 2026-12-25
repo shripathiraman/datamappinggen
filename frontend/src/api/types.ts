@@ -5,6 +5,8 @@ export interface Principal {
   username: string;
   display_name: string;
   role: Role;
+  /** US-905: signed in with a temporary password; the API refuses everything until it is replaced. */
+  must_change_password: boolean;
 }
 
 export interface AuditActor {

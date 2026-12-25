@@ -1,5 +1,6 @@
 import { UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { api, ApiError } from "../api/client";
 import { ROLE_HELP, ROLE_LABEL, type Role, type User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -187,7 +188,7 @@ function CreateUserForm({ onCreated }: { onCreated: (u: User) => void }) {
       )}
       <TextField label="Username" name="username" required minLength={2} maxLength={64} pattern="[A-Za-z0-9._\-]+" hint="Letters, digits, dots, dashes or underscores. Not case-sensitive." autoComplete="off" />
       <TextField label="Full name" name="display_name" required maxLength={128} autoComplete="off" />
-      <TextField label="Temporary password" name="password" type="password" required minLength={12} hint="At least 12 characters. Share it with them privately." autoComplete="new-password" />
+      <TextField label="Temporary password" name="password" type="password" required minLength={12} hint="At least 12 characters. Share it with them privately. They choose their own at first sign-in." autoComplete="new-password" />
       <RoleChoice name="new-role" value={role} onChange={setRole} />
       <div className="actions">
         <button type="submit" className="btn btn--primary" disabled={busy}>
@@ -227,7 +228,7 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
     const password = new FormData(form).get("password");
     const ok = await run(
       () => api<User>(`/users/${user.id}/reset-password`, { method: "POST", body: { password } }),
-      isMe ? "Your password was reset. Your other sessions were signed out." : `Password reset for ${user.username}. Their open sessions were signed out.`,
+      `Password reset for ${user.username}. Their open sessions were signed out.`,
     );
     if (ok) form.reset(); // keep what they typed if it failed
   }
@@ -253,14 +254,20 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
         </div>
       </section>
 
-      <form className="stack stack--tight" onSubmit={resetPassword}>
-        <TextField label="New password" name="password" type="password" required minLength={12} hint="At least 12 characters. Signs them out everywhere." autoComplete="new-password" />
-        <div className="actions">
-          <button type="submit" className="btn btn--secondary" disabled={busy}>
-            Reset password
-          </button>
-        </div>
-      </form>
+      {isMe ? (
+        <p>
+          <Link to="/account">Change your own password in My account</Link>
+        </p>
+      ) : (
+        <form className="stack stack--tight" onSubmit={resetPassword}>
+          <TextField label="New password" name="password" type="password" required minLength={12} hint="At least 12 characters. Signs them out everywhere. They choose their own at the next sign-in." autoComplete="new-password" />
+          <div className="actions">
+            <button type="submit" className="btn btn--secondary" disabled={busy}>
+              Reset password
+            </button>
+          </div>
+        </form>
+      )}
 
       <section className="danger" aria-label="Access">
         {user.is_active ? (
