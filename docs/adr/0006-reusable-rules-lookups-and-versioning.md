@@ -4,6 +4,9 @@
 - **Date:** 2026-12-16
 - **Deciders:** Shripathi
 - **Milestone:** MVP2
+- **Amended:** 2026-12-25 (US-1701 cut down)
+
+> **What US-1701 builds (2026-12-25).** One `mapping_rule` table: project-scoped `concat`, `constant` and `expression` rules, with no versions. `mapping.rule_id` links a row to the rule, and the row keeps a copy of the rule's type and text, so search, lineage, impact and exports read it unchanged. Editing a used rule needs the user to confirm the affected mappings and then updates them all; deleting a used rule is blocked. A flow cloned into another project keeps the text but not the link. Versions (US-1703), lookups (US-1702) and global rules (US-1704) below are still planned, not built.
 
 ## Context
 

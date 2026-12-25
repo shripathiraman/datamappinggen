@@ -19,11 +19,13 @@ import {
   type TransformType,
 } from "../api/mappings";
 import { completeness, flowEdges, selectedHop } from "../api/flows";
+import { rulesApi, type Rule } from "../api/rules";
 import type { Flow, FlowNode } from "../api/types";
 import { Dialog, useScrollSelectedIntoView } from "./Dialog";
 import { HopNotes, HopNotesForm } from "./HopNotes";
 import { MappingImport } from "./MappingImport";
 import { RowQuestions } from "./RowQuestions";
+import { LinkedRule, RuleTools } from "./RowRule";
 import { SensitiveBadge } from "./SensitiveBadge";
 import { Tabs } from "./Tabs";
 
@@ -37,6 +39,7 @@ const draft = (targetFieldId: string): Mapping => ({
   source_field_ids: [],
   transform_type: "direct",
   rule: null,
+  reusable_rule: null,
   note: null,
   open_question: false,
   mapped: false,
@@ -44,8 +47,8 @@ const draft = (targetFieldId: string): Mapping => ({
   audit: { created_at: "", created_by: null, updated_at: "", updated_by: null },
 });
 
-const UNMAPPED: RowValue = { source_field_ids: [], transform_type: "direct", rule: null };
-const valueOf = (m: Mapping | undefined): RowValue => (m ? { source_field_ids: m.source_field_ids, transform_type: m.transform_type, rule: m.rule } : UNMAPPED);
+const UNMAPPED: RowValue = { source_field_ids: [], transform_type: "direct", rule: null, reusable_rule: null };
+const valueOf = (m: Mapping | undefined): RowValue => (m ? { source_field_ids: m.source_field_ids, transform_type: m.transform_type, rule: m.rule, reusable_rule: m.reusable_rule } : UNMAPPED);
 /** A direct row with no sources is "not mapped": saving it removes the mapping. */
 const isUnmapped = (v: RowValue) => v.transform_type === "direct" && v.source_field_ids.length === 0;
 /**
@@ -59,7 +62,7 @@ const isEmpty = (m: Mapping) => isUnmapped(valueOf(m)) && !m.note && !m.open_que
 /** A row's change in one save: its value (US-402) and/or its note and flag (US-405). */
 type RowChange = Partial<RowValue> & { note?: string | null; open_question?: boolean };
 const sameValue = (a: RowValue, b: RowValue) =>
-  a.transform_type === b.transform_type && (a.rule ?? "") === (b.rule ?? "") && a.source_field_ids.join() === b.source_field_ids.join();
+  a.transform_type === b.transform_type && a.reusable_rule?.id === b.reusable_rule?.id && (a.rule ?? "") === (b.rule ?? "") && a.source_field_ids.join() === b.source_field_ids.join();
 
 /**
  * US-402: applies one edit to a row. A second source on a direct row turns it into a concat (the
@@ -95,6 +98,7 @@ function applyEdit(current: RowValue, patch: Partial<RowValue>): RowValue {
   ) {
     next.transform_type = "direct";
     next.rule = null;
+    next.reusable_rule = null;
   }
   if (patch.source_field_ids?.length && !patch.transform_type && current.transform_type === "not_needed") {
     next.transform_type = "direct";
@@ -209,6 +213,7 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
           // A relink or move gives a new hop: start clean rather than show stale rows.
           key={`${selected[0].id}:${selected[0].dataset_id}:${selected[1].id}:${selected[1].dataset_id}`}
           flowId={flow.id}
+          projectId={flow.project_id}
           source={selected[0]}
           target={selected[1]}
           canWrite={canWrite}
@@ -224,6 +229,7 @@ export const MappingSection = forwardRef<HTMLHeadingElement, SectionProps>(funct
 
 interface GridProps {
   flowId: string;
+  projectId: string;
   source: FlowNode;
   target: FlowNode;
   canWrite: boolean;
@@ -234,11 +240,14 @@ interface GridProps {
   reload?: number;
 }
 
-function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSaved, reload = 0 }: GridProps) {
+function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCounts, onSaved, reload = 0 }: GridProps) {
   const [hop, setHop] = useState<Hop | null>(null);
   const [suggestions, setSuggestions] = useState<MappingSuggestion[]>([]);
   const [suggestionError, setSuggestionError] = useState<string | null>(null);
   const [applyingSuggestions, setApplyingSuggestions] = useState(false);
+  /** US-1701: the project's reusable rules, for the side panel's picker. */
+  const [rules, setRules] = useState<Rule[]>([]);
+  const [rulesError, setRulesError] = useState<string | null>(null);
   const [mappings, setMappings] = useState<Map<string, Mapping>>(new Map());
   /** US-402: rows edited into a state that can't be saved yet (a concat with no rule). */
   const [drafts, setDrafts] = useState<Map<string, RowValue>>(new Map());
@@ -282,6 +291,18 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
       current = false;
     };
   }, [canWrite, flowId, source.id, target.id, reload, questionReload]);
+
+  useEffect(() => {
+    if (!canWrite) return;
+    let current = true;
+    rulesApi.list(projectId).then(
+      (r) => current && setRules(r),
+      (e) => current && setRulesError(errorText(e)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [canWrite, projectId]);
 
   const rows = useMemo(() => (hop ? treeRows(hop.target_fields) : []), [hop]);
   const sourceLeaves = useMemo(() => treeRows(hop?.source_fields ?? []).filter((r) => !r.hasChildren), [hop]);
@@ -406,7 +427,11 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
       return next;
     });
     try {
-      const rows = [...changed].map(([target_field_id, v]) => ({ target_field_id, ...v }));
+      const rows = [...changed].map(([target_field_id, { reusable_rule, ...v }]) => ({
+        target_field_id,
+        ...v,
+        ...(reusable_rule !== undefined && { rule_id: reusable_rule?.id ?? null }),
+      }));
       const fresh = await hopApi.save(flowId, source.id, target.id, rows);
       const byTarget = new Map(fresh.mappings.map((m) => [m.target_field_id, m]));
       // An older save answering late must not replace what a newer one confirmed.
@@ -737,7 +762,13 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
                     <td>
                       <code title={typeLabel(f)}>{typeLabel(f)}</code>
                     </td>
-                    <td title={value.rule ? `${meta.label}: ${value.rule}` : meta.label}>{meta.label}</td>
+                    {value.reusable_rule ? (
+                      <td title={`${meta.label}, ${value.reusable_rule.name}: ${value.rule}`}>
+                        {meta.label} <span className="tag">{value.reusable_rule.name}</span> <code>{value.rule}</code>
+                      </td>
+                    ) : (
+                      <td title={value.rule ? `${meta.label}: ${value.rule}` : meta.label}>{meta.label}</td>
+                    )}
                     <td className="mapping-grid__source">
                       {NO_SOURCE.has(value.transform_type) ? (
                         <span className="muted">{value.transform_type === "constant" ? "No source: a constant" : "No source: not needed"}</span>
@@ -778,6 +809,10 @@ function HopGrid({ flowId, source, target, canWrite, highlight, onCounts, onSave
           <RowPanel
             key={selectedRow.field.id}
             flowId={flowId}
+            projectId={projectId}
+            rules={rules}
+            rulesError={rulesError}
+            onRuleCreated={(r) => setRules((old) => [...old, r])}
             row={selectedRow}
             hop={hop}
             sourceById={sourceById}
@@ -872,6 +907,10 @@ function RowStatus(props: {
 
 interface PanelProps {
   flowId: string;
+  projectId: string;
+  rules: Rule[];
+  rulesError: string | null;
+  onRuleCreated: (r: Rule) => void;
   row: TreeRow<HopField>;
   hop: Hop;
   sourceById: Map<string, HopField>;
@@ -904,7 +943,7 @@ interface PanelProps {
  * drawer chrome (full height, sticky header, record pager, slide-in motion). Keeping it non-modal
  * lets the grid stay full-width with zero reflow while Arrow keys and direct row clicks keep working.
  */
-function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose, index, total, onStep }: PanelProps) {
+function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose, index, total, onStep }: PanelProps) {
   const f = row.field;
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
@@ -917,6 +956,21 @@ function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending
     el?.focus();
     onFocused();
   }, [focusRequest, f.id, onFocused]);
+
+  // US-1701: linking or detaching replaces the rule's controls, so focus moves to the new ones.
+  const ruleGroup = useRef<HTMLDivElement>(null);
+  const relinked = useRef(false);
+  const linkedId = value.reusable_rule?.id;
+  useEffect(() => {
+    if (!relinked.current) return;
+    relinked.current = false;
+    ruleGroup.current?.querySelector<HTMLElement>("input, button")?.focus();
+  }, [linkedId]);
+  function relink(patch: Partial<RowValue>) {
+    relinked.current = true;
+    onEdit(patch);
+  }
+  const link = (r: Rule) => relink({ reusable_rule: { id: r.id, name: r.name }, transform_type: r.transform_type, rule: r.rule });
 
   return (
     <aside
@@ -988,18 +1042,39 @@ function RowPanel({ flowId, row, hop, sourceById, mapping, value, draft, pending
               name: "Mapping",
               panel: (
                 <div className="stack">
-                  <div className="mapping-panel__group">
+                  <div className="mapping-panel__group" ref={ruleGroup}>
                     <p className="mapping-panel__label">Transformation</p>
-                    <TransformCell
-                      field={f}
-                      value={value}
-                      readOnly={!canWrite}
-                      pending={pending}
-                      legacy={legacy}
-                      onChange={onEdit}
-                      savedRule={mapping?.rule ?? null}
-                      onDiscard={onDiscard}
-                    />
+                    {value.reusable_rule ? (
+                      <LinkedRule path={f.path} value={value} readOnly={!canWrite} pending={pending} onDetach={() => relink({ reusable_rule: null })} onUndo={onDiscard} />
+                    ) : (
+                      <>
+                        <TransformCell
+                          field={f}
+                          value={value}
+                          readOnly={!canWrite}
+                          pending={pending}
+                          legacy={legacy}
+                          onChange={onEdit}
+                          savedRule={mapping?.rule ?? null}
+                          onDiscard={onDiscard}
+                        />
+                        {canWrite && (
+                          <RuleTools
+                            path={f.path}
+                            projectId={projectId}
+                            value={value}
+                            pending={pending !== null}
+                            rules={rules}
+                            onPick={link}
+                            onCreated={(r) => {
+                              onRuleCreated(r);
+                              link(r);
+                            }}
+                          />
+                        )}
+                      </>
+                    )}
+                    {rulesError && <span className="transform-cell__hint">Reusable rules are unavailable: {rulesError}</span>}
                   </div>
                   <div className="mapping-panel__group">
                     <p className="mapping-panel__label">Source fields ({hop.source_node.dataset?.name})</p>

@@ -34,7 +34,12 @@ from src.catalogue.paths import PathError, Segment, parse_path
 from src.catalogue.service import PATH_MAX, path_segment
 from src.imports.fields import RowError, _DatasetFields, check_header, flag
 from src.imports.reader import OnRow, Row, Table, report_row
-from src.imports.templates import BUSINESS_NAME_COLUMN, MAPPINGS, SENSITIVE_COLUMN
+from src.imports.templates import (
+    BUSINESS_NAME_COLUMN,
+    MAPPINGS,
+    REUSABLE_RULE_COLUMN,
+    SENSITIVE_COLUMN,
+)
 from src.mappings.constants import (
     MAX_NOTE_LENGTH,
     MAX_ROWS_PER_SAVE,
@@ -51,6 +56,7 @@ from src.mappings.service import (
     _resolve,
     _sources_of,
     is_mapped,
+    link_problem,
     rule_problem,
     write_hop,
 )
@@ -458,7 +464,10 @@ class MappingImporter:
             else []
         )
         kind, rule = _resolve(row, mapping, source_ids)
-        if problem := rule_problem(kind, rule, len(source_ids)):
+        problem = rule_problem(kind, rule, len(source_ids)) or link_problem(
+            row, mapping, kind, rule
+        )
+        if problem:
             raise RowError(problem[0].upper() + problem[1:])
         note, _ = _annotations(row, mapping)
         has_open = mapping is not None and mapping.id in open_mapping_ids
@@ -522,6 +531,7 @@ def export_rows(hop: HopOut) -> list[dict[str, str]]:
                 "transform_type": m.transform_type.value if m else "",
                 "rule": (m.rule or "") if m else "",
                 "note": (m.note or "") if m else "",
+                REUSABLE_RULE_COLUMN: m.reusable_rule.name if m and m.reusable_rule else "",
                 "open_question": ("yes" if m.open_question else "no") if m else "",
                 BUSINESS_NAME_COLUMN: f.business_name or "",
                 SENSITIVE_COLUMN: "yes"

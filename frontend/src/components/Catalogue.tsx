@@ -36,6 +36,22 @@ export function KindBadge({ icon: Icon, label }: { icon: LucideIcon; label: stri
   );
 }
 
+/** The mappings a change or delete is about. The API lists only the first ones of a long list. */
+export function MappingList({ label, mappings, total }: { label: string; mappings: MappingRef[]; total: number }) {
+  return (
+    <>
+      <ul className="blockers" aria-label={label}>
+        {mappings.map((m) => (
+          <li key={m.id}>
+            {m.flow.project_name} › <strong>{m.flow.name}</strong> → <code>{m.target_path}</code>
+          </li>
+        ))}
+      </ul>
+      {total > mappings.length && <p>…and {total - mappings.length} more</p>}
+    </>
+  );
+}
+
 /**
  * Two-step delete. A 409 from the API lists what still depends on the record (flows or mappings
  * using it, FR-7; a system's datasets; a dataset's or field's fields), so the user sees what to
@@ -63,6 +79,7 @@ export function DeleteSection({
   const [error, setError] = useState<string | null>(null);
   const [blockers, setBlockers] = useState<FlowRef[]>([]);
   const [mappings, setMappings] = useState<MappingRef[]>([]);
+  const [mappingTotal, setMappingTotal] = useState(0);
   const [children, setChildren] = useState<{ label: string; items: NamedRef[]; total?: number } | null>(null);
 
   async function remove() {
@@ -81,6 +98,7 @@ export function DeleteSection({
       const detail: Detail = raw && typeof raw === "object" ? (raw as Detail) : {};
       setBlockers(detail.flows ?? []);
       setMappings(detail.mappings ?? []);
+      setMappingTotal(detail.count ?? 0);
       if (detail.datasets?.length) setChildren({ label: `Datasets of this ${noun}`, items: detail.datasets, total: detail.count });
       else if (detail.fields?.length) setChildren({ label: noun === "field" ? "Nested fields" : `Fields of this ${noun}`, items: detail.fields, total: detail.count });
       setConfirming(false);
@@ -104,15 +122,7 @@ export function DeleteSection({
               ))}
             </ul>
           )}
-          {mappings.length > 0 && (
-            <ul className="blockers" aria-label={`Mappings using this ${noun}`}>
-              {mappings.map((m) => (
-                <li key={m.id}>
-                  {m.flow.project_name} › <strong>{m.flow.name}</strong> → <code>{m.target_path}</code>
-                </li>
-              ))}
-            </ul>
-          )}
+          {mappings.length > 0 && <MappingList label={`Mappings using this ${noun}`} mappings={mappings} total={mappingTotal} />}
           {children && (
             <>
               <ul className="blockers" aria-label={children.label}>

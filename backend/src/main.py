@@ -24,6 +24,7 @@ from src.mappings.router import router as mappings_router
 from src.projects.router import flows_router
 from src.projects.router import router as projects_router
 from src.questions.router import router as questions_router
+from src.rules.router import router as rules_router
 from src.search.router import router as global_search_router
 from src.users.router import router as users_router
 
@@ -75,6 +76,7 @@ for r in (
     projects_router,
     flows_router,
     mappings_router,
+    rules_router,
     questions_router,
     lineage_router,
     impact_router,

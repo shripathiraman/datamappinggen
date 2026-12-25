@@ -8,7 +8,8 @@ import src.connections.models
 import src.imports.models
 import src.mappings.models
 import src.projects.models
-import src.questions.models  # noqa: F401
+import src.questions.models
+import src.rules.models  # noqa: F401
 from alembic import context
 from src.config import settings
 from src.database import Base

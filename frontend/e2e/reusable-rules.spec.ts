@@ -1,0 +1,203 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { ADMIN, apiCall, editRow, settleAnimations, signIn, unique } from "./helpers";
+
+// US-1701 (#173): reusable transformation rules of a project.
+
+interface Seed {
+  projectId: string;
+  flowId: string;
+  hop: string;
+  sources: string[];
+  targets: string[];
+}
+
+async function seed(page: Page): Promise<Seed> {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const name = unique("Rules");
+  const project = await apiCall<{ id: string }>(page, "POST", "/projects", { name });
+  const flow = await apiCall<{ id: string; nodes: { id: string }[] }>(page, "POST", `/projects/${project.id}/flows`, { name: "Load", scenario: 4 });
+  const system = await apiCall<{ id: string }>(page, "POST", "/systems", { name, kind: "database" });
+  const fields: string[][] = [];
+  for (const [i, paths] of [["first_name", "last_name"], ["full_name", "label", "created_by"]].entries()) {
+    const ds = await apiCall<{ id: string }>(page, "POST", `/systems/${system.id}/datasets`, { name: `t${i}`, kind: "table" });
+    fields.push([]);
+    for (const path of paths) fields[i]!.push((await apiCall<{ id: string }>(page, "POST", `/datasets/${ds.id}/fields`, { path, data_type: "TEXT" })).id);
+    await apiCall(page, "PATCH", `/nodes/${flow.nodes[i]!.id}`, { dataset_id: ds.id });
+  }
+  return { projectId: project.id, flowId: flow.id, hop: `/flows/${flow.id}/hops/${flow.nodes[0]!.id}/${flow.nodes[1]!.id}`, sources: fields[0]!, targets: fields[1]! };
+}
+
+const addRule = (page: Page, s: Seed, name = "Full name", transform_type = "concat", rule = "first + ' ' + last") =>
+  apiCall<{ id: string }>(page, "POST", `/projects/${s.projectId}/rules`, { name, transform_type, rule });
+const linkRow = (page: Page, s: Seed, target: string, ruleId: string) =>
+  apiCall(page, "PUT", `${s.hop}/mappings`, { rows: [{ target_field_id: target, source_field_ids: s.sources, rule_id: ruleId }] });
+const panel = (page: Page, path: string) => page.getByRole("complementary", { name: `Edit mapping for ${path}` });
+const gridRow = (page: Page, path: string) => page.getByRole("table", { name: /^Mappings from/ }).locator(`tr[data-path="${path}"]`);
+
+async function noAxeViolations(page: Page) {
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+}
+
+test("US-1701: the Rules Library creates, edits with a confirm, and blocks deleting a used rule", async ({ page }) => {
+  const s = await seed(page);
+  await page.goto(`/projects/${s.projectId}`);
+  const library = page.getByRole("region", { name: "Rules Library" });
+  await expect(library.getByText("No reusable rules yet.")).toBeVisible();
+
+  // AC1: create; a taken name is explained.
+  await library.getByRole("button", { name: "New rule" }).click();
+  let dialog = page.getByRole("dialog", { name: "New rule" });
+  await expect(dialog.getByLabel("Type").getByRole("option")).toHaveText(["Concat", "Constant", "Expression"]);
+  await dialog.getByLabel("Name").fill("Loaded by");
+  await dialog.getByLabel("Type").selectOption("constant");
+  await dialog.getByLabel("Rule", { exact: true }).fill("'ETL'");
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(library.getByText("Saved Loaded by.")).toBeVisible();
+  await expect(library.getByRole("row", { name: /Loaded by Constant 'ETL' 0 mappings/ })).toBeVisible();
+  await library.getByRole("button", { name: "New rule" }).click();
+  await dialog.getByLabel("Name").fill("LOADED BY");
+  await dialog.getByLabel("Rule", { exact: true }).fill("x");
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("This project already has a reusable rule with that name");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.getByRole("button", { name: "Discard" }).click();
+
+  const rule = await addRule(page, s);
+  await linkRow(page, s, s.targets[0]!, rule.id);
+  await page.reload();
+  await expect(library.getByRole("row", { name: /Full name Concat .* 1 mapping / })).toBeVisible();
+  await noAxeViolations(page);
+
+  // AC7: a used rule can't be deleted, and the mappings are listed.
+  await library.getByRole("button", { name: "Edit Full name" }).click();
+  dialog = page.getByRole("dialog", { name: "Full name" });
+  await dialog.getByRole("button", { name: "Delete rule" }).click();
+  await dialog.getByRole("button", { name: "Yes, delete rule" }).click();
+  await expect(dialog.getByRole("list", { name: "Mappings using this rule" }).getByRole("listitem")).toHaveText([/Load → full_name/]);
+
+  // AC6: the affected mappings are listed before anything changes.
+  await dialog.getByLabel("Rule", { exact: true }).fill("last, first");
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(dialog.getByRole("list", { name: "Mappings this changes" }).getByRole("listitem")).toHaveText([/Load → full_name/]);
+  await noAxeViolations(page);
+  const saved = () => apiCall<{ mappings: { rule: string }[] }>(page, "GET", s.hop).then((h) => h.mappings[0]!.rule);
+  expect(await saved()).toBe("first + ' ' + last");
+  await dialog.getByRole("button", { name: "Save and change 1 mapping" }).click();
+  await expect(library.getByText("Saved Full name.")).toBeVisible();
+  expect(await saved()).toBe("last, first");
+
+  // An unused rule goes.
+  await library.getByRole("button", { name: "Edit Loaded by" }).click();
+  dialog = page.getByRole("dialog", { name: "Loaded by" });
+  await dialog.getByRole("button", { name: "Delete rule" }).click();
+  await dialog.getByRole("button", { name: "Yes, delete rule" }).click();
+  await expect(library.getByText("Deleted Loaded by.")).toBeVisible();
+  await expect(library.getByRole("button", { name: "Edit Loaded by" })).toHaveCount(0);
+});
+
+test("US-1701: a long list of affected mappings says how many more there are", async ({ page }) => {
+  const s = await seed(page);
+  await addRule(page, s);
+  const mapping = { id: "m1", target_path: "full_name", flow: { id: "f1", name: "Load", project_id: s.projectId, project_name: "Retail" } };
+  await page.route("**/api/rules/*", (route) => route.fulfill({ status: 409, json: { detail: { message: "This rule is used by 51 mappings.", count: 51, mappings: [mapping] } } }));
+  await page.goto(`/projects/${s.projectId}`);
+  await page.getByRole("button", { name: "Edit Full name" }).click();
+  const dialog = page.getByRole("dialog", { name: "Full name" });
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(dialog.getByText("…and 50 more")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save and change 51 mappings" })).toBeVisible();
+});
+
+test("US-1701: a row's rule is saved for reuse, picked on another row, and detached", async ({ page }) => {
+  const s = await seed(page);
+  await apiCall(page, "PUT", `${s.hop}/mappings`, {
+    rows: [{ target_field_id: s.targets[0], source_field_ids: s.sources, transform_type: "concat", rule: "first + ' ' + last" }],
+  });
+  await addRule(page, s, "Taken", "constant", "'ETL'");
+  await page.goto(`/flows/${s.flowId}`);
+
+  // AC2: save the row's own rule.
+  await editRow(page, "full_name");
+  let edit = panel(page, "full_name");
+  await edit.getByRole("button", { name: "Save as reusable rule" }).click();
+  await edit.getByRole("button", { name: "Cancel" }).click();
+  await edit.getByRole("button", { name: "Save as reusable rule" }).click();
+  const name = edit.getByRole("textbox", { name: "Name of the reusable rule" });
+  await expect(name).toBeFocused();
+  await name.fill("taken");
+  await edit.getByRole("button", { name: "Save rule" }).click();
+  await expect(edit.getByRole("alert")).toHaveText("This project already has a reusable rule with that name");
+  await name.fill("Full name");
+  await edit.getByRole("button", { name: "Save rule" }).click();
+  let linked = edit.getByRole("group", { name: "Reusable rule of full_name" });
+  await expect(linked).toContainText("first + ' ' + last");
+  await expect(linked.getByRole("button", { name: "Detach" })).toBeFocused();
+  // AC5: name and text in the grid. AC8: no editable rule box.
+  await expect(gridRow(page, "full_name").getByRole("cell", { name: "Concat Full name first + ' ' + last" })).toBeVisible();
+  await expect(edit.getByRole("textbox", { name: "Rule for full_name" })).toHaveCount(0);
+  await noAxeViolations(page);
+
+  // AC3: pick it on an unmapped row; it waits for a source, and Undo drops it.
+  await editRow(page, "label");
+  edit = panel(page, "label");
+  const picker = edit.getByRole("combobox", { name: "Reusable rule for label" });
+  await picker.selectOption({ label: "Full name (Concat)" });
+  linked = edit.getByRole("group", { name: "Reusable rule of label" });
+  await expect(linked).toContainText("Not saved: a concat mapping needs at least one source field.");
+  await linked.getByRole("button", { name: "Undo" }).click();
+  await expect(linked).toHaveCount(0);
+  await picker.selectOption({ label: "Full name (Concat)" });
+  await edit.getByRole("combobox", { name: "Source for label" }).fill("first_name");
+  await edit.getByRole("option", { name: /first_name/ }).click();
+  await expect(gridRow(page, "label").locator(".row-status")).toHaveAttribute("data-state", "mapped");
+  await expect(linked).not.toContainText("Not saved");
+
+  // AC8: detach copies the text to the row, which can then differ.
+  await linked.getByRole("button", { name: "Detach" }).click();
+  const text = edit.getByRole("textbox", { name: "Rule for label" });
+  await expect(text).toHaveValue("first + ' ' + last");
+  await expect(text).toBeFocused();
+  await text.fill("mine");
+  await text.press("Enter");
+  await expect(page.getByRole("status").getByText("Saved label as concat.")).toBeVisible();
+
+  // Removing a linked row's last source unmaps it and ends the link.
+  await editRow(page, "full_name");
+  edit = panel(page, "full_name");
+  const source = edit.getByRole("combobox", { name: "Source for full_name" });
+  await source.press("Backspace");
+  await expect(edit.getByRole("list", { name: "Picked sources of full_name" }).getByRole("listitem")).toHaveCount(1);
+  await source.press("Backspace");
+  await expect(edit.getByRole("textbox", { name: "Rule for full_name" })).toBeVisible();
+  await expect.poll(async () => (await apiCall<{ mapping_count: number }[]>(page, "GET", `/projects/${s.projectId}/rules`)).map((r) => r.mapping_count)).toEqual([0, 0]);
+});
+
+test("US-1701: a viewer reads the rules but can't change them", async ({ page }) => {
+  const s = await seed(page);
+  await linkRow(page, s, s.targets[0]!, (await addRule(page, s)).id);
+  await page.route("**/api/auth/me", async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...(await r.json()), role: "viewer" } });
+  });
+  await page.goto(`/projects/${s.projectId}`);
+  const library = page.getByRole("region", { name: "Rules Library" });
+  await expect(library.getByRole("row", { name: /Full name/ })).toBeVisible();
+  await expect(library.getByRole("button")).toHaveCount(0);
+  await page.goto(`/flows/${s.flowId}`);
+  await editRow(page, "full_name");
+  const linked = panel(page, "full_name").getByRole("group", { name: "Reusable rule of full_name" });
+  await expect(linked).toContainText("Full name");
+  await expect(linked.getByRole("button")).toHaveCount(0);
+});
+
+test("US-1701: a failed rules request is explained on both screens", async ({ page }) => {
+  const s = await seed(page);
+  await page.route("**/api/projects/*/rules", (route) => route.fulfill({ status: 503, json: { detail: "Down for a moment" } }));
+  await page.goto(`/projects/${s.projectId}`);
+  await expect(page.getByRole("region", { name: "Rules Library" }).getByRole("alert")).toHaveText("Down for a moment");
+  await page.goto(`/flows/${s.flowId}`);
+  await editRow(page, "label");
+  await expect(panel(page, "label").getByText("Reusable rules are unavailable: Down for a moment")).toBeVisible();
+});

@@ -30,6 +30,7 @@ from src.mappings.schemas import (
     MappingSuggestion,
     MappingWarning,
     OpenQuestion,
+    ReusableRuleRef,
 )
 from src.projects.exceptions import FlowNotFound, NodeNotFound
 from src.projects.hop_notes import write_note
@@ -44,6 +45,7 @@ from src.questions.constants import (
 )
 from src.questions.models import Question
 from src.questions.service import compute_days_open, is_overdue, question_counts_for_mappings
+from src.rules.models import MappingRule
 
 
 async def _hop_nodes(
@@ -114,6 +116,10 @@ async def _mapping_outs(
             sources[mid] = [r[1] for r in group]
     audits = await load_audit_info(db, mappings)
     q_counts = await question_counts_for_mappings(db, [m.id for m in mappings])
+    rules = await db.scalars(
+        select(MappingRule).where(MappingRule.id.in_({m.rule_id for m in mappings if m.rule_id}))
+    )
+    rule_refs = {r.id: ReusableRuleRef.model_validate(r) for r in rules}
     source_by_id = {f.id: f for f in source_fields}
     target_by_id = {f.id: f for f in target_fields}
     source_types = {f.id: _field_type(f) for f in source_fields}
@@ -156,6 +162,7 @@ async def _mapping_outs(
             source_field_ids=sources.get(m.id, []),
             transform_type=m.transform_type,  # type: ignore[arg-type]
             rule=m.rule,
+            reusable_rule=rule_refs.get(m.rule_id) if m.rule_id else None,
             note=m.note,
             open_question=q_counts.get(m.id, (0, 0))[0] > 0,
             open_question_count=q_counts.get(m.id, (0, 0))[0],
@@ -361,6 +368,41 @@ def _resolve(
     return transform_type, _clean(rule)
 
 
+def link_problem(
+    row: MappingRow, mapping: Mapping | None, transform_type: TransformType, rule: str | None
+) -> str | None:
+    """US-1701: a row that uses a reusable rule can't change its type or text without being
+    detached. Clearing the row is fine: that ends the link with it."""
+    if mapping is None or mapping.rule_id is None or "rule_id" in row.model_fields_set:
+        return None
+    if transform_type == TransformType.DIRECT and row.source_field_ids == []:
+        return None
+    if (transform_type, rule) == (mapping.transform_type, mapping.rule):
+        return None
+    return "it uses a reusable rule: detach it before changing its type or rule"
+
+
+async def _use_rules(db: AsyncSession, flow_id: uuid.UUID, rows: list[MappingRow]) -> None:
+    """US-1701: gives the rows that pick a reusable rule its type and text. The rules stay
+    locked until the commit, so an edit of a rule can't miss a row that is being linked."""
+    wanted = {r.rule_id for r in rows if r.rule_id}
+    if not wanted:
+        return
+    found = await db.scalars(
+        select(MappingRule)
+        .join(Flow, Flow.project_id == MappingRule.project_id)
+        .where(Flow.id == flow_id, MappingRule.id.in_(wanted))
+        .with_for_update(read=True, of=MappingRule)
+    )
+    rules = {r.id: r for r in found}
+    if wanted - rules.keys():
+        raise InvalidMapping("That reusable rule isn't in this project. Reload and pick again.")
+    for row in rows:
+        if row.rule_id:
+            row.transform_type = TransformType(rules[row.rule_id].transform_type)
+            row.rule = rules[row.rule_id].rule
+
+
 async def save_hop(
     db: AsyncSession,
     flow_id: uuid.UUID,
@@ -438,11 +480,15 @@ async def write_hop(
             f"{_plural(len(stray), 'source field')} not in node {source.position}'s dataset."
         )
 
+    await _use_rules(db, flow_id, data.rows)
     resolved = {t: _resolve(data_rows[t], existing.get(t), rows[t]) for t in rows}
     problems = [
         f"{target_paths[t]}: {problem}"
         for t, (kind, rule) in resolved.items()
-        if (problem := rule_problem(kind, rule, len(rows[t])))
+        if (
+            problem := rule_problem(kind, rule, len(rows[t]))
+            or link_problem(data_rows[t], existing.get(t), kind, rule)
+        )
     ]
     if problems:
         more = f" (and {_plural(len(problems) - 1, 'more row')})" if len(problems) > 1 else ""
@@ -485,6 +531,10 @@ async def write_hop(
             flag_modified(mapping, "transform_type")  # new sources = an edit: restamp it
         mapping.transform_type = transform_type.value
         mapping.rule = rule
+        if "rule_id" in data_rows[target_field_id].model_fields_set:
+            mapping.rule_id = data_rows[target_field_id].rule_id
+        elif transform_type == TransformType.DIRECT:  # the row was cleared
+            mapping.rule_id = None
         mapping.note = note
         kept.append((mapping, source_ids))
         if wants_question and open_q_count == 0 and question_fallback is not None:

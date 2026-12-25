@@ -47,12 +47,21 @@ class MappingWarning(CustomModel):
     )
 
 
+class ReusableRuleRef(CustomModel):
+    id: uuid.UUID
+    name: str
+
+
 class MappingOut(CustomModel):
     id: uuid.UUID
     target_field_id: uuid.UUID
     source_field_ids: list[uuid.UUID] = Field(description="In the order they were picked")
     transform_type: TransformType
     rule: str | None
+    reusable_rule: ReusableRuleRef | None = Field(
+        description="US-1701: the reusable rule the row uses; its type and rule are then the "
+        "rule's own and can't be edited on the row"
+    )
     note: str | None = Field(description="US-405: a free-text note on the row")
     open_question: bool = Field(
         description="US-405/US-2101: derived read-only flag; true when at least one Open question "
@@ -115,6 +124,12 @@ class MappingRow(CustomModel):
         description="US-402. How the target is derived; required unless the type is direct. "
         "For not_needed (US-403) it is the reason. "
         "Left out: an existing mapping keeps its rule. Blank or null clears it.",
+    )
+    rule_id: uuid.UUID | None = Field(
+        default=None,
+        description="US-1701. A reusable rule of the flow's project: the row takes its type and "
+        "text. Null detaches the row, which keeps the text as its own. Left out: the row keeps "
+        "its link, and changing its type or rule is refused.",
     )
 
     note: str | None = Field(
