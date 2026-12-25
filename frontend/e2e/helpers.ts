@@ -48,7 +48,11 @@ export async function signOut(page: Page) {
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 }
 
-export async function createUser(page: Page, opts: { username: string; name: string; password: string; role: "Admin" | "Editor" | "Viewer" }) {
+/** US-903: the person sees every project, unless `allProjects` is false: then only their own. */
+export async function createUser(
+  page: Page,
+  opts: { username: string; name: string; password: string; role: "Admin" | "Editor" | "Viewer"; allProjects?: boolean },
+) {
   const temporary = `temp-${opts.password}`;
   await page.goto("/users");
   await page.getByRole("button", { name: "Add user" }).click();
@@ -57,6 +61,7 @@ export async function createUser(page: Page, opts: { username: string; name: str
   await dialog.getByLabel("Full name").fill(opts.name);
   await dialog.getByLabel("Temporary password").fill(temporary);
   await dialog.getByRole("radio", { name: new RegExp(`^${opts.role}`) }).check();
+  if (opts.role !== "Admin" && opts.allProjects !== false) await dialog.getByLabel("Access to all projects").check();
   await dialog.getByRole("button", { name: "Add user" }).click();
   await expect(page.getByRole("status").getByText(`Added ${opts.username}.`)).toBeVisible();
   await replaceTemporaryPassword(page, opts.username, temporary, opts.password);
@@ -75,12 +80,22 @@ async function replaceTemporaryPassword(page: Page, username: string, temporary:
   await theirs.dispose();
 }
 
-export async function addSystem(page: Page, name: string) {
+/** Leaves the admin session and signs in as a new Viewer who sees every project. */
+export async function signInAsViewer(page: Page) {
+  const viewer = { username: unique("viewer"), name: "Vera Viewer", password: "viewer-password-1", role: "Viewer" as const };
+  await createUser(page, viewer);
+  await signOut(page);
+  await signIn(page, viewer.username, viewer.password);
+}
+
+/** US-903: `project` is the project it belongs to, by name. Only an admin may leave it out. */
+export async function addSystem(page: Page, name: string, project?: string) {
   await page.goto("/systems");
   await page.getByRole("button", { name: "Add system" }).click();
   const dialog = page.getByRole("dialog", { name: "Add system" });
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByLabel("Kind").selectOption({ label: "Database" });
+  if (project) await dialog.getByLabel("Project").selectOption({ label: project });
   await dialog.getByRole("button", { name: "Add system" }).click();
   await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
 }

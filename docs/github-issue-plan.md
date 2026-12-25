@@ -89,7 +89,7 @@
 | US-803 Export a whole project | E8 Excel export | P1 | MVP1 | [#48](https://github.com/shripathiraman/datamappinggen/issues/48) | Closed |
 | US-901 Deploy on a shared server | E9 Shared deployment & SSO | P0 | MVP2 | — | Not created |
 | US-902 Single sign-on (OIDC) | E9 Shared deployment & SSO | P0 | MVP2 | — | Not created |
-| US-903 Project-level roles | E9 Shared deployment & SSO | P1 | MVP2 | — | Not created |
+| US-903 Project members and project access | E9 Shared deployment & SSO | P1 | MVP3 | — | [#314](https://github.com/shripathiraman/datamappinggen/issues/314) |
 | US-904 Import laptop data into the shared server | E9 Shared deployment & SSO | P1 | MVP2 | — | Not created |
 | US-1001 Mapping history | E10 Change control: versioning & approvals | P1 | MVP2 | — | Not created |
 | US-1002 Review and sign-off | E10 Change control: versioning & approvals | P2 | MVP2 | — | Not created |

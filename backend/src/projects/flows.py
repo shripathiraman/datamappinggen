@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
+from src.access.service import editable, require_editor, use_in_project
 from src.audit import load_audit_info
 from src.catalogue.constants import DatasetKind
 from src.catalogue.exceptions import DatasetNotFound
@@ -148,6 +149,7 @@ async def flow_out(db: AsyncSession, flow: Flow) -> FlowOut:
     return FlowOut(
         **summary.model_dump(),
         project_name=project.name,
+        can_edit=bool(await editable(db, Flow, [flow.id])),
         nodes=nodes,
         branching=flow.branching,
         edges=edges,
@@ -297,6 +299,10 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
     project_id = data.project_id or source.project_id
     if await db.get(Project, project_id) is None:
         raise ProjectNotFound()
+    if project_id != source.project_id:
+        await require_editor(db, "project_id", project_id)
+        used = await db.scalars(select(FlowNode.dataset_id).where(FlowNode.flow_id == source.id))
+        await use_in_project(db, project_id, used)
     name = await _free_name(db, project_id, data.name, source.name)
 
     copy = Flow(
@@ -396,6 +402,7 @@ async def connect_datasets(db: AsyncSession, project_id: uuid.UUID, data: Connec
     target = await db.get(Dataset, data.target_dataset_id)
     if source is None or target is None:
         raise DatasetNotFound()
+    await use_in_project(db, project_id, [source.id, target.id])
     default = f"{source.name} to {target.name}"[:128].rstrip()
     flow = Flow(
         project_id=project_id,

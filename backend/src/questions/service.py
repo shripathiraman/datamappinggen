@@ -7,6 +7,7 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from src.access.service import editable
 from src.audit import AuditActor, load_audit_info
 from src.auth.models import User
 from src.catalogue.exceptions import DatasetNotFound, FieldNotFound
@@ -161,6 +162,7 @@ async def list_all_questions(
         return GlobalQuestionList(questions=[], truncated=False)
 
     base_outs = await _to_outs(db, questions)
+    can_edit = await editable(db, Question, [q.id for q in questions])
 
     # Batch-load the context shown on each row (no filtering here: the query did that).
     mapping_ids = {q.mapping_id for q in questions if q.mapping_id}
@@ -270,6 +272,7 @@ async def list_all_questions(
                 system_name=sys_obj.name if sys_obj else None,
                 dataset_name=ds.name if ds else None,
                 target_path=fld.path if fld else None,
+                can_edit=q.id in can_edit,
             )
         )
 

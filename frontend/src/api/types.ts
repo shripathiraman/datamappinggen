@@ -27,18 +27,36 @@ export interface User {
   display_name: string;
   role: Role;
   is_active: boolean;
+  /** US-903: sees every project without being a member. Admins always do. */
+  all_projects: boolean;
   audit: AuditInfo;
 }
 
-export const ROLE_LABEL: Record<Role, string> = {
+/** US-903: what someone may do in one project. */
+export type ProjectRole = "viewer" | "editor" | "owner";
+
+export const PROJECT_ROLES: ProjectRole[] = ["viewer", "editor", "owner"];
+
+export const PROJECT_ROLE_HELP = "Viewers read and export. Editors also change flows, mappings and systems. Owners also manage the project and its members.";
+
+export interface ProjectMember {
+  user_id: string;
+  username: string;
+  display_name: string;
+  is_active: boolean;
+  role: ProjectRole;
+}
+
+export const ROLE_LABEL: Record<Role | ProjectRole, string> = {
   admin: "Admin",
   editor: "Editor",
   viewer: "Viewer",
+  owner: "Owner",
 };
 
 export const ROLE_HELP: Record<Role, string> = {
-  admin: "Everything editors can do, plus managing users",
-  editor: "Create and change systems, flows and mappings",
+  admin: "Everything, in every project, plus managing users",
+  editor: "Create projects, and change those where they are Editor or Owner",
   viewer: "Browse, search, view lineage and export. No changes",
 };
 
@@ -60,6 +78,9 @@ export interface System {
   kind: SystemKind;
   owner: string | null;
   description: string | null;
+  /** US-903: the projects it belongs to, of those that the user can see. */
+  projects: { id: string; name: string }[];
+  can_edit: boolean;
   audit: AuditInfo;
 }
 
@@ -69,6 +90,10 @@ export interface Project {
   name: string;
   description: string | null;
   flow_count: number;
+  /** US-903: the project's flows, rules and systems. */
+  can_edit: boolean;
+  /** The project itself and its members. */
+  can_manage: boolean;
   audit: AuditInfo;
 }
 
@@ -166,6 +191,7 @@ export interface Dataset {
   kind: DatasetKind;
   physical_name: string | null;
   description: string | null;
+  can_edit: boolean;
   audit: AuditInfo;
 }
 
@@ -400,6 +426,8 @@ export interface FlowEdge {
 
 export interface Flow extends FlowSummary {
   project_name: string;
+  /** US-903 */
+  can_edit: boolean;
   nodes: FlowNode[];
   /** US-1601: true once the flow uses explicit edges; its hops are then exactly `edges`. */
   branching: boolean;

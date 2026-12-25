@@ -3,12 +3,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, errorText } from "../api/client";
 import { FLOW_STATUS_LABEL, type Flow, type FlowSummary, type FlowTemplate, type Project } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
-import { CanWrite } from "../auth/guards";
 import { BackToImpact, useImpactOrigin } from "../components/BackToImpact";
 import { Dialog } from "../components/Dialog";
 import { TextArea, TextField } from "../components/Field";
 import { ChainPreview } from "../components/NodeChain";
+import { ProjectMembers } from "../components/ProjectMembers";
 import { RulesLibrary } from "../components/RulesLibrary";
 import { flowUrl } from "../routes";
 import { scenarioLabel } from "../api/flows";
@@ -23,8 +22,8 @@ export function ProjectDetailPage() {
 }
 
 function ProjectDetail({ projectId }: { projectId: string }) {
-  const { canWrite } = useAuth();
   const [project, setProject] = useState<Project | null>(null);
+  const canWrite = project?.can_edit ?? false;
   const [flows, setFlows] = useState<FlowSummary[] | null>(null);
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -52,6 +51,11 @@ function ProjectDetail({ projectId }: { projectId: string }) {
     };
   }, [projectId]);
 
+  /** US-903: the user changed their own role, so what they may do here did too. */
+  function reloadProject() {
+    api<Project>(`/projects/${projectId}`).then(setProject, () => navigate("/projects"));
+  }
+
   return (
     <div className="page">
       <BackToImpact />
@@ -78,12 +82,12 @@ function ProjectDetail({ projectId }: { projectId: string }) {
               <Download aria-hidden size={18} />
               Export .xlsx
             </a>
-            <CanWrite>
+            {canWrite && (
               <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
                 <Plus aria-hidden size={18} />
                 New flow
               </button>
-            </CanWrite>
+            )}
           </div>
         </header>
       )}
@@ -139,7 +143,8 @@ function ProjectDetail({ projectId }: { projectId: string }) {
         </section>
       )}
 
-      {project && <RulesLibrary projectId={projectId} />}
+      {project && <RulesLibrary projectId={projectId} canWrite={canWrite} />}
+      {project && <ProjectMembers project={project} onMyRoleChanged={reloadProject} />}
 
       <Dialog open={creating} variant="drawer" title="New flow" onClose={() => setCreating(false)}>
         {templates && <NewFlowForm projectId={projectId} templates={templates} onDone={(f) => navigate(flowUrl(f.id), { state: { created: true } })} />}

@@ -28,6 +28,7 @@ from typing import Literal
 from sqlalchemy import String, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access.service import current_access, editable, require_editor, share, unlimited
 from src.catalogue.constants import (
     CASE_INSENSITIVE_KINDS,
     PATH_SEPARATOR,
@@ -336,9 +337,13 @@ class _DatasetFields:
 
 
 class FieldImporter:
-    def __init__(self, db: AsyncSession, create_missing: bool) -> None:
+    def __init__(
+        self, db: AsyncSession, create_missing: bool, project_id: uuid.UUID | None = None
+    ) -> None:
         self.db = db
         self.create_missing = create_missing
+        self.project_id = project_id  # US-903: the project that new systems belong to
+        self.editable: dict[uuid.UUID, bool] = {}
         self.systems: dict[str, System] = {}
         self.datasets: dict[tuple[uuid.UUID, str], Dataset] = {}
         self.fields: dict[uuid.UUID, _DatasetFields] = {}
@@ -356,6 +361,8 @@ class FieldImporter:
 
     async def run(self, table: Table, on_row: OnRow | None = None) -> ImportOutcome:
         check_header(table)
+        if self.project_id:
+            await require_editor(self.db, "project_id", self.project_id)
         results = []
         for done, line in enumerate(table.rows, start=1):
             results.append(await self._row(table.header, line))
@@ -366,14 +373,34 @@ class FieldImporter:
     async def _system(self, name: str) -> System | None:
         key = name.lower()
         if key not in self.systems:
-            # Lowercase both sides in SQL: Python and Postgres disagree on a few letters.
-            found = await self.db.scalar(
-                select(System).where(func.lower(System.name) == func.lower(literal(name, String)))
-            )
+            found = await self._find_system(name)
             if found is None:
                 return None
             self.systems[key] = found
         return self.systems[key]
+
+    async def _check_new_system(self, name: str) -> None:
+        """US-903: a new system needs a project, and its name may be taken by a hidden one."""
+        if self.project_id is None and not current_access.get().is_admin:
+            raise RowError(f'Choose the project that the new system "{name}" belongs to')
+        with unlimited():
+            if await self._find_system(name) is not None:
+                raise RowError(
+                    f'System "{name}" already exists in a project you can\'t see. '
+                    "Ask an admin to share it."
+                )
+
+    async def _check_editable(self, system: System) -> None:
+        if system.id not in self.editable:
+            self.editable[system.id] = bool(await editable(self.db, System, [system.id]))
+        if not self.editable[system.id]:
+            raise RowError(f'You can only read system "{system.name}"')
+
+    async def _find_system(self, name: str) -> System | None:
+        # Lowercase both sides in SQL: Python and Postgres disagree on a few letters.
+        return await self.db.scalar(
+            select(System).where(func.lower(System.name) == func.lower(literal(name, String)))
+        )
 
     async def _dataset(self, system: System, name: str) -> Dataset | None:
         key = (system.id, name.lower())
@@ -430,7 +457,10 @@ class FieldImporter:
             kind = self._require_create(
                 "System", p.system, p.system_kind, SystemKind, "system_kind"
             )
+            await self._check_new_system(p.system)
             system = System(id=uuid.uuid4(), name=p.system, kind=kind)
+        else:
+            await self._check_editable(system)
         dataset = None if new_system else await self._dataset(system, p.dataset)
         new_dataset = dataset is None
         if new_dataset:
@@ -470,6 +500,9 @@ class FieldImporter:
             self.systems_created.append(system.name)
             result.creates_system = True
             await self.db.flush()  # no ORM relationships, so insert parents before children
+            self.editable[system.id] = True
+            if self.project_id:
+                await share(self.db, self.project_id, [system.id])
         if new_dataset:
             self.db.add(dataset)
             self.datasets[(system.id, dataset.name.lower())] = dataset

@@ -8,12 +8,12 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access.service import require_editor
 from src.exceptions import Conflict, NotFound
 from src.imports.mapper import auto_match_headers, missing_required_columns, normalize_header
 from src.imports.models import ImportProfile
 from src.imports.schemas import ImportProfileCreate, ImportProfileUpdate
 from src.imports.templates import TEMPLATES, TemplateKind
-from src.projects.models import Project
 
 
 def match_profile_to_headers(
@@ -98,9 +98,7 @@ async def get_profile(db: AsyncSession, profile_id: uuid.UUID) -> ImportProfile:
 
 
 async def create_profile(db: AsyncSession, data: ImportProfileCreate) -> ImportProfile:
-    project = await db.get(Project, data.project_id)
-    if project is None:
-        raise NotFound("Project not found.")
+    await require_editor(db, "project_id", data.project_id)
     normalized_map = {normalize_header(k): v.strip() for k, v in data.column_map.items()}
     profile = ImportProfile(
         name=data.name.strip(),

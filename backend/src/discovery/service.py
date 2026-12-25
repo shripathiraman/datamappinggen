@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access.service import require_editor, unlimited
 from src.catalogue import service as catalogue_service
 from src.catalogue.constants import DatasetKind
 from src.catalogue.models import Dataset, Field
@@ -130,7 +131,7 @@ async def _fetch_table_columns(
     conn = await connections_service.get_connection(db, connection_id)
     adapter = _adapter_for(conn.engine)
     target_system_id = body.system_id or conn.system_id
-    await catalogue_service.get_system(db, target_system_id)
+    await require_editor(db, "system_id", target_system_id)
     secret = _resolve_password(conn.encrypted_password, body.password)
 
     kinds, columns = await adapter.fetch_columns(
@@ -157,6 +158,12 @@ async def _fetch_table_columns(
 async def _mapped_field_ids(db: AsyncSession, field_ids: list[uuid.UUID]) -> set[uuid.UUID]:
     if not field_ids:
         return set()
+    # US-903: a field that only a hidden project uses must be kept too.
+    with unlimited():
+        return await _used_field_ids(db, field_ids)
+
+
+async def _used_field_ids(db: AsyncSession, field_ids: list[uuid.UUID]) -> set[uuid.UUID]:
     targets = set(
         await db.scalars(
             select(Mapping.target_field_id).where(Mapping.target_field_id.in_(field_ids))

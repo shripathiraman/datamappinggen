@@ -5,9 +5,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access.service import require_editor
 from src.audit import load_audit_info
-from src.catalogue.exceptions import SystemNotFound
-from src.catalogue.models import System
 from src.connections.constants import ConnectionEngine
 from src.connections.crypto import encrypt_secret
 from src.connections.exceptions import ConnectionNameTaken, ConnectionNotFound
@@ -37,13 +36,6 @@ async def to_out(db: AsyncSession, connections: list[DbConnection]) -> list[Conn
     ]
 
 
-async def _require_system(db: AsyncSession, system_id: uuid.UUID) -> System:
-    system = await db.get(System, system_id)
-    if system is None:
-        raise SystemNotFound()
-    return system
-
-
 async def list_connections(
     db: AsyncSession, system_id: uuid.UUID | None = None
 ) -> list[DbConnection]:
@@ -61,7 +53,7 @@ async def get_connection(db: AsyncSession, connection_id: uuid.UUID) -> DbConnec
 
 
 async def create_connection(db: AsyncSession, body: ConnectionCreate) -> DbConnection:
-    await _require_system(db, body.system_id)
+    await require_editor(db, "system_id", body.system_id)
     encrypted_password: str | None = None
     if body.save_password and body.password:
         encrypted_password = encrypt_secret(body.password)

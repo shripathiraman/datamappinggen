@@ -1,8 +1,9 @@
 import { Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { api, errorText } from "../api/client";
+import { errorText } from "../api/client";
 import { MAX_ROWS_SHOWN, fieldImportJobUrl, type FieldImportResult, type FieldImportRow, type ImportJob, type ImportRowStatus } from "../api/imports";
+import { editableProjects } from "../api/projects";
 import type { Project } from "../api/types";
 import { ColumnMapper, type ColumnMapperState } from "./ColumnMapper";
 import { ErrorReportLink } from "./ErrorReportLink";
@@ -95,7 +96,7 @@ export function FieldImport({ inModal = false, onCommittingChange }: Props) {
 
   useEffect(() => {
     let active = true;
-    api<Project[]>("/projects").then(
+    editableProjects().then(
       (list) => active && setProjects(list),
       () => active && setProjects([]),
     );
@@ -123,7 +124,7 @@ export function FieldImport({ inModal = false, onCommittingChange }: Props) {
     if (preview) setSettingStale(false);
     try {
       const options = mapper.isStandard ? undefined : mapper.options;
-      const job = await run(fieldImportJobUrl(preview, createMissing, options), file);
+      const job = await run(fieldImportJobUrl(preview, createMissing, projectId, options), file);
       setJob(job);
       setResult(job.result);
       setStatusFilter("all");
@@ -191,14 +192,17 @@ export function FieldImport({ inModal = false, onCommittingChange }: Props) {
         )}
         {projects.length > 0 && (
           <div className="field">
-            <label htmlFor={projectSelectId}>Project (for import profiles)</label>
+            <label htmlFor={projectSelectId}>Project (for new systems and import profiles)</label>
             <select
               id={projectSelectId}
               data-no-dirty=""
               value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                if (result && !result.committed) setSettingStale(true);
+              }}
             >
-              <option value="">Global profiles only</option>
+              <option value="">None</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}

@@ -3,22 +3,30 @@ from typing import Any
 from src.exceptions import Conflict, DetailedHTTPException, NotFound
 
 
+def _hidden_part(hidden: int) -> str:
+    """US-903: hidden projects can block a delete; say how many uses there are, not where."""
+    return f", {hidden} of them in projects you can't see" if hidden else ""
+
+
 class SystemNotFound(NotFound):
     DETAIL = "System not found"
 
 
 class SystemNameTaken(Conflict):
-    DETAIL = "A system with that name already exists"
+    DETAIL = (
+        "A system with that name already exists. If you can't see it, ask an admin to share it."
+    )
 
 
 class SystemInUse(Conflict):
     """Deletion is blocked while flows map fields of this system's datasets (US-201)."""
 
-    def __init__(self, flows: list[Any]) -> None:
+    def __init__(self, flows: list[Any], hidden: int = 0) -> None:
         super().__init__()
-        n = len(flows)
+        n = len(flows) + hidden
         self.detail = {
-            "message": f"This system is used by {n} flow{'s' if n != 1 else ''}. "
+            "message": f"This system is used by {n} flow{'s' if n != 1 else ''}"
+            f"{_hidden_part(hidden)}. "
             "Remove it from those flows first.",
             "flows": [f.model_dump(mode="json") for f in flows],
         }
@@ -48,11 +56,12 @@ class DatasetNameTaken(Conflict):
 class DatasetInUse(Conflict):
     """Deletion is blocked while flows map this dataset's fields (FR-7)."""
 
-    def __init__(self, flows: list[Any]) -> None:
+    def __init__(self, flows: list[Any], hidden: int = 0) -> None:
         super().__init__()
-        n = len(flows)
+        n = len(flows) + hidden
         self.detail = {
-            "message": f"This dataset is used by {n} flow{'s' if n != 1 else ''}. "
+            "message": f"This dataset is used by {n} flow{'s' if n != 1 else ''}"
+            f"{_hidden_part(hidden)}. "
             "Remove it from those flows first.",
             "flows": [f.model_dump(mode="json") for f in flows],
         }
@@ -90,11 +99,12 @@ class FieldPathTaken(Conflict):
 class FieldInUse(Conflict):
     """Deletion is blocked while mappings use the field (US-203 AC3, FR-7)."""
 
-    def __init__(self, mappings: list[Any]) -> None:
+    def __init__(self, mappings: list[Any], hidden: int = 0) -> None:
         super().__init__()
-        n = len(mappings)
+        n = len(mappings) + hidden
         self.detail = {
-            "message": f"This field is used by {n} mapping{'s' if n != 1 else ''}. "
+            "message": f"This field is used by {n} mapping{'s' if n != 1 else ''}"
+            f"{_hidden_part(hidden)}. "
             "Remove those mappings first.",
             "mappings": [m.model_dump(mode="json") for m in mappings],
         }
@@ -103,11 +113,12 @@ class FieldInUse(Conflict):
 class FieldInLookups(Conflict):
     """Deletion is blocked while reusable lookups read the field (US-1702)."""
 
-    def __init__(self, lookups: list[tuple[Any, str]]) -> None:
+    def __init__(self, lookups: list[tuple[Any, str]], hidden: int = 0) -> None:
         super().__init__()
-        n = len(lookups)
+        n = len(lookups) + hidden
         self.detail = {
-            "message": f"This field is read by {n} reusable lookup{'s' if n != 1 else ''}. "
+            "message": f"This field is read by {n} reusable lookup{'s' if n != 1 else ''}"
+            f"{_hidden_part(hidden)}. "
             "Change or delete them first.",
             "lookups": [{"id": str(i), "name": name} for i, name in lookups],
         }

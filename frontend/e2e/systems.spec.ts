@@ -1,14 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, createUser, signIn, signOut, unique } from "./helpers";
+import { ADMIN, createUser, openNewProject, signIn, signOut, unique } from "./helpers";
 
 const PASSWORD = "correct-horse-battery";
 
-async function addSystem(page: Page, opts: { name: string; kind: string; owner?: string }) {
+async function addSystem(page: Page, opts: { name: string; kind: string; owner?: string; project?: string }) {
   await page.goto("/systems");
   await page.getByRole("button", { name: "Add system" }).click();
   const dialog = page.getByRole("dialog", { name: "Add system" });
   await dialog.getByLabel("Name").fill(opts.name);
   await dialog.getByLabel("Kind").selectOption({ label: opts.kind });
+  if (opts.project) await dialog.getByLabel("Project").selectOption({ label: opts.project });
   if (opts.owner) await dialog.getByLabel("Owner").fill(opts.owner);
   await dialog.getByRole("button", { name: "Add system" }).click();
   return dialog;
@@ -25,7 +26,7 @@ test("US-201: a created system appears in the catalogue with its audit stamp", a
   await expect(row.getByText("Data warehouse")).toBeVisible();
   await expect(row.getByText("Data team")).toBeVisible();
 
-  // Survives a reload: it's in the shared catalogue, not just local state.
+  // Survives a reload: it's in the catalogue, not just local state.
   await page.reload();
   await page.getByRole("button", { name: `Edit ${name}` }).click();
   const history = page.getByRole("dialog", { name }).getByLabel("Record history");
@@ -39,7 +40,7 @@ test("US-201: a duplicate name (any case) shows a validation error", async ({ pa
   await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
 
   const dialog = await addSystem(page, { name: name.toUpperCase(), kind: "API" });
-  await expect(dialog.getByRole("alert")).toHaveText("A system with that name already exists");
+  await expect(dialog.getByRole("alert")).toContainText("A system with that name already exists.");
 });
 
 test("US-201: editor edits and deletes an unused system", async ({ page }) => {
@@ -50,7 +51,7 @@ test("US-201: editor edits and deletes an unused system", async ({ page }) => {
   await signOut(page);
   await signIn(page, username, PASSWORD);
 
-  await addSystem(page, { name, kind: "Database" });
+  await addSystem(page, { name, kind: "Database", project: await openNewProject(page, { signedIn: true }) });
   await page.getByRole("button", { name: `Edit ${name}` }).click();
   const dialog = page.getByRole("dialog", { name });
   await dialog.getByLabel("Owner").fill("Platform team");

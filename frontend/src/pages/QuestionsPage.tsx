@@ -12,7 +12,6 @@ import {
   type QuestionUpdate,
 } from "../api/questions";
 import type { AuditActor, FlowSummary, Project, System } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
 import { buildDrawerPagination, Dialog, useScrollSelectedIntoView } from "../components/Dialog";
 import { OverdueBadge, QuestionStatusTag } from "../components/QuestionBadges";
 import { flowUrl, hopUrl, mappingUrl } from "../routes";
@@ -54,7 +53,6 @@ function targetHref(q: GlobalQuestion): string | null {
  * right-side detail drawer matching the Field/Dataset page pattern.
  */
 export function QuestionsPage() {
-  const { canWrite } = useAuth();
   const [params, setParams] = useSearchParams();
   const [items, setItems] = useState<GlobalQuestion[] | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -378,7 +376,7 @@ export function QuestionsPage() {
             key={selected.id}
             question={selected}
             owners={owners}
-            canWrite={canWrite}
+            canWrite={selected.can_edit}
             onSave={async (patch) => {
               await updateQuestion(selected.id, patch);
             }}

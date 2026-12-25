@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { ADMIN, apiCall, editRow, settleAnimations, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, editRow, settleAnimations, signIn, signInAsViewer, unique } from "./helpers";
 
 // US-2202 (#228): a field's allowed values, shown where the mapping rule is written.
 
@@ -54,10 +54,7 @@ test("US-2202: a viewer reads the allowed values in the field details", async ({
   const d = await apiCall<{ id: string }>(page, "POST", `/systems/${s.id}/datasets`, { name: "cust", kind: "table" });
   await apiCall(page, "POST", `/datasets/${d.id}/fields`, { path: "st_cd", data_type: "INT", allowed_values: "A=Active" });
   await apiCall(page, "POST", `/datasets/${d.id}/fields`, { path: "id", data_type: "INT" });
-  await page.route("**/api/auth/me", async (route) => {
-    const r = await route.fetch();
-    await route.fulfill({ response: r, json: { ...(await r.json()), role: "viewer" } });
-  });
+  await signInAsViewer(page);
   await page.goto(`/datasets/${d.id}`);
   for (const [path, text] of [["st_cd", "A=Active"], ["id", "None"]] as const) {
     await page.getByRole("button", { name: `View ${path}` }).click();

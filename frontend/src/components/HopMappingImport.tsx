@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, errorText } from "../api/client";
 import { flowEdges, flowHops } from "../api/flows";
+import { editableProjects } from "../api/projects";
 import type { Flow, FlowNode, FlowSummary, Project } from "../api/types";
 import { SelectField } from "./Field";
 import { MappingImport } from "./MappingImport";
@@ -38,7 +39,7 @@ export function HopMappingImport({ inModal = false, onCommittingChange }: Props)
 
   useEffect(() => {
     let current = true;
-    api<Project[]>("/projects").then(
+    editableProjects().then(
       (p) => current && setProjects(p),
       (e) => current && setProjectsError(errorText(e)),
     );

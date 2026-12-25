@@ -6,7 +6,7 @@ import { ROLE_HELP, ROLE_LABEL, type Role, type User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AuditStamp } from "../components/AuditStamp";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
-import { TextField } from "../components/Field";
+import { CheckboxField, TextField } from "../components/Field";
 
 const ROLES: Role[] = ["admin", "editor", "viewer"];
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -169,7 +169,7 @@ function CreateUserForm({ onCreated }: { onCreated: (u: User) => void }) {
       onCreated(
         await api<User>("/users", {
           method: "POST",
-          body: { username: f.get("username"), display_name: f.get("display_name"), password: f.get("password"), role },
+          body: { username: f.get("username"), display_name: f.get("display_name"), password: f.get("password"), role, all_projects: f.has("all_projects") },
         }),
       );
     } catch (err) {
@@ -190,6 +190,7 @@ function CreateUserForm({ onCreated }: { onCreated: (u: User) => void }) {
       <TextField label="Full name" name="display_name" required maxLength={128} autoComplete="off" />
       <TextField label="Temporary password" name="password" type="password" required minLength={12} hint="At least 12 characters. Share it with them privately. They choose their own at first sign-in." autoComplete="new-password" />
       <RoleChoice name="new-role" value={role} onChange={setRole} />
+      {role !== "admin" && <CheckboxField label="Access to all projects" name="all_projects" hint="New ones too. Otherwise they see only the projects that they are a member of." />}
       <div className="actions">
         <button type="submit" className="btn btn--primary" disabled={busy}>
           {busy ? "Adding…" : "Add user"}
@@ -252,6 +253,33 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
             Save role
           </button>
         </div>
+      </section>
+
+      <section className="stack stack--tight" aria-label="Projects">
+        <p>
+          {user.role === "admin"
+            ? "Admins see every project."
+            : user.all_projects
+              ? "Sees every project, new ones too."
+              : "Sees only the projects that they are a member of."}
+        </p>
+        {user.role !== "admin" && (
+          <div className="actions">
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={busy}
+              onClick={() =>
+                run(
+                  () => patch({ all_projects: !user.all_projects }),
+                  user.all_projects ? `${user.username} now sees only their own projects.` : `${user.username} now sees every project.`,
+                )
+              }
+            >
+              {user.all_projects ? "Limit to their own projects" : "Give access to all projects"}
+            </button>
+          </div>
+        )}
       </section>
 
       {isMe ? (

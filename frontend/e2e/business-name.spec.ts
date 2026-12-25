@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { ADMIN, apiCall, editRow, settleAnimations, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, editRow, settleAnimations, signIn, signInAsViewer, unique } from "./helpers";
 
 // US-2207 (#239): a field's business name shows wherever people read or search the field.
 
@@ -67,10 +67,7 @@ test("US-2207: a viewer reads the business name in the field details", async ({ 
   const d = await apiCall<{ id: string }>(page, "POST", `/systems/${s.id}/datasets`, { name: "customers", kind: "table" });
   await apiCall(page, "POST", `/datasets/${d.id}/fields`, { path: "eml", data_type: "INT", business_name: "Customer email" });
   await apiCall(page, "POST", `/datasets/${d.id}/fields`, { path: "id", data_type: "INT" });
-  await page.route("**/api/auth/me", async (route) => {
-    const r = await route.fetch();
-    await route.fulfill({ response: r, json: { ...(await r.json()), role: "viewer" } });
-  });
+  await signInAsViewer(page);
   await page.goto(`/datasets/${d.id}`);
   for (const [path, text] of [["eml", "Customer email"], ["id", "None"]] as const) {
     await page.getByRole("button", { name: `View ${path}` }).click();

@@ -16,6 +16,7 @@ class UserCreate(CustomModel):
     display_name: Name = Field(min_length=1, max_length=128)
     password: str = Password
     role: Role
+    all_projects: bool = False  # US-903
 
     @field_validator("username")
     @classmethod
@@ -29,6 +30,7 @@ class UserUpdate(CustomModel):
     display_name: Name | None = Field(default=None, min_length=1, max_length=128)
     role: Role | None = None
     is_active: bool | None = None
+    all_projects: bool | None = None
 
 
 class PasswordReset(CustomModel):
@@ -41,4 +43,5 @@ class UserOut(CustomModel):
     display_name: str
     role: Role
     is_active: bool
+    all_projects: bool
     audit: AuditInfo

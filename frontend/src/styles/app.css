@@ -1356,3 +1356,11 @@ dl.allowed-values > div + div { margin-top: var(--space-2); }
 .cell-meta { font-size: var(--step--1); color: var(--text-2); }
 .cell-nowrap { white-space: nowrap; }
 .btn-link { padding: 0; border: 0; background: none; font: inherit; text-align: start; cursor: pointer; }
+
+/* US-903: one-line form under a list (add a member, share a system). */
+.add-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); }
+.add-row > .field { flex: 1 1 220px; min-inline-size: 0; }
+/* Level with the inputs, below their labels. */
+.add-row > .btn { margin-block-start: 26px; }
+.link-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; justify-items: start; }
+.link-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
