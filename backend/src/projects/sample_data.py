@@ -4,7 +4,7 @@ import uuid
 from dataclasses import dataclass
 from itertools import pairwise
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -15,6 +15,7 @@ from src.projects.constants import SCENARIO_TEMPLATES, NodeType
 from src.projects.models import Flow, FlowNode, Project
 from src.questions.constants import QuestionStatus, QuestionTargetType
 from src.questions.models import Question
+from src.rules.models import LOOKUP_FIELDS, MappingRule
 
 
 @dataclass(frozen=True)
@@ -596,17 +597,22 @@ async def _add_mappings(
             )
 
 
-async def _has_unreferenced_sample_catalogue(db: AsyncSession) -> bool:
-    unreferenced_field = await db.scalar(
-        select(Field.id)
-        .where(
-            Field.is_sample,
-            ~select(Mapping.id).where(Mapping.target_field_id == Field.id).exists(),
-            ~select(MappingSource.mapping_id).where(MappingSource.field_id == Field.id).exists(),
-            ~select(FlowNode.id).where(FlowNode.dataset_id == Field.dataset_id).exists(),
-        )
-        .limit(1)
+def _removable_field() -> ColumnElement[bool]:
+    """A sample field that no mapping, flow node or reusable lookup uses and that holds no
+    nested field."""
+    child_field = aliased(Field)
+    return and_(
+        Field.is_sample,
+        ~select(Mapping.id).where(Mapping.target_field_id == Field.id).exists(),
+        ~select(MappingSource.mapping_id).where(MappingSource.field_id == Field.id).exists(),
+        ~select(FlowNode.id).where(FlowNode.dataset_id == Field.dataset_id).exists(),
+        ~select(MappingRule.id).where(Field.id.in_(LOOKUP_FIELDS)).exists(),
+        ~select(child_field.id).where(child_field.parent_field_id == Field.id).exists(),
     )
+
+
+async def _has_unreferenced_sample_catalogue(db: AsyncSession) -> bool:
+    unreferenced_field = await db.scalar(select(Field.id).where(_removable_field()).limit(1))
     if unreferenced_field is not None:
         return True
     unreferenced_dataset = await db.scalar(
@@ -1044,19 +1050,8 @@ async def remove_samples(db: AsyncSession) -> dict[str, int | bool]:
 
     # Delete unreferenced sample fields bottom-up (leaves first) so nested parents are also removed,
     # while retaining any sample catalogue rows referenced by user-created flows/mappings.
-    child_field = aliased(Field)
     while True:
-        res = await db.execute(
-            delete(Field).where(
-                Field.is_sample,
-                ~select(Mapping.id).where(Mapping.target_field_id == Field.id).exists(),
-                ~select(MappingSource.mapping_id)
-                .where(MappingSource.field_id == Field.id)
-                .exists(),
-                ~select(FlowNode.id).where(FlowNode.dataset_id == Field.dataset_id).exists(),
-                ~select(child_field.id).where(child_field.parent_field_id == Field.id).exists(),
-            )
-        )
+        res = await db.execute(delete(Field).where(_removable_field()))
         await db.flush()
         if not res.rowcount:
             break

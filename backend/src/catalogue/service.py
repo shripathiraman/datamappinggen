@@ -34,6 +34,7 @@ from src.catalogue.exceptions import (
     DatasetNotFound,
     FieldCaseClash,
     FieldHasChildren,
+    FieldInLookups,
     FieldInUse,
     FieldNotFound,
     FieldPathTaken,
@@ -101,12 +102,28 @@ async def _name_taken(db: AsyncSession, name: str, exclude: uuid.UUID | None = N
     return (await db.scalar(stmt)) is not None
 
 
-async def _commit(db: AsyncSession) -> None:
+async def _commit(db: AsyncSession, *, renamed: ColumnElement[bool] | None = None) -> None:
+    """``renamed``: the datasets whose own, system's or fields' names this commit changes. The
+    reusable lookups that read them take the new names (US-1702)."""
     try:
+        await _rewrite_lookups(db, renamed)
         await db.commit()
     except IntegrityError as e:  # same name written concurrently
         await db.rollback()
         raise SystemNameTaken() from e
+
+
+async def _rewrite_lookups(db: AsyncSession, renamed: ColumnElement[bool] | None) -> None:
+    from src.rules.service import rewrite_lookups  # rules depend on the catalogue
+
+    if renamed is not None:
+        await rewrite_lookups(db, renamed)
+
+
+async def _lock_lookups(db: AsyncSession, where: ColumnElement[bool]) -> None:
+    from src.rules.service import lock_lookups  # rules depend on the catalogue
+
+    await lock_lookups(db, where)
 
 
 async def create_system(db: AsyncSession, data: SystemCreate) -> System:
@@ -127,9 +144,12 @@ async def update_system(db: AsyncSession, system_id: uuid.UUID, data: SystemUpda
             changes.pop(required)
     if "name" in changes and await _name_taken(db, changes["name"], exclude=system.id):
         raise SystemNameTaken()
+    renamed = Dataset.system_id == system.id if "name" in changes else None
+    if renamed is not None:
+        await _lock_lookups(db, renamed)
     for key, value in changes.items():
         setattr(system, key, value)
-    await _commit(db)
+    await _commit(db, renamed=renamed)
     await db.refresh(system)
     return system
 
@@ -233,8 +253,9 @@ async def _dataset_name_taken(
     return (await db.scalar(stmt)) is not None
 
 
-async def _commit_dataset(db: AsyncSession) -> None:
+async def _commit_dataset(db: AsyncSession, *, renamed: ColumnElement[bool] | None = None) -> None:
     try:
+        await _rewrite_lookups(db, renamed)
         await db.commit()
     except IntegrityError as e:
         await db.rollback()
@@ -271,9 +292,12 @@ async def update_dataset(db: AsyncSession, dataset_id: uuid.UUID, data: DatasetU
         twins = await _case_twin_pairs(db, dataset.id)
         if twins:
             raise DatasetHasCaseTwins(twins)
+    renamed = Dataset.id == dataset.id if "name" in changes else None
+    if renamed is not None:
+        await _lock_lookups(db, renamed)
     for key, value in changes.items():
         setattr(dataset, key, value)
-    await _commit_dataset(db)
+    await _commit_dataset(db, renamed=renamed)
     await db.refresh(dataset)
     return dataset
 
@@ -395,8 +419,11 @@ async def _path_taken(
     return (await db.scalar(stmt)) is not None
 
 
-async def _commit_field(db: AsyncSession, path: str) -> None:
+async def _commit_field(
+    db: AsyncSession, path: str, *, renamed: ColumnElement[bool] | None = None
+) -> None:
     try:
+        await _rewrite_lookups(db, renamed)
         await db.commit()
     except IntegrityError as e:
         await _raise_for_integrity(db, e, path)
@@ -566,7 +593,9 @@ async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate)
     new_path = build_path(
         parent, changes.get("name", field.name), changes.get("is_array", field.is_array)
     )
-    if new_path != old_path:
+    renamed = Dataset.id == field.dataset_id if new_path != old_path else None
+    if renamed is not None:
+        await _lock_lookups(db, renamed)
         descendants = (
             Field.dataset_id == field.dataset_id,
             Field.path.startswith(old_path + PATH_SEPARATOR, autoescape=True),
@@ -609,7 +638,7 @@ async def update_field(db: AsyncSession, field_id: uuid.UUID, data: FieldUpdate)
         field.path = new_path
     for key, value in changes.items():
         setattr(field, key, value)
-    await _commit_field(db, new_path)
+    await _commit_field(db, new_path, renamed=renamed)
     await db.refresh(field)
     return field
 
@@ -680,20 +709,29 @@ async def _raise_if_field_has_children(db: AsyncSession, field_id: uuid.UUID) ->
         raise FieldHasChildren(count, list(first))
 
 
+async def _raise_if_field_in_lookups(db: AsyncSession, field_id: uuid.UUID) -> None:
+    from src.rules.service import lookups_reading  # rules depend on the catalogue
+
+    if lookups := await lookups_reading(db, field_id):
+        raise FieldInLookups(lookups)
+
+
 async def delete_field(db: AsyncSession, field_id: uuid.UUID) -> None:
     field = await get_field(db, field_id)
     field_id = field.id  # rollback expires the instance; keep the id
     mappings = await mappings_using_field(db, field_id)
     if mappings:
         raise FieldInUse(mappings)
+    await _raise_if_field_in_lookups(db, field_id)
     await _raise_if_field_has_children(db, field_id)
     await db.delete(field)
     try:
         await db.commit()
-    except IntegrityError:  # a nested field or a mapping was added meanwhile; FKs RESTRICT
+    except IntegrityError:  # a nested field, mapping or lookup was added meanwhile: RESTRICT
         await db.rollback()
         if mappings := await mappings_using_field(db, field_id):
             raise FieldInUse(mappings) from None
+        await _raise_if_field_in_lookups(db, field_id)
         await _raise_if_field_has_children(db, field_id)
         raise
 

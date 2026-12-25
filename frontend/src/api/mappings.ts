@@ -50,6 +50,8 @@ export const NO_SOURCE: ReadonlySet<TransformType> = new Set(["constant", "not_n
 export interface RuleRef {
   id: string;
   name: string;
+  /** US-1702: it is a lookup that reads a sensitive field. */
+  sensitive?: boolean;
 }
 
 /** What one grid row holds: its sources, type and rule, saved or not. */

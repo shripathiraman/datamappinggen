@@ -5,6 +5,7 @@ import { api, errorText } from "../api/client";
 import {
   DATASET_KIND_LABEL,
   SYSTEM_KIND_LABEL,
+  USAGE_SIDE_LABEL,
   type FieldUsage,
   type TreeDataset,
   type TreeSystem,
@@ -351,7 +352,7 @@ function UsageSummary({
                       state={linkState}
                     >
                       <span className="cat-ref-item__side">
-                        {u.side === "source" ? "Source" : "Target"}
+                        {USAGE_SIDE_LABEL[u.side]}
                       </span>
                       {showField ? (
                         <code className="cat-ref-item__path">{u.field_path}</code>

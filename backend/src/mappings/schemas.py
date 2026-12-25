@@ -50,6 +50,7 @@ class MappingWarning(CustomModel):
 class ReusableRuleRef(CustomModel):
     id: uuid.UUID
     name: str
+    sensitive: bool = Field(False, description="A lookup that reads a sensitive field (US-1702)")
 
 
 class MappingOut(CustomModel):

@@ -113,7 +113,7 @@
 | US-1602 Dedicated hop transform steps (Join, Filter, Aggregate, Split) | E16 Complex data mapping & branching flows | P0 | Later | [#169](https://github.com/shripathiraman/datamappinggen/issues/169) | Open |
 | US-1603 Field-level Calculate and Rule & Lineage Inspector drawer | E16 Complex data mapping & branching flows | P0 | Later | [#170](https://github.com/shripathiraman/datamappinggen/issues/170) | Open |
 | US-1604 Step-level dependency tracking in Lineage & Impact reports | E16 Complex data mapping & branching flows | P1 | Later | [#171](https://github.com/shripathiraman/datamappinggen/issues/171) | Open |
-| US-1701 Project-scoped reusable transformation rules | E17 Reusable transformation & lookup library | P0 | Later | [#173](https://github.com/shripathiraman/datamappinggen/issues/173) | Open |
+| US-1701 Project-scoped reusable transformation rules | E17 Reusable transformation & lookup library | P0 | Later | [#173](https://github.com/shripathiraman/datamappinggen/issues/173) | Closed |
 | US-1702 Reusable structured lookup definitions | E17 Reusable transformation & lookup library | P0 | Later | [#174](https://github.com/shripathiraman/datamappinggen/issues/174) | Open |
 | US-1703 Rule versioning and non-blocking upgrade notifications | E17 Reusable transformation & lookup library | P1 | Later | [#176](https://github.com/shripathiraman/datamappinggen/issues/176) | Open |
 | US-1704 Promote project rule to Global and dependency delete guards | E17 Reusable transformation & lookup library | P1 | Later | [#177](https://github.com/shripathiraman/datamappinggen/issues/177) | Open |
