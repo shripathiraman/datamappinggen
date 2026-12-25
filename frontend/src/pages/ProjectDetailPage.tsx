@@ -9,6 +9,7 @@ import { BackToImpact, useImpactOrigin } from "../components/BackToImpact";
 import { Dialog } from "../components/Dialog";
 import { TextArea, TextField } from "../components/Field";
 import { ChainPreview } from "../components/NodeChain";
+import { RulesLibrary } from "../components/RulesLibrary";
 import { flowUrl } from "../routes";
 import { scenarioLabel } from "../api/flows";
 
@@ -137,6 +138,8 @@ function ProjectDetail({ projectId }: { projectId: string }) {
           )}
         </section>
       )}
+
+      {project && <RulesLibrary projectId={projectId} />}
 
       <Dialog open={creating} variant="drawer" title="New flow" onClose={() => setCreating(false)}>
         {templates && <NewFlowForm projectId={projectId} templates={templates} onDone={(f) => navigate(flowUrl(f.id), { state: { created: true } })} />}

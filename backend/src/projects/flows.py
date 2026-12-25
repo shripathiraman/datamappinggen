@@ -40,6 +40,7 @@ from src.projects.schemas import (
     HopSummary,
     NodeOut,
 )
+from src.rules.models import MappingRule
 
 
 def templates() -> list[FlowTemplateOut]:
@@ -346,6 +347,15 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
             )
         )
 
+    # US-1701: a reusable rule belongs to one project, so a copy in another project keeps only
+    # its text. The lock keeps a rule edit from missing the copies.
+    same_project = project_id == source.project_id
+    if same_project:
+        await db.execute(
+            select(MappingRule.id)
+            .where(MappingRule.project_id == project_id)
+            .with_for_update(read=True)
+        )
     mapping_ids: dict[uuid.UUID, uuid.UUID] = {}
     for m in await db.scalars(select(Mapping).where(Mapping.flow_id == source.id)):
         mapping_ids[m.id] = uuid.uuid4()
@@ -358,6 +368,7 @@ async def clone_flow(db: AsyncSession, flow_id: uuid.UUID, data: FlowClone) -> F
                 target_field_id=m.target_field_id,
                 transform_type=m.transform_type,
                 rule=m.rule,
+                rule_id=m.rule_id if same_project else None,
                 note=m.note,
                 # US-2107: cloned flows start with no copied review questions.
             )

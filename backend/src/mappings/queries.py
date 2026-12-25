@@ -31,17 +31,18 @@ def _in_pairs(pairs: Iterable[Pair]) -> ColumnElement[bool]:
     return tuple_(Mapping.source_node_id, Mapping.target_node_id).in_(list(pairs))
 
 
-async def mappings_between(db: AsyncSession, pairs: set[Pair]) -> list[MappingRef]:
-    """Mappings whose (source, target) node pair is one of ``pairs``, target path order."""
-    if not pairs:
-        return []
+async def mapping_refs(
+    db: AsyncSession, where: ColumnElement[bool], *, limit: int | None = None
+) -> list[MappingRef]:
+    """The mappings that match ``where``, by target path."""
     rows = await db.execute(
         select(Mapping.id, Field.path, Flow.id, Flow.name, Project.id, Project.name)
         .join(Field, Field.id == Mapping.target_field_id)
         .join(Flow, Flow.id == Mapping.flow_id)
         .join(Project, Project.id == Flow.project_id)
-        .where(_in_pairs(pairs))
+        .where(where)
         .order_by(Field.path, Mapping.id)
+        .limit(limit)
     )
     return [
         MappingRef(
@@ -51,6 +52,11 @@ async def mappings_between(db: AsyncSession, pairs: set[Pair]) -> list[MappingRe
         )
         for mid, path, fid, fname, pid, pname in rows.all()
     ]
+
+
+async def mappings_between(db: AsyncSession, pairs: set[Pair]) -> list[MappingRef]:
+    """Mappings whose (source, target) node pair is one of ``pairs``, target path order."""
+    return await mapping_refs(db, _in_pairs(pairs)) if pairs else []
 
 
 def _is_leaf(field: type[Field] = Field) -> ColumnElement[bool]:

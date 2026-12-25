@@ -46,11 +46,19 @@ export const TRANSFORM_TYPES: { value: TransformType; label: string; placeholder
 /** Types that take no source field: the grid shows a note instead of the source picker. */
 export const NO_SOURCE: ReadonlySet<TransformType> = new Set(["constant", "not_needed"]);
 
+/** US-1701: a reusable rule, as a mapping row names it. */
+export interface RuleRef {
+  id: string;
+  name: string;
+}
+
 /** What one grid row holds: its sources, type and rule, saved or not. */
 export interface RowValue {
   source_field_ids: string[];
   transform_type: TransformType;
   rule: string | null;
+  /** US-1701: the reusable rule the row uses; its type and rule can't be edited on the row. */
+  reusable_rule: RuleRef | null;
 }
 
 /**
@@ -58,7 +66,7 @@ export interface RowValue {
  * half-done row (a concat with no rule yet) instead of sending it to fail. Null when it can be
  * saved; a direct row with no sources is "not mapped", which is fine too.
  */
-export function ruleProblem({ source_field_ids, transform_type, rule }: RowValue): string | null {
+export function ruleProblem({ source_field_ids, transform_type, rule }: Omit<RowValue, "reusable_rule">): string | null {
   const n = source_field_ids.length;
   if (transform_type === "not_needed") {
     if (n) return "a field marked not needed takes no source fields";
@@ -78,6 +86,7 @@ export interface Mapping {
   source_field_ids: string[];
   transform_type: TransformType;
   rule: string | null;
+  reusable_rule: RuleRef | null;
   /** US-405: a free-text note on the row. */
   note: string | null;
   /** US-405/US-2101: derived read-only flag; true when at least one Open question exists. */
@@ -119,6 +128,8 @@ export interface MappingRow {
   transform_type?: TransformType;
   /** Left out: the mapping keeps its rule. Blank or null clears it. */
   rule?: string | null;
+  /** US-1701. A reusable rule to use; null detaches the row. Left out: kept. */
+  rule_id?: string | null;
   /** US-405. Left out: kept. Blank or null clears it. */
   note?: string | null;
   /** US-405. Left out: kept. An unmapped row stays while it has a note or this flag. */

@@ -38,6 +38,11 @@ class Mapping(AuditMixin, Base):
         String(16), default=TransformType.DIRECT.value, server_default=TransformType.DIRECT.value
     )
     rule: Mapped[str | None] = mapped_column(Text)
+    # US-1701: the reusable rule this row uses; ``transform_type`` and ``rule`` are then a copy
+    # of it. Checked at commit, so deleting a project can cascade to both in any order.
+    rule_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("mapping_rule.id", deferrable=True, initially="DEFERRED")
+    )
     # US-405: a free-text note for anyone reading the row. A direct row with no sources is
     # kept while it has a note or any question record (US-2101/US-2108).
     note: Mapped[str | None] = mapped_column(Text)
@@ -54,6 +59,7 @@ class Mapping(AuditMixin, Base):
         Index("mapping_flow_id_idx", flow_id),
         Index("mapping_target_node_id_idx", target_node_id),
         Index("mapping_target_field_id_idx", target_field_id),
+        Index("mapping_rule_id_idx", rule_id),
         CheckConstraint(f"transform_type IN ({_TYPES})", name="transform_type"),
         CheckConstraint("source_node_id <> target_node_id", name="distinct_nodes"),
     )

@@ -567,9 +567,14 @@ Epic issue [#167](https://github.com/shripathiraman/datamappinggen/issues/167).
 ### US-1701 Project-scoped reusable transformation rules — P0
 Issue [#173](https://github.com/shripathiraman/datamappinggen/issues/173).
 As a **BA**, I want to save and reuse standardized transformation rules within my project so that teammates apply consistent business logic without copy-pasting formulas.
-- Given I am in a project, when I open the Rules Library or click "Save as reusable rule" in the Rule & Lineage Inspector, then I can create a named rule (`calculate`, `concat`, `constant`, `expression`, `split`) scoped to that project (`scope = 'project'`). [API][UI]
-- Given a rule exists in Project A, when a BA in Project B opens their rule picker, then Project A's private rule is not shown. [API][UI]
-- Given I attach a reusable rule to a mapping row, then the rule's `rule_version_id` is linked and its summary is shown in the grid and Excel export. [API][UI]
+- Given I am in a project, when I open its Rules Library, then I can create, edit and list named rules of type `concat`, `constant` or `expression` that belong to that project. [API][UI]
+- Given a mapping row is open in the side edit panel, when I click "Save as reusable rule" and give it a name, then the row's rule is saved to the project's library and the row uses it. [API][UI]
+- Given a mapping row is open in the side edit panel, when I pick a saved rule, then the row is linked to that rule. [API][UI]
+- Given a rule exists in Project A, when a BA in Project B opens the Rules Library or the rule picker, then Project A's rule is not shown. [API][UI]
+- Given a row uses a reusable rule, then the rule's name and text are shown in the mapping grid and the Excel export. [API][UI]
+- Given a rule is used by one or more mappings, when I edit it, then the affected mappings are listed and the change is saved only after I confirm. Every linked mapping then shows the new text. [API][UI]
+- Given a rule is used by one or more mappings, when I try to delete it, then the delete is blocked (`409`) and the mappings that use it are listed. A rule that no mapping uses can be deleted. [API][UI]
+- Given a row uses a reusable rule, then its rule text is read-only on the row. When I click "Detach", the text is copied to the row as normal editable text and the link to the rule is removed. [API][UI]
 
 ### US-1702 Reusable structured lookup definitions — P0
 Issue [#174](https://github.com/shripathiraman/datamappinggen/issues/174).

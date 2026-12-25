@@ -36,8 +36,8 @@
 | E19 | Workspace command center & onboarding | MVP2 | 1 | [#192](https://github.com/shripathiraman/datamappinggen/issues/192) | Closed |
 | E20 | Works on any screen | MVP2 | 6 | [#203](https://github.com/shripathiraman/datamappinggen/issues/203) | Closed |
 | E21 | Open questions redesign | MVP2 | 8 | [#210](https://github.com/shripathiraman/datamappinggen/issues/210) | Open |
-| E22 | Capture and lineage gaps | MVP2 | 8 | [#226](https://github.com/shripathiraman/datamappinggen/issues/226) | Open |
-| E23 | Lineage diagram | MVP2 | 11 | [#270](https://github.com/shripathiraman/datamappinggen/issues/270) | Open |
+| E22 | Capture and lineage gaps | MVP2 | 8 | [#226](https://github.com/shripathiraman/datamappinggen/issues/226) | Closed |
+| E23 | Lineage diagram | MVP2 | 11 | [#270](https://github.com/shripathiraman/datamappinggen/issues/270) | Closed |
 
 ## Story issues
 

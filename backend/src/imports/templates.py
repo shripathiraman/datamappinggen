@@ -31,6 +31,7 @@ README_SHEET = "README"
 ERROR_COLUMN = "error"
 SENSITIVE_COLUMN = "sensitive"
 BUSINESS_NAME_COLUMN = "business_name"
+REUSABLE_RULE_COLUMN = "reusable_rule"
 
 
 class TemplateKind(StrEnum):
@@ -201,10 +202,10 @@ MAPPINGS = Template(
             YES_NO,
         ),
     ),
-    # The target's business name, and "yes" when the target or any source holds personal or
-    # sensitive data. Read-only: both live on the catalogue field, so importing them back
-    # changes nothing.
-    export_only=(BUSINESS_NAME_COLUMN, SENSITIVE_COLUMN),
+    # The name of the reusable rule the row uses (US-1701), the target's business name, and "yes"
+    # when the target or any source holds personal or sensitive data. Read-only:
+    # importing them back changes nothing.
+    export_only=(REUSABLE_RULE_COLUMN, BUSINESS_NAME_COLUMN, SENSITIVE_COLUMN),
 )
 
 TEMPLATES: dict[TemplateKind, Template] = {t.kind: t for t in (FIELDS, MAPPINGS)}
