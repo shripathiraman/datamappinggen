@@ -20,10 +20,11 @@ class RuleCreate(CustomModel):
 
 
 class RuleUpdate(CustomModel):
-    """The type can't change: the mappings that use the rule have sources that fit it."""
+    """What is left out stays. The type can't change: the mappings that use the rule have
+    sources that fit it."""
 
-    name: RuleName
-    rule: RuleText
+    name: RuleName | None = None
+    rule: RuleText | None = None
 
 
 class RuleOut(CustomModel):

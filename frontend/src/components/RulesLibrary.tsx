@@ -123,7 +123,12 @@ function RuleForm({ projectId, rule, onDone }: { projectId: string; rule: Rule |
     try {
       onDone(
         rule
-          ? await rulesApi.update(rule.id, body, affected && affected.count)
+          ? // Only what changed, so a rename can't put back a text that someone else has edited.
+            await rulesApi.update(
+              rule.id,
+              { ...(body.name !== rule.name && { name: body.name }), ...(body.rule !== rule.rule && { rule: body.rule }) },
+              affected && affected.count,
+            )
           : await rulesApi.create(projectId, { ...body, transform_type: f.get("transform_type") as TransformType }),
       );
     } catch (err) {

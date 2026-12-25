@@ -73,6 +73,11 @@ const sameValue = (a: RowValue, b: RowValue) =>
  */
 function applyEdit(current: RowValue, patch: Partial<RowValue>): RowValue {
   const next = { ...current, ...patch };
+  if (patch.reusable_rule) {
+    // US-1701: the row takes the rule as it is.
+    if (NO_SOURCE.has(next.transform_type)) next.source_field_ids = [];
+    return next;
+  }
   if (
     patch.transform_type === "not_needed" &&
     current.transform_type !== "not_needed" &&
@@ -385,6 +390,12 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
     void save(new Map([[field.id, next]]), done);
   }
 
+  /** The current `edit`, for an answer that arrives after the row changed (US-1701). */
+  const latestEdit = useRef(edit);
+  useEffect(() => {
+    latestEdit.current = edit;
+  });
+
   /**
    * US-405: sets a row's note or open-question flag. Its sources, type and rule stay as saved
    * (a half-done draft keeps waiting); an unmapped row is kept while it has either one.
@@ -427,11 +438,16 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
       return next;
     });
     try {
-      const rows = [...changed].map(([target_field_id, { reusable_rule, ...v }]) => ({
-        target_field_id,
-        ...v,
-        ...(reusable_rule !== undefined && { rule_id: reusable_rule?.id ?? null }),
-      }));
+      const rows = [...changed].map(([target_field_id, { reusable_rule, ...v }]) => {
+        // US-1701: the link is sent only when this edit changes it, and a linked row sends just
+        // its sources, so an old copy here can't undo a link or a text changed by someone else.
+        const id = reusable_rule?.id;
+        const known = [confirmed.current.get(target_field_id), mappings.get(target_field_id)];
+        if (reusable_rule === undefined || known.every((m) => m?.reusable_rule?.id === id)) {
+          return { target_field_id, ...(id ? { source_field_ids: v.source_field_ids } : v) };
+        }
+        return { target_field_id, ...v, rule_id: id ?? null };
+      });
       const fresh = await hopApi.save(flowId, source.id, target.id, rows);
       const byTarget = new Map(fresh.mappings.map((m) => [m.target_field_id, m]));
       // An older save answering late must not replace what a newer one confirmed.
@@ -825,7 +841,7 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
             error={rowErrors.get(selectedRow.field.id) ?? null}
             focusRequest={focusRequest}
             onFocused={() => setFocusRequest(null)}
-            onEdit={(patch) => edit(selectedRow.field, patch)}
+            onEdit={(patch) => latestEdit.current(selectedRow.field, patch)}
             onAnnotate={(patch) => annotate(selectedRow.field, patch)}
             onQuestionChanged={() => {
               setQuestionReload((n) => n + 1);
@@ -964,7 +980,7 @@ function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, ho
   useEffect(() => {
     if (!relinked.current) return;
     relinked.current = false;
-    ruleGroup.current?.querySelector<HTMLElement>("input, button")?.focus();
+    ruleGroup.current?.querySelector<HTMLElement>("textarea, button")?.focus();
   }, [linkedId]);
   function relink(patch: Partial<RowValue>) {
     relinked.current = true;
@@ -1371,7 +1387,7 @@ interface TransformProps {
 /** US-402: the transformation type and its rule. The rule is saved on Enter or when it loses focus. */
 function TransformCell({ field, value, readOnly, pending, legacy, onChange, savedRule, onDiscard }: TransformProps) {
   const id = useId();
-  const ruleRef = useRef<HTMLInputElement>(null);
+  const ruleRef = useRef<HTMLTextAreaElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
   /** Esc dropped the typed text: the blur that follows must not save it. */
   const cancelled = useRef(false);
@@ -1414,9 +1430,9 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
           </option>
         ))}
       </select>
-      <input
+      <textarea
         ref={ruleRef}
-        type="text"
+        rows={1}
         className="transform-cell__rule-input"
         aria-label={`Rule for ${field.path}`}
         aria-describedby={pending || legacy ? hintId : undefined}

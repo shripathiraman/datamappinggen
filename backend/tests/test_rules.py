@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 
 from src.database import SessionFactory
+from src.mappings.models import Mapping
 from src.mappings.schemas import HopSave, MappingRow
 from src.mappings.service import write_hop
 from src.rules.models import MappingRule
@@ -215,6 +216,23 @@ async def test_deleting_the_project_deletes_its_used_rules(admin: AsyncClient) -
     assert r.status_code == 204, r.text
     async with SessionFactory() as db:
         assert (await db.scalars(select(MappingRule))).all() == []
+
+
+async def test_edit_spares_a_row_being_detached(admin: AsyncClient) -> None:
+    """A row detached while the edit waits keeps its own text."""
+    c, rule, mapping = await linked(admin)
+    async with SessionFactory() as db:
+        row = await db.get(Mapping, uuid.UUID(mapping["id"]))
+        assert row is not None
+        row.rule_id, row.rule = None, "mine"
+        await db.flush()
+        edit = asyncio.create_task(admin.patch(f"/api/rules/{rule['id']}", json={"rule": "new"}))
+        await asyncio.sleep(0.3)
+        assert not edit.done()
+        await db.commit()
+    r = await edit
+    assert (r.status_code, r.json()["name"], r.json()["rule"]) == (200, "Full name", "new")
+    assert (await mapping_of(admin, c))["rule"] == "mine"
 
 
 @pytest.mark.parametrize("confirm", [None, 1])

@@ -66,7 +66,7 @@ test("US-1701: the Rules Library creates, edits with a confirm, and blocks delet
 
   const rule = await addRule(page, s);
   await linkRow(page, s, s.targets[0]!, rule.id);
-  await page.reload();
+  await page.goto(`/projects/${s.projectId}`);
   await expect(library.getByRole("row", { name: /Full name Concat .* 1 mapping / })).toBeVisible();
   await noAxeViolations(page);
 
@@ -144,11 +144,13 @@ test("US-1701: a row's rule is saved for reuse, picked on another row, and detac
   edit = panel(page, "label");
   const picker = edit.getByRole("combobox", { name: "Reusable rule for label" });
   await picker.selectOption({ label: "Full name (Concat)" });
+  await edit.getByRole("button", { name: "Use rule" }).click();
   linked = edit.getByRole("group", { name: "Reusable rule of label" });
   await expect(linked).toContainText("Not saved: a concat mapping needs at least one source field.");
   await linked.getByRole("button", { name: "Undo" }).click();
   await expect(linked).toHaveCount(0);
   await picker.selectOption({ label: "Full name (Concat)" });
+  await edit.getByRole("button", { name: "Use rule" }).click();
   await edit.getByRole("combobox", { name: "Source for label" }).fill("first_name");
   await edit.getByRole("option", { name: /first_name/ }).click();
   await expect(gridRow(page, "label").locator(".row-status")).toHaveAttribute("data-state", "mapped");
@@ -172,6 +174,79 @@ test("US-1701: a row's rule is saved for reuse, picked on another row, and detac
   await source.press("Backspace");
   await expect(edit.getByRole("textbox", { name: "Rule for full_name" })).toBeVisible();
   await expect.poll(async () => (await apiCall<{ mapping_count: number }[]>(page, "GET", `/projects/${s.projectId}/rules`)).map((r) => r.mapping_count)).toEqual([0, 0]);
+});
+
+test("US-1701: linking keeps the row's latest sources and takes the rule as it is", async ({ page }) => {
+  const s = await seed(page);
+  await addRule(page, s, "Unknown", "constant", "N/A");
+  await apiCall(page, "PUT", `${s.hop}/mappings`, {
+    rows: [
+      { target_field_id: s.targets[0], source_field_ids: [s.sources[0]], transform_type: "concat", rule: "a\nb" },
+      { target_field_id: s.targets[1], source_field_ids: [], transform_type: "not_needed", rule: "N/A" },
+    ],
+  });
+  await page.goto(`/flows/${s.flowId}`);
+
+  // A source picked while the rule is still being created is kept.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/projects/*/rules", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await editRow(page, "full_name");
+  let edit = panel(page, "full_name");
+  await edit.getByRole("button", { name: "Save as reusable rule" }).click();
+  await edit.getByRole("textbox", { name: "Name of the reusable rule" }).fill("Two lines");
+  await edit.getByRole("button", { name: "Save rule" }).click();
+  await expect(edit.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await edit.getByRole("combobox", { name: "Source for full_name" }).fill("last_name");
+  await edit.getByRole("option", { name: /last_name/ }).click();
+  release();
+  await expect(edit.getByRole("group", { name: "Reusable rule of full_name" })).toBeVisible();
+  const row = async (i: number) => {
+    const hop = await apiCall<{ mappings: { target_field_id: string; source_field_ids: string[]; rule: string; reusable_rule: { name: string } | null }[] }>(page, "GET", s.hop);
+    return hop.mappings.find((m) => m.target_field_id === s.targets[i]);
+  };
+  await expect.poll(() => row(0)).toMatchObject({ source_field_ids: s.sources, reusable_rule: { name: "Two lines" } });
+
+  // Detached, the text keeps its line break when it is edited.
+  await edit.getByRole("button", { name: "Detach" }).click();
+  await edit.getByRole("textbox", { name: "Rule for full_name" }).press("End");
+  await edit.getByRole("textbox", { name: "Rule for full_name" }).fill("a\nc");
+  await edit.getByRole("textbox", { name: "Rule for full_name" }).press("Enter");
+  await expect.poll(() => row(0)).toMatchObject({ rule: "a\nc", reusable_rule: null });
+
+  // The rule's text equals the "not needed" reason: it is still the rule's text.
+  await editRow(page, "label");
+  edit = panel(page, "label");
+  await edit.getByRole("combobox", { name: "Reusable rule for label" }).selectOption({ label: "Unknown (Constant)" });
+  await edit.getByRole("button", { name: "Use rule" }).click();
+  await expect.poll(() => row(1)).toMatchObject({ rule: "N/A", reusable_rule: { name: "Unknown" } });
+});
+
+test("US-1701: an old copy of the screen can't undo someone else's change", async ({ page }) => {
+  const s = await seed(page);
+  const rule = await addRule(page, s);
+  await apiCall(page, "PUT", `${s.hop}/mappings`, { rows: [{ target_field_id: s.targets[0], source_field_ids: [s.sources[0]], rule_id: rule.id }] });
+  await page.goto(`/flows/${s.flowId}`);
+  await editRow(page, "full_name");
+  const edit = panel(page, "full_name");
+  await expect(edit.getByRole("group", { name: "Reusable rule of full_name" })).toBeVisible();
+  // Meanwhile someone detaches the row and writes their own text.
+  await apiCall(page, "PUT", `${s.hop}/mappings`, { rows: [{ target_field_id: s.targets[0], rule_id: null, rule: "mine" }] });
+  await edit.getByRole("combobox", { name: "Source for full_name" }).fill("last_name");
+  await edit.getByRole("option", { name: /last_name/ }).click();
+  await expect(edit.getByRole("textbox", { name: "Rule for full_name" })).toHaveValue("mine");
+
+  // A rename in the library leaves a text that changed since the page loaded.
+  await page.goto(`/projects/${s.projectId}`);
+  await page.getByRole("button", { name: "Edit Full name" }).click();
+  await apiCall(page, "PATCH", `/rules/${rule.id}`, { rule: "theirs" });
+  const dialog = page.getByRole("dialog", { name: "Full name" });
+  await dialog.getByLabel("Name").fill("Whole name");
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByRole("row", { name: /Whole name Concat theirs/ })).toBeVisible();
 });
 
 test("US-1701: a viewer reads the rules but can't change them", async ({ page }) => {

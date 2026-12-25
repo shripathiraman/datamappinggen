@@ -65,14 +65,16 @@ async def create_rule(db: AsyncSession, project_id: uuid.UUID, data: RuleCreate)
     return rule
 
 
-async def _locked(db: AsyncSession, rule_id: uuid.UUID) -> tuple[MappingRule, int]:
-    """The rule and how many mappings use it. The lock makes a save that links the rule
-    (``mappings.service``) wait, so the count stays true until the commit."""
+async def _locked(db: AsyncSession, rule_id: uuid.UUID) -> tuple[MappingRule, list[Mapping]]:
+    """The rule and the mappings that use it, all locked until the commit: a save that links
+    the rule waits for the rule, one that changes or detaches a linked row for that row."""
     rule = await db.scalar(select(MappingRule).where(MappingRule.id == rule_id).with_for_update())
     if rule is None:
         raise RuleNotFound()
-    count = await db.scalar(select(func.count()).where(Mapping.rule_id == rule_id))
-    return rule, count or 0
+    mappings = await db.scalars(
+        select(Mapping).where(Mapping.rule_id == rule_id).order_by(Mapping.id).with_for_update()
+    )
+    return rule, list(mappings)
 
 
 async def _in_use(db: AsyncSession, rule_id: uuid.UUID, count: int, advice: str) -> RuleInUse:
@@ -84,21 +86,23 @@ async def _in_use(db: AsyncSession, rule_id: uuid.UUID, count: int, advice: str)
 async def update_rule(
     db: AsyncSession, rule_id: uuid.UUID, data: RuleUpdate, *, confirm: int | None
 ) -> MappingRule:
-    rule, count = await _locked(db, rule_id)
-    if count and confirm != count:
-        raise await _in_use(db, rule_id, count, "Saving changes all of them. Confirm to go ahead.")
-    rule.name, rule.rule = data.name, data.rule
+    rule, mappings = await _locked(db, rule_id)
+    if mappings and confirm != len(mappings):
+        advice = "Saving changes all of them. Confirm to go ahead."
+        raise await _in_use(db, rule_id, len(mappings), advice)
+    for key, value in data.model_dump(exclude_none=True).items():
+        setattr(rule, key, value)
+    for mapping in mappings:
+        mapping.rule = rule.rule
     await _flush(db)
-    for mapping in await db.scalars(select(Mapping).where(Mapping.rule_id == rule_id)):
-        mapping.rule = data.rule
     await db.commit()
     await db.refresh(rule)
     return rule
 
 
 async def delete_rule(db: AsyncSession, rule_id: uuid.UUID) -> None:
-    rule, count = await _locked(db, rule_id)
-    if count:
-        raise await _in_use(db, rule_id, count, "Detach it from them first.")
+    rule, mappings = await _locked(db, rule_id)
+    if mappings:
+        raise await _in_use(db, rule_id, len(mappings), "Detach it from them first.")
     await db.delete(rule)
     await db.commit()

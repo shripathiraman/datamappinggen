@@ -20,6 +20,6 @@ export const rulesApi = {
   list: (projectId: string) => api<Rule[]>(`/projects/${projectId}/rules`),
   create: (projectId: string, body: Pick<Rule, "name" | "transform_type" | "rule">) => api<Rule>(`/projects/${projectId}/rules`, { method: "POST", body }),
   /** `confirm` is how many mappings the user agreed to change with the rule. */
-  update: (id: string, body: Pick<Rule, "name" | "rule">, confirm: number | null) =>
+  update: (id: string, body: Partial<Pick<Rule, "name" | "rule">>, confirm: number | null) =>
     api<Rule>(`/rules/${id}${confirm === null ? "" : `?confirm=${confirm}`}`, { method: "PATCH", body }),
 };

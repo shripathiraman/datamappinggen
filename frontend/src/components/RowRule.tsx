@@ -56,6 +56,7 @@ export function RuleTools({ path, projectId, value, pending, rules, onPick, onCr
   onPick: (r: Rule) => void;
   onCreated: (r: Rule) => void;
 }) {
+  const [picked, setPicked] = useState("");
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,21 +77,20 @@ export function RuleTools({ path, projectId, value, pending, rules, onPick, onCr
   return (
     <div className="transform-cell">
       {rules.length > 0 && (
-        <select
-          aria-label={`Reusable rule for ${path}`}
-          value=""
-          onChange={(e) => {
-            const rule = rules.find((r) => r.id === e.target.value);
-            if (rule) onPick(rule);
-          }}
-        >
-          <option value="">Use a reusable rule…</option>
-          {rules.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name} ({typeName(r.transform_type)})
-            </option>
-          ))}
-        </select>
+        // A button applies the choice: arrow keys change a closed select on some systems.
+        <span className="rule-picker">
+          <select aria-label={`Reusable rule for ${path}`} value={picked} onChange={(e) => setPicked(e.target.value)}>
+            <option value="">Use a reusable rule…</option>
+            {rules.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({typeName(r.transform_type)})
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn btn--secondary btn--sm" disabled={!picked} onClick={() => rules.filter((r) => r.id === picked).forEach(onPick)}>
+            Use rule
+          </button>
+        </span>
       )}
       {canSave && !naming && (
         <span className="actions actions--start">
@@ -124,7 +124,7 @@ export function RuleTools({ path, projectId, value, pending, rules, onPick, onCr
             </span>
           )}
           <span className="actions">
-            <button type="button" className="btn btn--secondary btn--sm" onClick={() => setNaming(false)}>
+            <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={() => setNaming(false)}>
               Cancel
             </button>
             <button type="submit" className="btn btn--primary btn--sm" disabled={busy}>
