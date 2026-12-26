@@ -428,6 +428,24 @@ async def test_code_outside_a_request_sees_all_and_an_unknown_user_nothing(
     assert await ok(admin, "GET", f"/projects/{project.id}/members") == []
 
 
+async def test_users_page_shows_projects_with_roles(admin: AsyncClient, login_as: LoginAs) -> None:
+    editor = await login_as("editor", all_projects=False)
+    zebra = await ok(admin, "POST", "/projects", {"name": "Zebra"})
+    apple = await ok(admin, "POST", "/projects", {"name": "apple"})
+    await add(admin, zebra["id"], editor, "viewer")
+    await add(admin, apple["id"], editor, "owner")
+    url = f"/users/{await user_id(editor)}"
+    expected = [
+        {"id": apple["id"], "name": "apple", "role": "owner"},
+        {"id": zebra["id"], "name": "Zebra", "role": "viewer"},
+    ]
+    assert (await ok(admin, "GET", url))["projects"] == expected
+    users = (await admin.get("/api/users")).json()
+    assert [u["projects"] for u in users if url.endswith(u["id"])] == [expected]
+    # Even an Owner doesn't see it: only admins open the Users page.
+    assert (await editor.get(f"/api{url}")).status_code == 403
+
+
 # --- Systems belong to projects ------------------------------------------------------------
 
 

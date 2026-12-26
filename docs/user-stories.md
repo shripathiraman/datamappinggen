@@ -366,6 +366,13 @@ As a **project owner**, I want to choose who can see and edit my project so that
 - Given I add a system, then I choose which of my projects it belongs to, and only people with access to that project see it. An admin shares it with more projects, or stops, unless a flow or a lookup there uses it. [API][UI]
 - Given data from before this change, then a project belongs to its creator, a system to every project that uses it, and what is left over is for admins only. [API]
 
+### US-906 Show each user's projects on the Users page — P2
+Issue [#315](https://github.com/shripathiraman/datamappinggen/issues/315), milestone MVP3.
+As an **admin**, I want to see which projects each user can reach so that I can check and correct access in one place.
+- Given I am an admin, when I open the Users page, then each user shows how many projects they belong to, or "All projects". [API][UI]
+- Given I open a user, then I see their projects, linked, with their role in each, and can add them to a project, change their role or remove them. [API][UI]
+- Given I am not an admin, then the API answers 403. [API]
+
 ### US-904 Import laptop data into the shared server — P1
 As a **BA**, I want to import what I captured on my laptop into the shared server so that MVP1 work is not lost.
 - Given a full project export from MVP1, when imported on the server, then catalogue entries are matched by system + dataset + path and not duplicated. [API]

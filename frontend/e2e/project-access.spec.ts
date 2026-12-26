@@ -170,6 +170,46 @@ test('US-903: an admin gives and takes away "All projects"', async ({ page }) =>
   await expect(page.getByRole("dialog")).toContainText("Admins see every project.");
 });
 
+test("US-906: an admin sees and corrects someone's projects on the Users page", async ({ page }) => {
+  const person = unique("scoped");
+  const [first, second] = [unique("Alpha"), unique("Beta")];
+  await createUser(page, { username: person, name: "Sam Scoped", password: PASSWORD, role: "Editor", allProjects: false });
+  await apiCall(page, "POST", "/projects", { name: first });
+  const beta = await apiCall<Created>(page, "POST", "/projects", { name: second });
+  await page.goto("/users");
+  const row = page.getByRole("row").filter({ has: page.getByRole("button", { name: `Manage ${person}` }) });
+  const cell = row.getByRole("cell").nth(3);
+  await expect(cell).toHaveText("0");
+  await expect(page.getByRole("row").filter({ has: page.getByRole("button", { name: `Manage ${ADMIN.username}` }) }).getByRole("cell").nth(3)).toHaveText("All projects");
+
+  await page.getByRole("button", { name: `Manage ${person}` }).click();
+  const dialog = page.getByRole("dialog", { name: `Manage ${person}` });
+  for (const name of [second, first]) {
+    await dialog.getByLabel("Add to a project").selectOption({ label: name });
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog.getByLabel(`Role in ${name}`)).toHaveValue("editor");
+  }
+  await expect(dialog.getByRole("list", { name: `Projects of ${person}` }).getByRole("link")).toHaveText([first, second]);
+  await dialog.getByLabel(`Role in ${second}`).selectOption({ label: "Owner" });
+  await expect(page.getByText(`${person} is now Owner of ${second}.`)).toBeVisible();
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await dialog.getByRole("button", { name: `Remove from ${first}` }).click();
+  await expect(dialog.getByLabel(`Role in ${first}`)).toHaveCount(0);
+  // Everything is saved already, so closing asks nothing.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(cell).toHaveText("1");
+  const saved = await apiCall<{ username: string; role: string }[]>(page, "GET", `/projects/${beta.id}/members`);
+  expect(saved.find((m) => m.username === person)?.role).toBe("owner");
+
+  await refuse(page, "**/api/projects", "Projects are down");
+  await page.getByRole("button", { name: `Manage ${person}` }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Projects are down");
+  await dialog.getByRole("link", { name: second }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${beta.id}$`));
+});
+
 test("US-903: load errors are shown where they happen", async ({ page }) => {
   const project = await apiCall<Created>(page, "POST", "/projects", { name: unique("Errors") });
   const system = await apiCall<Created>(page, "POST", "/systems", { name: unique("Errors"), kind: "database" });

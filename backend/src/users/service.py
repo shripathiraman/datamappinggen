@@ -4,12 +4,14 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access.models import ProjectMember
 from src.audit import load_audit_info
 from src.auth import security
 from src.auth.constants import Role
 from src.auth.models import User
 from src.auth.schemas import Principal
 from src.auth.service import end_all_sessions, get_user_by_username
+from src.projects.models import Project
 from src.users.exceptions import (
     CannotChangeSelf,
     LastAdmin,
@@ -17,11 +19,19 @@ from src.users.exceptions import (
     UsernameTaken,
     UserNotFound,
 )
-from src.users.schemas import UserCreate, UserOut, UserUpdate
+from src.users.schemas import UserCreate, UserOut, UserProject, UserUpdate
 
 
 async def to_out(db: AsyncSession, users: list[User]) -> list[UserOut]:
     audits = await load_audit_info(db, users)
+    projects: dict[uuid.UUID, list[UserProject]] = {u.id: [] for u in users}
+    for user_id, project_id, name, role in await db.execute(
+        select(ProjectMember.user_id, Project.id, Project.name, ProjectMember.role)
+        .join(Project, Project.id == ProjectMember.project_id)
+        .where(ProjectMember.user_id.in_(projects))
+        .order_by(func.lower(Project.name))
+    ):
+        projects[user_id].append(UserProject(id=project_id, name=name, role=role))
     return [
         UserOut(
             id=u.id,
@@ -30,6 +40,7 @@ async def to_out(db: AsyncSession, users: list[User]) -> list[UserOut]:
             role=Role(u.role),
             is_active=u.is_active,
             all_projects=u.all_projects,
+            projects=projects[u.id],
             audit=audits[id(u)],
         )
         for u in users

@@ -11,6 +11,15 @@ const roleOptions = PROJECT_ROLES.map((r) => (
   </option>
 ));
 
+/** Someone's role in a project, saved as soon as it is changed. */
+export function RoleSelect({ label, value, disabled, onChange }: { label: string; value: ProjectRole; disabled: boolean; onChange: (role: ProjectRole) => void }) {
+  return (
+    <select className="input-inline" data-no-dirty="" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as ProjectRole)}>
+      {roleOptions}
+    </select>
+  );
+}
+
 /** US-903: who can open the project. Owners and admins add people, change roles and remove them. */
 export function ProjectMembers({ project, onMyRoleChanged }: { project: Project; onMyRoleChanged: () => void }) {
   const { user } = useAuth();
@@ -106,15 +115,12 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
                   </td>
                   <td>
                     {canManage ? (
-                      <select
-                        className="input-inline"
-                        aria-label={`Role of ${m.username}`}
+                      <RoleSelect
+                        label={`Role of ${m.username}`}
                         value={m.role}
                         disabled={busy}
-                        onChange={(e) => void change({ id: m.user_id, username: m.username }, e.target.value as ProjectRole)}
-                      >
-                        {roleOptions}
-                      </select>
+                        onChange={(role) => void change({ id: m.user_id, username: m.username }, role)}
+                      />
                     ) : (
                       ROLE_LABEL[m.role]
                     )}
