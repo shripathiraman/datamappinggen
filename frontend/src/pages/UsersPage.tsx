@@ -135,7 +135,7 @@ export function UsersPage() {
         pagination={buildDrawerPagination(users, selected, setSelected)}
         recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
       >
-        {selected && <ManageUser user={selected} onSaved={saved} />}
+        {selected && <ManageUser key={selected.id} user={selected} onSaved={saved} />}
       </Dialog>
     </div>
   );
@@ -224,9 +224,7 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
     run(
       async () => {
         await api(`/projects/${project.id}/members/${user.id}`, role ? { method: "PUT", body: { role } } : { method: "DELETE" });
-        const rest = user.projects.filter((p) => p.id !== project.id);
-        const projects = role ? [...rest, { id: project.id, name: project.name, role }] : rest;
-        return { ...user, projects: projects.sort((a, b) => a.name.localeCompare(b.name)) };
+        return api<User>(`/users/${user.id}`);
       },
       role ? `${user.username} is now ${ROLE_LABEL[role]} of ${project.name}.` : `Removed ${user.username} from ${project.name}.`,
     );
@@ -261,7 +259,7 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
         </ul>
       )}
       {/* Always there: a form that shows up later makes the drawer think something was changed. */}
-      <form className="add-row" onSubmit={add}>
+      <form className="stack stack--tight" onSubmit={add}>
         <SelectField label="Add to a project" name="project" required defaultValue="" data-no-dirty="" key={user.projects.length}>
           <option value="">Choose a project</option>
           {others.map((p) => (
@@ -277,9 +275,11 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
             </option>
           ))}
         </SelectField>
-        <button type="submit" className="btn btn--secondary" disabled={busy || others.length === 0}>
-          Add
-        </button>
+        <div className="actions">
+          <button type="submit" className="btn btn--secondary" disabled={busy || others.length === 0}>
+            Add to project
+          </button>
+        </div>
       </form>
     </>
   );

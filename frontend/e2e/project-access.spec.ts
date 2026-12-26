@@ -186,7 +186,7 @@ test("US-906: an admin sees and corrects someone's projects on the Users page", 
   const dialog = page.getByRole("dialog", { name: `Manage ${person}` });
   for (const name of [second, first]) {
     await dialog.getByLabel("Add to a project").selectOption({ label: name });
-    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await dialog.getByRole("button", { name: "Add to project" }).click();
     await expect(dialog.getByLabel(`Role in ${name}`)).toHaveValue("editor");
   }
   await expect(dialog.getByRole("list", { name: `Projects of ${person}` }).getByRole("link")).toHaveText([first, second]);
@@ -196,6 +196,15 @@ test("US-906: an admin sees and corrects someone's projects on the Users page", 
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await dialog.getByRole("button", { name: `Remove from ${first}` }).click();
   await expect(dialog.getByLabel(`Role in ${first}`)).toHaveCount(0);
+  // A choice that wasn't added doesn't move to the next person.
+  await dialog.getByLabel("Add to a project").selectOption({ label: first });
+  await dialog.getByLabel("Role in it").selectOption({ label: "Owner" });
+  await page.getByRole("button", { name: "Next record" }).click();
+  const next = page.getByRole("dialog");
+  await expect(next).not.toHaveAccessibleName(`Manage ${person}`);
+  await expect(next.getByLabel("Add to a project")).toHaveValue("");
+  await expect(next.getByLabel("Role in it")).toHaveValue("editor");
+  await page.getByRole("button", { name: "Previous record" }).click();
   // Everything is saved already, so closing asks nothing.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
