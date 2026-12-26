@@ -3,6 +3,7 @@ import uuid
 
 from pydantic import Field, field_validator
 
+from src.access.models import ProjectRole
 from src.audit import AuditInfo
 from src.auth.constants import MIN_PASSWORD_LENGTH, Role
 from src.schemas import CustomModel, Name
@@ -37,6 +38,14 @@ class PasswordReset(CustomModel):
     password: str = Password
 
 
+class UserProject(CustomModel):
+    """US-906: a project that the user is a member of."""
+
+    id: uuid.UUID
+    name: str
+    role: ProjectRole
+
+
 class UserOut(CustomModel):
     id: uuid.UUID
     username: str
@@ -44,4 +53,5 @@ class UserOut(CustomModel):
     role: Role
     is_active: bool
     all_projects: bool
+    projects: list[UserProject]
     audit: AuditInfo

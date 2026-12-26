@@ -29,6 +29,8 @@ export interface User {
   is_active: boolean;
   /** US-903: sees every project without being a member. Admins always do. */
   all_projects: boolean;
+  /** US-906: where they are a member, by name. */
+  projects: { id: string; name: string; role: ProjectRole }[];
   audit: AuditInfo;
 }
 
