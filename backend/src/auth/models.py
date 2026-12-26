@@ -19,6 +19,8 @@ class User(AuditMixin, Base):
     is_active: Mapped[bool] = mapped_column(default=True)
     # US-905: an admin knows this password, so its owner must replace it at the next sign-in.
     must_change_password: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # US-903: sees every project, new ones too, without being a member. Admins always do.
+    all_projects: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     __table_args__ = (
         # Usernames are case-insensitive: "Dana" and "dana" are the same person.

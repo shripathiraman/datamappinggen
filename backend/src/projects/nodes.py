@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access.service import use_in_project
 from src.catalogue.exceptions import DatasetNotFound
 from src.catalogue.models import Dataset, System
 from src.projects.edges import guard_pairs, materialise_chain
@@ -109,9 +110,12 @@ async def _flow_of_node(db: AsyncSession, node_id: uuid.UUID) -> uuid.UUID:
     return flow_id
 
 
-async def _check_dataset(db: AsyncSession, dataset_id: uuid.UUID | None) -> None:
-    if dataset_id is not None and await db.get(Dataset, dataset_id) is None:
+async def _check_dataset(db: AsyncSession, flow: Flow, dataset_id: uuid.UUID | None) -> None:
+    if dataset_id is None:
+        return
+    if await db.get(Dataset, dataset_id) is None:
         raise DatasetNotFound()
+    await use_in_project(db, flow.project_id, [dataset_id])
 
 
 async def _explicit_edge_pairs(db: AsyncSession, flow_id: uuid.UUID) -> set[Pair] | None:
@@ -151,7 +155,7 @@ async def add_node(
     position = data.position or len(chain) + 1
     if position > len(chain) + 1:
         raise InvalidNodeChange(f"Position must be between 1 and {len(chain) + 1}.")
-    await _check_dataset(db, data.dataset_id)
+    await _check_dataset(db, flow, data.dataset_id)
     node = FlowNode(
         id=uuid.uuid4(),
         flow_id=flow_id,
@@ -182,7 +186,7 @@ async def _add_connected_node(
     known = {n.id for n in chain}
     if any(s not in known for s in sources):
         raise InvalidNodeChange("Every node in receives_from must belong to this flow.")
-    await _check_dataset(db, data.dataset_id)
+    await _check_dataset(db, flow, data.dataset_id)
     node = FlowNode(
         id=uuid.uuid4(),
         flow_id=flow.id,
@@ -204,7 +208,7 @@ async def update_node(
     db: AsyncSession, node_id: uuid.UUID, data: NodeUpdate, *, confirm: int | None
 ) -> uuid.UUID:
     flow_id = await _flow_of_node(db, node_id)
-    await _lock_flow(db, flow_id)
+    flow = await _lock_flow(db, flow_id)
     node = await db.get(FlowNode, node_id)
     if node is None or node.flow_id != flow_id:  # deleted or moved meanwhile
         raise NodeNotFound()
@@ -212,7 +216,7 @@ async def update_node(
     if changes.get("node_type", ...) is None:  # can be changed, not cleared
         changes.pop("node_type")
     if "dataset_id" in changes and changes["dataset_id"] != node.dataset_id:
-        await _check_dataset(db, changes["dataset_id"])
+        await _check_dataset(db, flow, changes["dataset_id"])
         explicit = await _explicit_edge_pairs(db, flow_id)
         if explicit is not None:
             gone = {p for p in explicit if node.id in p}

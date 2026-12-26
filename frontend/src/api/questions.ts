@@ -114,6 +114,7 @@ export interface GlobalQuestion extends Question {
   system_name: string | null;
   dataset_name: string | null;
   target_path: string | null;
+  can_edit: boolean;
 }
 
 export interface QuestionFilters {

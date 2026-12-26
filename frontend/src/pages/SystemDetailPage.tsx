@@ -3,8 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { api, errorText } from "../api/client";
 import { DATASET_KIND_LABEL, DATASET_KINDS, type Dataset, type DatasetKind, type System } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
-import { CanWrite } from "../auth/guards";
+import { SystemProjects } from "../components/SystemProjects";
 import { AuditStamp } from "../components/AuditStamp";
 import { ConnectionsSection } from "../components/ConnectionsSection";
 import { BackToCatalogue, DeleteSection, KindBadge } from "../components/Catalogue";
@@ -46,8 +45,8 @@ export function SystemDetailPage() {
 }
 
 function SystemDetail({ systemId }: { systemId: string }) {
-  const { canWrite } = useAuth();
   const [system, setSystem] = useState<System | null>(null);
+  const canWrite = system?.can_edit ?? false;
   const [datasets, setDatasets] = useState<Dataset[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -108,12 +107,12 @@ function SystemDetail({ systemId }: { systemId: string }) {
             </p>
             {system.description && <p className="page__lede">{system.description}</p>}
           </div>
-          <CanWrite>
+          {canWrite && (
             <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
               <Plus aria-hidden size={18} />
               Add dataset
             </button>
-          </CanWrite>
+          )}
         </header>
       )}
 
@@ -125,6 +124,7 @@ function SystemDetail({ systemId }: { systemId: string }) {
         <ConnectionsSection
           systemId={system.id}
           systemName={system.name}
+          canWrite={canWrite}
           onDiscovered={() => {
             void api<Dataset[]>(`/systems/${systemId}/datasets`).then((d) => setDatasets(d.sort(byName)));
           }}
@@ -198,6 +198,8 @@ function SystemDetail({ systemId }: { systemId: string }) {
           )}
         </section>
       )}
+
+      {system && <SystemProjects system={system} onChanged={setSystem} />}
 
       <Dialog open={creating} variant="drawer" title="Add dataset" onClose={() => setCreating(false)}>
         <DatasetForm

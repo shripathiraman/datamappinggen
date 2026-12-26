@@ -16,6 +16,16 @@ from sqlalchemy import (
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access.exceptions import ChooseProject
+from src.access.models import SystemProject
+from src.access.service import (
+    current_access,
+    editable,
+    require_editor,
+    seen_and_hidden,
+    share,
+    unlimited,
+)
 from src.audit import current_actor_id, load_audit_info
 from src.catalogue.constants import (
     ARRAY_MARKER,
@@ -62,6 +72,7 @@ from src.catalogue.schemas import (
     SearchResult,
     SystemCreate,
     SystemOut,
+    SystemProjectRef,
     SystemUpdate,
     TreeDataset,
     TreeField,
@@ -71,6 +82,9 @@ from src.catalogue.schemas import (
 
 async def to_out(db: AsyncSession, systems: list[System]) -> list[SystemOut]:
     audits = await load_audit_info(db, systems)
+    ids = [s.id for s in systems]
+    can_edit = await editable(db, System, ids)
+    projects = await projects_of_systems(db, ids)
     return [
         SystemOut(
             id=s.id,
@@ -78,10 +92,30 @@ async def to_out(db: AsyncSession, systems: list[System]) -> list[SystemOut]:
             kind=SystemKind(s.kind),
             owner=s.owner,
             description=s.description,
+            projects=projects[s.id],
+            can_edit=s.id in can_edit,
             audit=audits[id(s)],
         )
         for s in systems
     ]
+
+
+async def projects_of_systems(
+    db: AsyncSession, system_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[SystemProjectRef]]:
+    """US-903: the projects each system belongs to, of those that the user can see."""
+    from src.projects.models import Project  # projects depend on the catalogue
+
+    found: dict[uuid.UUID, list[SystemProjectRef]] = {i: [] for i in system_ids}
+    rows = await db.execute(
+        select(SystemProject.system_id, Project.id, Project.name)
+        .join(Project, Project.id == SystemProject.project_id)
+        .where(SystemProject.system_id.in_(system_ids))
+        .order_by(func.lower(Project.name))
+    )
+    for system_id, project_id, name in rows.all():
+        found[system_id].append(SystemProjectRef(id=project_id, name=name))
+    return found
 
 
 async def list_systems(db: AsyncSession) -> list[System]:
@@ -117,21 +151,34 @@ async def _rewrite_lookups(db: AsyncSession, renamed: ColumnElement[bool] | None
     from src.rules.service import rewrite_lookups  # rules depend on the catalogue
 
     if renamed is not None:
-        await rewrite_lookups(db, renamed)
+        with unlimited():  # lookups of hidden projects show the name too (US-903)
+            await rewrite_lookups(db, renamed)
 
 
 async def _lock_lookups(db: AsyncSession, where: ColumnElement[bool]) -> None:
     from src.rules.service import lock_lookups  # rules depend on the catalogue
 
-    await lock_lookups(db, where)
+    with unlimited():
+        await lock_lookups(db, where)
 
 
 async def create_system(db: AsyncSession, data: SystemCreate) -> System:
+    if data.project_id:
+        await require_editor(db, "project_id", data.project_id)
+    elif not current_access.get().is_admin:
+        raise ChooseProject()
     if await _name_taken(db, data.name):
         raise SystemNameTaken()
-    system = System(**data.model_dump())
+    system = System(id=uuid.uuid4(), **data.model_dump(exclude={"project_id"}))
     db.add(system)
-    await _commit(db)
+    try:
+        await db.flush()
+    except IntegrityError as e:  # written concurrently, or a system that the user can't see
+        await db.rollback()
+        raise SystemNameTaken() from e
+    if data.project_id:
+        await share(db, data.project_id, [system.id])
+    await db.commit()
     await db.refresh(system)
     return system
 
@@ -186,10 +233,9 @@ async def flows_using_system(db: AsyncSession, system_id: uuid.UUID) -> list[Flo
 
 async def delete_system(db: AsyncSession, system_id: uuid.UUID) -> None:
     system = await get_system(db, system_id)
-    flows = await flows_using_system(db, system.id)
-    if flows:
-        raise SystemInUse(flows)
-    system_id = system.id  # rollback expires the instance; keep the id
+    flows, hidden = await seen_and_hidden(lambda: flows_using_system(db, system_id))
+    if flows or hidden:
+        raise SystemInUse(flows, hidden)
     await _raise_if_system_has_datasets(db, system_id)
     await db.delete(system)
     try:
@@ -215,6 +261,7 @@ async def _raise_if_system_has_datasets(db: AsyncSession, system_id: uuid.UUID) 
 
 async def datasets_to_out(db: AsyncSession, datasets: list[Dataset]) -> list[DatasetOut]:
     audits = await load_audit_info(db, datasets)
+    can_edit = await editable(db, Dataset, [d.id for d in datasets])
     return [
         DatasetOut(
             id=d.id,
@@ -223,6 +270,7 @@ async def datasets_to_out(db: AsyncSession, datasets: list[Dataset]) -> list[Dat
             kind=DatasetKind(d.kind),
             physical_name=d.physical_name,
             description=d.description,
+            can_edit=d.id in can_edit,
             audit=audits[id(d)],
         )
         for d in datasets
@@ -310,10 +358,7 @@ async def flows_using_dataset(db: AsyncSession, dataset_id: uuid.UUID) -> list[F
 
 async def delete_dataset(db: AsyncSession, dataset_id: uuid.UUID) -> None:
     dataset = await get_dataset(db, dataset_id)
-    flows = await flows_using_dataset(db, dataset.id)
-    if flows:
-        raise DatasetInUse(flows)
-    dataset_id = dataset.id  # rollback expires the instance; keep the id
+    await _raise_if_dataset_in_use(db, dataset_id)
     await _raise_if_dataset_has_fields(db, dataset_id)
     await db.delete(dataset)
     try:
@@ -321,10 +366,14 @@ async def delete_dataset(db: AsyncSession, dataset_id: uuid.UUID) -> None:
     except IntegrityError:  # a field or a flow node was added meanwhile; both FKs RESTRICT
         await db.rollback()
         await _raise_if_dataset_has_fields(db, dataset_id)
-        flows = await flows_using_dataset(db, dataset_id)
-        if flows:
-            raise DatasetInUse(flows) from None
+        await _raise_if_dataset_in_use(db, dataset_id)
         raise
+
+
+async def _raise_if_dataset_in_use(db: AsyncSession, dataset_id: uuid.UUID) -> None:
+    flows, hidden = await seen_and_hidden(lambda: flows_using_dataset(db, dataset_id))
+    if flows or hidden:
+        raise DatasetInUse(flows, hidden)
 
 
 async def _raise_if_dataset_has_fields(db: AsyncSession, dataset_id: uuid.UUID) -> None:
@@ -709,19 +758,23 @@ async def _raise_if_field_has_children(db: AsyncSession, field_id: uuid.UUID) ->
         raise FieldHasChildren(count, list(first))
 
 
+async def _raise_if_field_in_mappings(db: AsyncSession, field_id: uuid.UUID) -> None:
+    mappings, hidden = await seen_and_hidden(lambda: mappings_using_field(db, field_id))
+    if mappings or hidden:
+        raise FieldInUse(mappings, hidden)
+
+
 async def _raise_if_field_in_lookups(db: AsyncSession, field_id: uuid.UUID) -> None:
     from src.rules.service import lookups_reading  # rules depend on the catalogue
 
-    if lookups := await lookups_reading(db, field_id):
-        raise FieldInLookups(lookups)
+    lookups, hidden = await seen_and_hidden(lambda: lookups_reading(db, field_id))
+    if lookups or hidden:
+        raise FieldInLookups(lookups, hidden)
 
 
 async def delete_field(db: AsyncSession, field_id: uuid.UUID) -> None:
     field = await get_field(db, field_id)
-    field_id = field.id  # rollback expires the instance; keep the id
-    mappings = await mappings_using_field(db, field_id)
-    if mappings:
-        raise FieldInUse(mappings)
+    await _raise_if_field_in_mappings(db, field_id)
     await _raise_if_field_in_lookups(db, field_id)
     await _raise_if_field_has_children(db, field_id)
     await db.delete(field)
@@ -729,8 +782,7 @@ async def delete_field(db: AsyncSession, field_id: uuid.UUID) -> None:
         await db.commit()
     except IntegrityError:  # a nested field, mapping or lookup was added meanwhile: RESTRICT
         await db.rollback()
-        if mappings := await mappings_using_field(db, field_id):
-            raise FieldInUse(mappings) from None
+        await _raise_if_field_in_mappings(db, field_id)
         await _raise_if_field_in_lookups(db, field_id)
         await _raise_if_field_has_children(db, field_id)
         raise

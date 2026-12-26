@@ -174,8 +174,8 @@ export interface ImportInspectResult {
   profile_id?: string | null;
 }
 
-export const fieldImportJobUrl = (preview: boolean, createMissing: boolean, options?: ImportMappingOptions) =>
-  appendMappingParams(`/imports/jobs/fields?preview=${preview}&create_missing=${createMissing}`, options);
+export const fieldImportJobUrl = (preview: boolean, createMissing: boolean, projectId: string, options?: ImportMappingOptions) =>
+  appendMappingParams(`/imports/jobs/fields?preview=${preview}&create_missing=${createMissing}${projectId && `&project_id=${projectId}`}`, options);
 
 export const mappingImportJobUrl = (
   flowId: string,

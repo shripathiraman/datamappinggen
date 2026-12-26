@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, errorText } from "../api/client";
 import { fetchConnection, type DatasetConnection } from "../api/lineage";
+import { editableProjects } from "../api/projects";
 import type { Flow, Project, SearchResult } from "../api/types";
 import { flowUrl } from "../routes";
 import { CheckboxField, SelectField, TextField } from "./Field";
@@ -25,7 +26,7 @@ export function ConnectDatasets({ projectId }: { projectId?: string | null }) {
 
   useEffect(() => {
     let current = true;
-    Promise.all([api<SearchResult>("/catalogue/search?entity=dataset&limit=500"), api<Project[]>("/projects")]).then(
+    Promise.all([api<SearchResult>("/catalogue/search?entity=dataset&limit=500"), editableProjects()]).then(
       ([datasets, projects]) => current && setLists({ datasets, projects }),
       (err: unknown) => current && setError(errorText(err)),
     );
@@ -151,7 +152,7 @@ export function ConnectDatasets({ projectId }: { projectId?: string | null }) {
       </SelectField>
       {lists?.projects.length === 0 && (
         <p className="field__hint">
-          There is no project yet. <Link to="/projects">Add a project</Link> first.
+          There is no project that you can change yet. <Link to="/projects">Add a project</Link> first.
         </p>
       )}
       <TextField label="Flow name (optional)" name="name" maxLength={128} autoComplete="off" hint="Left empty, it is named after the two datasets." />

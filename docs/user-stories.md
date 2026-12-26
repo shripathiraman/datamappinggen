@@ -356,9 +356,15 @@ As a **user**, I want to change my own password so that nobody else, including t
 - Given an admin created my account or reset my password, when I next sign in, then I must choose a new password before anything else; until then the API answers 403 to everything except who I am, changing the password and signing out. [API][UI]
 - Given an account from before this change, or the first admin from `.env`, then no change is forced. [API]
 
-### US-903 Project-level roles — P1
-As a **project owner**, I want to grant viewer, editor or owner per project so that people only change what they own.
-- Given I am a viewer on a project, when I try to edit a mapping, then I get 403. [API]
+### US-903 Project members and project access — P1
+Issue [#314](https://github.com/shripathiraman/datamappinggen/issues/314), milestone MVP3.
+As a **project owner**, I want to choose who can see and edit my project so that people only reach the projects they work on.
+- Given I create a project, then I am its Owner; an Owner or an admin adds, changes and removes members, and the last Owner stays unless an admin removes them. [API][UI]
+- Given I am not a member of a project, then anything in it answers 404, and its names and counts appear nowhere. [API][UI]
+- Given I am a Viewer in a project, when I try to change anything in it, then I get 403 and the edit controls are hidden. [API][UI]
+- Given a user is marked "All projects", then they reach every current and future project. [API][UI]
+- Given I add a system, then I choose which of my projects it belongs to, and only people with access to that project see it. An admin shares it with more projects, or stops, unless a flow or a lookup there uses it. [API][UI]
+- Given data from before this change, then a project belongs to its creator, a system to every project that uses it, and what is left over is for admins only. [API]
 
 ### US-904 Import laptop data into the shared server — P1
 As a **BA**, I want to import what I captured on my laptop into the shared server so that MVP1 work is not lost.

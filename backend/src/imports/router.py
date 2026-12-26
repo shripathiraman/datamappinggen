@@ -140,6 +140,13 @@ _UPLOAD_BODY = {
 CreateMissing = Annotated[
     bool, Query(description="Create systems and datasets the file names but the catalogue lacks.")
 ]
+NewSystemsProject = Annotated[
+    uuid.UUID | None,
+    Query(
+        description="US-903: the project that the systems this import creates belong to. "
+        "Only an admin may leave it out."
+    ),
+]
 SheetParam = Annotated[
     str | None,
     Query(description="Worksheet name to read from an .xlsx workbook."),
@@ -292,10 +299,15 @@ def _result(outcome: ImportOutcome, committed: bool) -> FieldImportResult:
 
 
 async def run_field_import(
-    db: AsyncSession, table: Table, create_missing: bool, commit: bool, on_row: OnRow | None = None
+    db: AsyncSession,
+    table: Table,
+    create_missing: bool,
+    commit: bool,
+    on_row: OnRow | None = None,
+    project_id: uuid.UUID | None = None,
 ) -> FieldImportResult:
     try:
-        outcome = await FieldImporter(db, create_missing).run(table, on_row)
+        outcome = await FieldImporter(db, create_missing, project_id).run(table, on_row)
         if commit:
             await db.commit()
         else:
@@ -313,6 +325,7 @@ async def _import_fields(
     db: DbSession,
     create_missing: bool,
     commit: bool,
+    project_id: uuid.UUID | None,
     *,
     sheet: str | None = None,
     header_row: int | None = None,
@@ -325,7 +338,7 @@ async def _import_fields(
     )
     if parsed_map is not None:
         table = apply_column_map(table, parsed_map, TemplateKind.FIELDS)
-    return await run_field_import(db, table, create_missing, commit)
+    return await run_field_import(db, table, create_missing, commit, project_id=project_id)
 
 
 @router.post(
@@ -336,6 +349,7 @@ async def preview_field_import(
     _: Writer,
     db: DbSession,
     create_missing: CreateMissing = False,
+    project_id: NewSystemsProject = None,
     sheet: SheetParam = None,
     header_row: HeaderRowParam = None,
     column_map: ColumnMapParam = None,
@@ -346,6 +360,7 @@ async def preview_field_import(
         db,
         create_missing,
         commit=False,
+        project_id=project_id,
         sheet=sheet,
         header_row=header_row,
         column_map=column_map,
@@ -360,6 +375,7 @@ async def import_fields(
     _: Writer,
     db: DbSession,
     create_missing: CreateMissing = False,
+    project_id: NewSystemsProject = None,
     sheet: SheetParam = None,
     header_row: HeaderRowParam = None,
     column_map: ColumnMapParam = None,
@@ -371,6 +387,7 @@ async def import_fields(
         db,
         create_missing,
         commit=True,
+        project_id=project_id,
         sheet=sheet,
         header_row=header_row,
         column_map=column_map,
@@ -563,6 +580,7 @@ async def start_field_import_job(
     user: Writer,
     preview: Preview = True,
     create_missing: CreateMissing = False,
+    project_id: NewSystemsProject = None,
     sheet: SheetParam = None,
     header_row: HeaderRowParam = None,
     column_map: ColumnMapParam = None,
@@ -572,7 +590,7 @@ async def start_field_import_job(
     body = await _read_body(request)
 
     async def work(db: AsyncSession, table: Table, on_row: OnRow):
-        result = await run_field_import(db, table, create_missing, not preview, on_row)
+        result = await run_field_import(db, table, create_missing, not preview, on_row, project_id)
         return result, _errors(result.rows)
 
     return _job_out(

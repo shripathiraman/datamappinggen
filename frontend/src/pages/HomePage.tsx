@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { api, errorText } from "../api/client";
+import { editableProjects } from "../api/projects";
 import { FLOW_STATUS_LABEL, type Flow, type Project, type SampleDataStatus, type WorkspaceSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Dialog } from "../components/Dialog";
@@ -92,7 +93,7 @@ export function HomePage() {
     setFlowName(title);
     setStarterScenario(scenarioNum);
     try {
-      const list = await api<Project[]>("/projects");
+      const list = await editableProjects();
       setProjects(list);
       setTargetProjectId(list[0]?.id ?? "");
     } catch (err) {

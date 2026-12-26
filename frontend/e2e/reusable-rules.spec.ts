@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, apiCall, editRow, settleAnimations, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, editRow, settleAnimations, signIn, signInAsViewer, unique } from "./helpers";
 
 // US-1701 (#173): reusable transformation rules of a project. US-1702 (#174): reusable lookups.
 
@@ -252,10 +252,7 @@ test("US-1701: an old copy of the screen can't undo someone else's change", asyn
 test("US-1701: a viewer reads the rules but can't change them", async ({ page }) => {
   const s = await seed(page);
   await linkRow(page, s, s.targets[0]!, (await addRule(page, s)).id);
-  await page.route("**/api/auth/me", async (route) => {
-    const r = await route.fetch();
-    await route.fulfill({ response: r, json: { ...(await r.json()), role: "viewer" } });
-  });
+  await signInAsViewer(page);
   await page.goto(`/projects/${s.projectId}`);
   const library = page.getByRole("region", { name: "Rules Library" });
   await expect(library.getByRole("row", { name: /Full name/ })).toBeVisible();

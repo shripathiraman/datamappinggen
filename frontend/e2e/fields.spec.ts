@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, addDataset, addSystem, createUser, openSystem, signIn, signOut, unique } from "./helpers";
+import { ADMIN, openNewProject, addDataset, addSystem, createUser, openSystem, signIn, signOut, unique } from "./helpers";
 
 const PASSWORD = "correct-horse-battery";
 
 /** A fresh system with one dataset, opened on its fields page. */
-async function openNewDataset(page: Page, dataset = "Orders") {
+async function openNewDataset(page: Page, dataset = "Orders", project?: string) {
   const system = unique("Shop DB");
-  await addSystem(page, system);
+  await addSystem(page, system, project);
   await openSystem(page, system);
   await addDataset(page, { name: dataset, kind: "Table", physical: "dbo.orders" });
   await expect(page.getByRole("status").getByText(`Added ${dataset}.`)).toBeVisible();
@@ -100,7 +100,7 @@ test("US-203: editor edits and deletes a field; viewer sees fields read-only", a
   await signOut(page);
 
   await signIn(page, editor, PASSWORD);
-  const system = await openNewDataset(page, "Customers");
+  const system = await openNewDataset(page, "Customers", await openNewProject(page, { signedIn: true }));
   await addField(page, { name: "email", type: "VARCHAR", length: "100" });
   await addField(page, { name: "fax", type: "VARCHAR" });
   await expect(page.getByRole("status").getByText("Added fax.")).toBeVisible();

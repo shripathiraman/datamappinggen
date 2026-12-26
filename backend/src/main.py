@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 
+from src.access.router import router as access_router
+from src.access.service import NOBODY, current_access
 from src.api_schema.router import router as api_schema_router
 from src.audit import current_actor_id
 from src.auth.router import router as auth_router
@@ -53,14 +55,17 @@ app = FastAPI(**app_configs, lifespan=lifespan)
 
 
 @app.middleware("http")
-async def _reset_audit_actor(request: Request, call_next):  # type: ignore[no-untyped-def]
-    # Each request starts with no actor; only the auth dependency sets one. Guards against a
-    # previous request's user leaking into a public request (e.g. sign-in) on the same task.
+async def _reset_user(request: Request, call_next):  # type: ignore[no-untyped-def]
+    # Each request starts with no actor, who sees no project; only the auth dependency sets one.
+    # Guards against a previous request's user leaking into a public request (e.g. sign-in) on
+    # the same task.
     token = current_actor_id.set(None)
+    access_token = current_access.set(NOBODY)
     try:
         return await call_next(request)
     finally:
         current_actor_id.reset(token)
+        current_access.reset(access_token)
 
 
 # Everything lives under /api so nginx can route it; public routes are login and health only.
@@ -74,6 +79,7 @@ for r in (
     search_router,
     global_search_router,
     projects_router,
+    access_router,
     flows_router,
     mappings_router,
     rules_router,

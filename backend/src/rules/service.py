@@ -4,6 +4,7 @@ from sqlalchemy import ColumnElement, func, literal, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access.service import use_in_project
 from src.audit import load_audit_info
 from src.catalogue.exceptions import BLOCKER_LIMIT
 from src.catalogue.models import Dataset, Field, System
@@ -102,17 +103,20 @@ async def _lookup_text(db: AsyncSession, spec: LookupSpec) -> str:
     return text
 
 
-async def _values(db: AsyncSession, data: RuleCreate | RuleUpdate) -> dict[str, object]:
+async def _values(
+    db: AsyncSession, project_id: uuid.UUID, data: RuleCreate | RuleUpdate
+) -> dict[str, object]:
     """The columns to set: what was sent, with a lookup as its columns and its text."""
     values = data.model_dump(exclude_none=True, exclude={"lookup"})
     if data.lookup:
+        await use_in_project(db, project_id, [data.lookup.reference_dataset_id])
         values |= data.lookup.model_dump() | {"rule": await _lookup_text(db, data.lookup)}
     return values
 
 
 async def create_rule(db: AsyncSession, project_id: uuid.UUID, data: RuleCreate) -> MappingRule:
     await get_project(db, project_id)
-    rule = MappingRule(project_id=project_id, **await _values(db, data))
+    rule = MappingRule(project_id=project_id, **await _values(db, project_id, data))
     db.add(rule)
     await _flush(db)
     await db.commit()
@@ -149,7 +153,7 @@ async def update_rule(
     if mappings and confirm != len(mappings):
         advice = "Saving changes all of them. Confirm to go ahead."
         raise await _in_use(db, rule_id, len(mappings), advice)
-    for key, value in (await _values(db, data)).items():
+    for key, value in (await _values(db, rule.project_id, data)).items():
         setattr(rule, key, value)
     for mapping in mappings:
         mapping.rule = rule.rule

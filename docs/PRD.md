@@ -28,7 +28,7 @@ owner: Shripathi
 
 ```
 Project → Flow → ordered Nodes (UI | API | DB | File) → Fields → Mappings between adjacent nodes
-                         └── each Node points at a Dataset in a shared System/Dataset catalogue
+                         └── each Node points at a Dataset in the System/Dataset catalogue
 ```
 
 The same model covers all five agreed scenarios:
@@ -114,7 +114,7 @@ Full stories with acceptance criteria: [docs/user-stories.md](user-stories.md). 
 
 - [Certain] docker-compose install: `web` (nginx + React build), `api` (FastAPI), `db` (Postgres with pgvector extension enabled, unused in MVP1).
 - [Certain] Simple username/password login; admin manages users. Roles: `admin`, `editor`, `viewer` (read-only).
-- [Certain] Shared System/Dataset/Field catalogue with nested JSON paths.
+- [Certain] System/Dataset/Field catalogue with nested JSON paths. A system is defined once and can be shared between projects; people see only the systems of their projects (US-903).
 - [Certain] Projects, flows, ordered nodes, mappings between adjacent nodes.
 - [Certain] Transformation type dropdown (`direct`, `concat`, `lookup`, `constant`, `expression`) plus free-text rule.
 - [Certain] Excel/CSV bulk import of fields and mappings with validation preview.
@@ -166,7 +166,7 @@ Agreed with Shripathi after the 2026-12-19 review. MVP1 can capture all five sce
 
 Shripathi's four needs for v1: every data point captured, proper mapping, search and lineage reports, and a discovery phase. The app is a mapping tool, not an OpenMetadata-style platform.
 
-- **Covered:** single shared catalogue, asset discovery (search, catalogue, schema discovery from databases and APIs).
+- **Covered:** one catalogue, limited to the projects that a person can see (US-903), asset discovery (search, catalogue, schema discovery from databases and APIs).
 - **Partly covered, kept small:** lineage (field level, from what people map, never from running pipelines), glossary (descriptions, plus a business name per field in US-2207), roles (admin, editor, viewer).
 - **Out of scope, stays out:** data quality tests, collaboration tasks and announcements, data-culture insights, governance workflows.
 - **E22 Capture and lineage gaps (`#226`):** sensitive (PII) flag, allowed values, filter and join note on every hop, unused source fields, search inside mapping rules and notes, lineage Excel download with an end-to-end flow view, business name per field (US-2207, `#239`). Built while the first real project is mapped, before E9.
@@ -205,6 +205,8 @@ Approved by Shripathi on 2026-12-22 as an epic with user stories. Being built si
 | **Mapping** | flow_id, source_node_id, target_node_id, target_field_id, source_field_ids[], transform_type (incl. `not_needed`, US-403), rule (the reason when not needed), note, open_question (US-405; a direct row with no sources is kept, unmapped, while it has either) | Only between adjacent nodes |
 | **Connection** | name, engine, host, port, database, username, encrypted secret | See ADR-0003 |
 | **User** | username, password hash, role (`admin`, `editor`, `viewer`) | See ADR-0004 |
+| **ProjectMember** | project, user, role (`viewer`, `editor`, `owner`) | US-903 |
+| **SystemProject** | system, project | Which projects see a system (US-903) |
 | **FlowEdge** | flow_id, source_node_id, target_node_id, label | Directed hop edge (MVP2); supports `N:1` and `1:N` branching without cycles (ADR-0005) ; `Flow.branching` marks a flow whose hops are its edges |
 | **HopNote** | flow_id, source_node_id, target_node_id, filter_text, join_text | US-2203: filter and join note of a hop, in linear and branching flows; a connection's condition (`condition_expr` in the API) is this filter |
 | **HopTransformStep** | flow_id, target_node_id, position, step_type (`join`, `filter`, `aggregate`, `split`), step_spec (`JSONB`), summary | Dataset-level operations executed per hop (MVP2; ADR-0005) |
@@ -217,7 +219,7 @@ Approved by Shripathi on 2026-12-22 as an epic with user stories. Being built si
 #### Foundation & access (E1)
 - FR-1: The full app starts with `docker compose up` on a laptop with Docker, with no other install.
 - FR-2: Users sign in with username and password; unauthenticated requests to the API return 401.
-- FR-3: Admins create, deactivate and reset users. Three roles in MVP1: `admin`, `editor`, `viewer`. Viewers can browse, search, view lineage and export, and cannot change anything. Everyone can change their own password, and a password set by an admin must be replaced at the next sign-in (US-905).
+- FR-3: Admins create, deactivate and reset users. Three roles in MVP1: `admin`, `editor`, `viewer`. Viewers can browse, search, view lineage and export, and cannot change anything. Everyone can change their own password, and a password set by an admin must be replaced at the next sign-in (US-905). Since US-903 each project has members (viewer, editor, owner): others don't see the project, its flows or its systems. Admins and users marked "All projects" see every project.
 - FR-4: Every record stores created_by, created_at, updated_by, updated_at.
 
 #### Catalogue (E2)

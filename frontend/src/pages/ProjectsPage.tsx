@@ -64,7 +64,7 @@ export function ProjectsPage() {
       <header className="page__head page__head--row">
         <div>
           <h1>Projects</h1>
-          <p className="page__lede">Each project groups the flows of one initiative, such as a migration or a new integration. Systems and fields stay in the shared catalogue.</p>
+          <p className="page__lede">Each project groups the flows of one initiative, such as a migration or a new integration. You see the projects that you are a member of.</p>
         </div>
         <CanWrite>
           <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
@@ -85,7 +85,7 @@ export function ProjectsPage() {
 
       {projects && projects.length === 0 && (
         <div className="empty">
-          <p>No projects yet.{canWrite ? " Add one for the initiative you're mapping." : " An editor needs to add them."}</p>
+          <p>No projects yet.{canWrite ? " Add one for the initiative you're mapping." : " Ask an Owner or an admin to add you to one."}</p>
         </div>
       )}
 
@@ -132,8 +132,8 @@ export function ProjectsPage() {
                     )}
                   </td>
                   <td className="table__action">
-                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => setSelected(p)} aria-label={`${canWrite ? "Edit" : "View"} ${p.name}`}>
-                      {canWrite ? "Edit" : "View"}
+                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => setSelected(p)} aria-label={`${p.can_manage ? "Edit" : "View"} ${p.name}`}>
+                      {p.can_manage ? "Edit" : "View"}
                     </button>
                   </td>
                 </tr>
@@ -163,7 +163,7 @@ export function ProjectsPage() {
         recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
       >
         {selected &&
-          (canWrite ? (
+          (selected.can_manage ? (
             <div className="stack">
               <AuditStamp audit={selected.audit} />
               <ProjectForm
@@ -182,7 +182,7 @@ export function ProjectsPage() {
                 path={`/projects/${selected.id}?confirm=${selected.flow_count}`}
                 noun="project"
                 name={selected.name}
-                warning={selected.flow_count ? `Its ${flows(selected.flow_count)} and their mappings are deleted too. Systems, datasets and fields stay in the catalogue.` : undefined}
+                warning={`${selected.flow_count ? `Its ${flows(selected.flow_count)} and their mappings are deleted too. ` : ""}Systems stay in the catalogue. You lose sight of those that no other project of yours has, until an admin shares them again.`}
                 onRefused={load}
                 onDeleted={() => deleted(selected)}
               />

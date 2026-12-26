@@ -4,7 +4,6 @@ import { api, ApiError, errorText } from "../api/client";
 import { TRANSFORM_TYPES, type TransformType } from "../api/mappings";
 import { REUSABLE_TYPES, rulesApi, type LookupSpec, type Rule } from "../api/rules";
 import type { CatalogueField, MappingRef } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
 import { AuditStamp } from "./AuditStamp";
 import { DeleteSection, MappingList } from "./Catalogue";
 import { Dialog } from "./Dialog";
@@ -14,8 +13,7 @@ import { DatasetPicker, type PickedDataset } from "./NodeEditor";
 const TYPES = TRANSFORM_TYPES.filter((t) => REUSABLE_TYPES.has(t.value) || t.value === "lookup");
 
 /** US-1701: the project's reusable rules. */
-export function RulesLibrary({ projectId }: { projectId: string }) {
-  const { canWrite } = useAuth();
+export function RulesLibrary({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
   const [rules, setRules] = useState<Rule[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

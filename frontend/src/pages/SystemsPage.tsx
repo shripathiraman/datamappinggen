@@ -1,8 +1,9 @@
 import { AppWindow, Database, FileText, Plus, Plug, Warehouse, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, errorText } from "../api/client";
-import { SYSTEM_KIND_LABEL, SYSTEM_KINDS, type System, type SystemKind } from "../api/types";
+import { editableProjects } from "../api/projects";
+import { SYSTEM_KIND_LABEL, SYSTEM_KINDS, type Project, type System, type SystemKind } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
@@ -39,6 +40,13 @@ export function SystemsPage() {
   }, []);
   useEffect(load, [load]);
 
+  /** US-903: where the user may add a system. */
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  useEffect(() => {
+    if (canWrite) editableProjects().then(setProjects, (e) => setProjectsError(errorText(e)));
+  }, [canWrite]);
+
   function saved(system: System, message: string) {
     setSystems((list) => [...(list ?? []).filter((s) => s.id !== system.id), system].sort(byName));
     setSelected((s) => (s && s.id === system.id ? system : s));
@@ -58,7 +66,7 @@ export function SystemsPage() {
       <header className="page__head page__head--row">
         <div>
           <h1>Systems</h1>
-          <p className="page__lede">Applications, databases, warehouses, APIs and files that flows read from and write to. Each one is defined once and shared by every project.</p>
+          <p className="page__lede">Applications, databases, warehouses, APIs and files that flows read from and write to. You see those that belong to your projects.</p>
         </div>
         <CanWrite>
           <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
@@ -126,8 +134,8 @@ export function SystemsPage() {
                     )}
                   </td>
                   <td className="table__action">
-                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => setSelected(s)} aria-label={`${canWrite ? "Edit" : "View"} ${s.name}`}>
-                      {canWrite ? "Edit" : "View"}
+                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => setSelected(s)} aria-label={`${s.can_edit ? "Edit" : "View"} ${s.name}`}>
+                      {s.can_edit ? "Edit" : "View"}
                     </button>
                   </td>
                 </tr>
@@ -137,11 +145,10 @@ export function SystemsPage() {
         </div>
       )}
 
-      <Dialog open={creating} variant="drawer" title="Add system" onClose={() => setCreating(false)}>
-        <SystemForm
-          submitLabel="Add system"
-          busyLabel="Adding…"
-          onSubmit={(body) => api<System>("/systems", { method: "POST", body })}
+      <Dialog open={creating} variant="drawer" title="Add system" recordKey={String(projects !== null)} onClose={() => setCreating(false)}>
+        <NewSystem
+          projects={projects}
+          error={projectsError}
           onDone={(s) => {
             setCreating(false);
             saved(s, `Added ${s.name}.`);
@@ -156,9 +163,40 @@ export function SystemsPage() {
         pagination={buildDrawerPagination(systems, selected, setSelected)}
         recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
       >
-        {selected && (canWrite ? <EditSystem system={selected} onSaved={saved} onDeleted={deleted} /> : <SystemDetails system={selected} />)}
+        {selected && (selected.can_edit ? <EditSystem system={selected} onSaved={saved} onDeleted={deleted} /> : <SystemDetails system={selected} />)}
       </Dialog>
     </div>
+  );
+}
+
+/** US-903: a system belongs to a project. Only an admin may add one without. */
+function NewSystem({ projects, error, onDone }: { projects: Project[] | null; error: string | null; onDone: (s: System) => void }) {
+  const { isAdmin } = useAuth();
+  if (error)
+    return (
+      <p className="alert alert--error" role="alert">
+        {error}
+      </p>
+    );
+  if (!projects) return null;
+  if (!isAdmin && projects.length === 0)
+    return (
+      <p>
+        A system belongs to a project. <Link to="/projects">Add a project</Link> first, or ask an Owner to make you an Editor of theirs.
+      </p>
+    );
+  const only = projects.length === 1 ? projects[0] : undefined;
+  return (
+    <SystemForm submitLabel="Add system" busyLabel="Adding…" onSubmit={(body) => api<System>("/systems", { method: "POST", body })} onDone={onDone}>
+      <SelectField label="Project" name="project_id" required={!isAdmin} defaultValue={only?.id ?? ""} hint={`Its members see the system. ${isAdmin ? "With none, only admins and people with access to all projects do." : "An admin can share it with more projects."}`}>
+        <option value="">{isAdmin ? "None yet" : "Choose a project"}</option>
+        {projects.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </SelectField>
+    </SystemForm>
   );
 }
 
@@ -167,6 +205,8 @@ interface SystemBody {
   kind: SystemKind;
   owner: string | null;
   description: string | null;
+  /** Only for a new system. */
+  project_id?: string | null;
 }
 
 function SystemForm({
@@ -175,12 +215,15 @@ function SystemForm({
   busyLabel,
   onSubmit,
   onDone,
+  children,
 }: {
   system?: System;
   submitLabel: string;
   busyLabel: string;
   onSubmit: (body: SystemBody) => Promise<System>;
   onDone: (s: System) => void;
+  /** More fields, after the name. */
+  children?: ReactNode;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -192,7 +235,7 @@ function SystemForm({
     setBusy(true);
     setError(null);
     try {
-      onDone(await onSubmit({ name: text("name") ?? "", kind: f.get("kind") as SystemKind, owner: text("owner"), description: text("description") }));
+      onDone(await onSubmit({ name: text("name") ?? "", kind: f.get("kind") as SystemKind, owner: text("owner"), description: text("description"), ...(f.has("project_id") && { project_id: text("project_id") }) }));
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -208,6 +251,7 @@ function SystemForm({
         </p>
       )}
       <TextField label="Name" name="name" required maxLength={128} defaultValue={system?.name} hint="Unique across the catalogue. Not case-sensitive." autoComplete="off" />
+      {children}
       <SelectField label="Kind" name="kind" required defaultValue={system?.kind ?? "application"}>
         {SYSTEM_KINDS.map((k) => (
           <option key={k} value={k}>

@@ -15,6 +15,7 @@ import {
 import { ChevronDown, ChevronUp, Waypoints } from "lucide-react";
 import { api, errorText } from "../api/client";
 import { hopApi, type OpenQuestion } from "../api/mappings";
+import { editableProjects } from "../api/projects";
 import { QUESTION_TARGET_LABELS } from "../api/questions";
 import {
   FLOW_STATUS_LABEL,
@@ -24,7 +25,6 @@ import {
   type FlowTemplate,
   type Project,
 } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
 import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
@@ -61,7 +61,6 @@ export function FlowPage() {
 }
 
 function FlowDetail({ flowId }: { flowId: string }) {
-  const { canWrite } = useAuth();
   const location = useLocation();
   // Arrived from "New flow" or "Clone flow": say so once, then forget it.
   const [arrival] = useState(
@@ -74,6 +73,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const [diagramHidden, setDiagramHidden] = useDiagramHidden();
   const navigate = useNavigate();
   const [flow, setFlow] = useState<Flow | null>(null);
+  const canWrite = flow?.can_edit ?? false;
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -768,7 +768,7 @@ function CloneForm({
 
   useEffect(() => {
     let current = true;
-    api<Project[]>("/projects").then(
+    editableProjects().then(
       (p) => current && setProjects(p),
       (e) => {
         if (!current) return;

@@ -17,6 +17,16 @@ class SystemCreate(CustomModel):
     kind: SystemKind
     owner: OptionalText = Field(default=None, max_length=128)
     description: OptionalText = Field(default=None, max_length=4000)
+    project_id: uuid.UUID | None = Field(
+        default=None,
+        description="US-903: the project it belongs to. Only an admin may leave it out: then only "
+        "admins and people with access to all projects see the system.",
+    )
+
+
+class SystemProjectRef(CustomModel):
+    id: uuid.UUID
+    name: str
 
 
 class SystemUpdate(CustomModel):
@@ -32,6 +42,8 @@ class SystemOut(CustomModel):
     kind: SystemKind
     owner: str | None
     description: str | None
+    projects: list[SystemProjectRef]  # US-903: those that the user can see
+    can_edit: bool
     audit: AuditInfo
 
 
@@ -56,6 +68,7 @@ class DatasetOut(CustomModel):
     kind: DatasetKind
     physical_name: str | None
     description: str | None
+    can_edit: bool  # US-903
     audit: AuditInfo
 
 

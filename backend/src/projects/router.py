@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
+from src.access.service import require_owner
 from src.auth.dependencies import Admin, CurrentUser, DbSession, Writer
 from src.config import settings
 from src.projects import edges, flows, nodes, sample_data, service, workspace
@@ -62,7 +63,7 @@ async def remove_sample_data(_: Admin, db: DbSession) -> dict[str, int | bool]:
 
 @router.get("", response_model=list[ProjectOut])
 async def list_projects(_: CurrentUser, db: DbSession) -> list[ProjectOut]:
-    """US-301: every project with its flow count."""
+    """US-301: every project the user can see (US-903), with its flow count."""
     return await service.to_out(db, await service.list_projects(db))
 
 
@@ -80,6 +81,7 @@ async def get_project(project_id: uuid.UUID, _: CurrentUser, db: DbSession) -> P
 async def update_project(
     project_id: uuid.UUID, body: ProjectUpdate, _: Writer, db: DbSession
 ) -> ProjectOut:
+    await require_owner(db, project_id)
     return (await service.to_out(db, [await service.update_project(db, project_id, body)]))[0]
 
 
@@ -103,6 +105,7 @@ async def delete_project(
         ),
     ] = None,
 ) -> Response:
+    await require_owner(db, project_id)
     await service.delete_project(db, project_id, confirm=confirm)
     return Response(status_code=204)
 

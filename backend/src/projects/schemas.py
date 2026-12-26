@@ -26,6 +26,8 @@ class ProjectOut(CustomModel):
     name: str
     description: str | None
     flow_count: int
+    can_edit: bool  # US-903: its flows, rules and systems
+    can_manage: bool  # the project itself and its members
     audit: AuditInfo
 
 
@@ -234,6 +236,7 @@ class HopSummary(CustomModel):
 
 class FlowOut(FlowSummary):
     project_name: str
+    can_edit: bool  # US-903
     nodes: list[NodeOut]
     branching: bool = Field(
         default=False,

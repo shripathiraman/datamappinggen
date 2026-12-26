@@ -4,6 +4,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access.models import ProjectMember, ProjectRole
+from src.access.service import current_access, editable, owned
 from src.audit import load_audit_info
 from src.catalogue.exceptions import BLOCKER_LIMIT
 from src.catalogue.schemas import FlowRef
@@ -22,12 +24,16 @@ async def to_out(db: AsyncSession, projects: list[Project]) -> list[ProjectOut]:
             .group_by(Flow.project_id)
         )
         counts = {pid: n for pid, n in rows.all()}
+    ids = [p.id for p in projects]
+    can_edit, can_manage = await editable(db, Project, ids), await owned(db, ids)
     return [
         ProjectOut(
             id=p.id,
             name=p.name,
             description=p.description,
             flow_count=counts.get(p.id, 0),
+            can_edit=p.id in can_edit,
+            can_manage=p.id in can_manage,
             audit=audits[id(p)],
         )
         for p in projects
@@ -63,8 +69,15 @@ async def _commit(db: AsyncSession) -> None:
 async def create_project(db: AsyncSession, data: ProjectCreate) -> Project:
     if await _name_taken(db, data.name):
         raise ProjectNameTaken()
-    project = Project(**data.model_dump())
+    project = Project(id=uuid.uuid4(), **data.model_dump())
     db.add(project)
+    try:
+        await db.flush()  # no ORM relationship, so insert the project before its Owner
+    except IntegrityError as e:  # the name of a project that the user can't see
+        await db.rollback()
+        raise ProjectNameTaken() from e
+    if creator := current_access.get().user_id:
+        db.add(ProjectMember(project_id=project.id, user_id=creator, role=ProjectRole.OWNER))
     await _commit(db)
     await db.refresh(project)
     return project

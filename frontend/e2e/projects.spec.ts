@@ -26,7 +26,7 @@ test("US-301: a duplicate name (any case) shows a validation error", async ({ pa
   await addProject(page, { name });
   await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
   const dialog = await addProject(page, { name: name.toUpperCase() });
-  await expect(dialog.getByRole("alert")).toHaveText("A project with that name already exists");
+  await expect(dialog.getByRole("alert")).toContainText("A project with that name already exists.");
 });
 
 test("US-301 AC2: deleting a project with flows warns and confirms the count", async ({ page }) => {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, addDataset, addSystem, createUser, openSystem, signIn, signOut, unique } from "./helpers";
+import { ADMIN, openNewProject, addDataset, addSystem, createUser, openSystem, signIn, signOut, unique } from "./helpers";
 
 const PASSWORD = "correct-horse-battery";
 
@@ -53,7 +53,8 @@ test("US-202: editor edits and deletes a dataset; viewer sees it read-only", asy
   await signOut(page);
 
   await signIn(page, editor, PASSWORD);
-  await addSystem(page, system);
+  const project = await openNewProject(page, { signedIn: true });
+  await addSystem(page, system, project);
   await openSystem(page, system);
   await addDataset(page, { name: "Create order", kind: "API endpoint", physical: "POST /orders" });
   await addDataset(page, { name: "Old feed", kind: "File" });

@@ -8,6 +8,7 @@ from sqlalchemy import ColumnElement, and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from src.access.service import share
 from src.catalogue.models import Dataset, Field, System
 from src.config import settings
 from src.mappings.models import Mapping, MappingSource
@@ -665,6 +666,20 @@ async def sample_status(db: AsyncSession) -> dict[str, int | bool]:
     }
 
 
+async def _share_systems(db: AsyncSession) -> None:
+    """US-903: a sample system belongs to the sample projects whose flows use it."""
+    uses = await db.execute(
+        select(Flow.project_id, Dataset.system_id)
+        .join(FlowNode, FlowNode.flow_id == Flow.id)
+        .join(Dataset, Dataset.id == FlowNode.dataset_id)
+        .join(Project, Project.id == Flow.project_id)
+        .where(Project.is_sample)
+        .distinct()
+    )
+    for project_id, system_id in uses.all():
+        await share(db, project_id, [system_id])
+
+
 async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
     if await db.scalar(
         select(Project.id)
@@ -822,6 +837,7 @@ async def load_samples(db: AsyncSession) -> dict[str, int | bool]:
             ],
         )
 
+    await _share_systems(db)
     await db.commit()
     return await sample_status(db)
 
@@ -1040,6 +1056,7 @@ async def load_datamappinggen_sample(db: AsyncSession) -> dict[str, int | bool]:
                 rules,
             )
 
+    await _share_systems(db)
     await db.commit()
     return await sample_status(db)
 

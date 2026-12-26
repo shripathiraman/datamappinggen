@@ -112,13 +112,13 @@ async def test_duplicate_name_is_rejected_case_insensitively(admin: AsyncClient,
     await create(admin)
     r = await admin.post("/api/projects", json={"name": name})
     assert r.status_code == 409
-    assert r.json()["detail"] == "A project with that name already exists"
+    assert r.json()["detail"].startswith("A project with that name already exists")
 
 
 async def test_update_renames_and_clears_description(admin: AsyncClient, login_as: LoginAs) -> None:
-    project = await create(admin)
-    await create(admin, name="Finance")
     editor = await login_as("editor")
+    project = await create(editor)
+    await create(admin, name="Finance")
     url = f"/api/projects/{project['id']}"
     assert (await editor.patch(url, json={"name": "finance"})).status_code == 409
     r = await editor.patch(url, json={"name": "RETAIL", "description": "  "})

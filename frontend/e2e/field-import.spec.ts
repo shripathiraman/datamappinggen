@@ -112,3 +112,29 @@ test("viewers don't see the upload", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Import catalogue fields" })).toHaveCount(0);
   await expect(page.getByLabel("Fields file")).toHaveCount(0);
 });
+
+test("US-903: a new system in the file goes into the chosen project", async ({ page }) => {
+  const system = unique("Imported");
+  const name = unique("Retail");
+  const project = await apiCall<{ id: string }>(page, "POST", "/projects", { name });
+  const editor = { username: unique("editor"), name: "Ed Itor", password: "editor-password-1", role: "Editor" as const, allProjects: false };
+  await createUser(page, editor);
+  const people = await apiCall<{ id: string; username: string }[]>(page, "GET", "/users");
+  await apiCall(page, "PUT", `/projects/${project.id}/members/${people.find((u) => u.username === editor.username)!.id}`, { role: "editor" });
+  await signOut(page);
+  await signIn(page, editor.username, editor.password);
+
+  await openImport(page);
+  await chooseFile(page, csv([`${system},database,customer,table,id,int,,,,,,,`]));
+  await page.getByLabel("Create missing systems and datasets").check();
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(previewRows(page).first()).toContainText("Error");
+  // Choosing the project makes the preview out of date, so it can't be imported as it stands.
+  await page.getByLabel("Project (for new systems and import profiles)").selectOption({ label: name });
+  await page.getByRole("button", { name: "Re-check preview" }).click();
+  await expect(previewRows(page).first()).toContainText("New");
+  await page.getByRole("button", { name: "Import 1 row" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Imported: 1 new field" })).toBeVisible();
+  const systems = await apiCall<{ name: string; projects: { name: string }[] }[]>(page, "GET", "/systems");
+  expect(systems.map((s) => [s.name, s.projects.map((p) => p.name)])).toEqual([[system, [name]]]);
+});

@@ -20,7 +20,8 @@ async def create(client: AsyncClient, **overrides: object) -> dict:
 
 async def test_editor_creates_system_and_it_is_listed(login_as: LoginAs) -> None:
     editor = await login_as("editor")
-    created = await create(editor)
+    project = (await editor.post("/api/projects", json={"name": "Retail"})).json()
+    created = await create(editor, project_id=project["id"])
     assert created["kind"] == "application"
     assert created["audit"]["created_by"]["username"] == "editor-0"
     listed = (await editor.get("/api/systems")).json()
@@ -41,7 +42,7 @@ async def test_duplicate_name_is_rejected_case_insensitively(admin: AsyncClient,
     await create(admin)
     r = await admin.post("/api/systems", json={**CRM, "name": name})
     assert r.status_code == 409
-    assert r.json()["detail"] == "A system with that name already exists"
+    assert r.json()["detail"].startswith("A system with that name already exists")
 
 
 async def test_rename_to_existing_name_is_rejected(admin: AsyncClient) -> None:

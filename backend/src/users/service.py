@@ -29,6 +29,7 @@ async def to_out(db: AsyncSession, users: list[User]) -> list[UserOut]:
             display_name=u.display_name,
             role=Role(u.role),
             is_active=u.is_active,
+            all_projects=u.all_projects,
             audit=audits[id(u)],
         )
         for u in users
@@ -55,6 +56,7 @@ async def create_user(db: AsyncSession, data: UserCreate) -> User:
         password_hash=await security.hash_password(data.password),
         role=data.role,
         must_change_password=True,
+        all_projects=data.all_projects,
     )
     db.add(user)
     try:
@@ -95,6 +97,8 @@ async def update_user(
         user.display_name = data.display_name
     if data.role is not None:
         user.role = data.role
+    if data.all_projects is not None:
+        user.all_projects = data.all_projects
     if data.is_active is not None:
         user.is_active = data.is_active
         if not data.is_active:

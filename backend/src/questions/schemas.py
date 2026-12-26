@@ -97,6 +97,7 @@ class GlobalQuestionOut(QuestionOut):
     system_name: str | None = None
     dataset_name: str | None = None
     target_path: str | None = None
+    can_edit: bool = False  # US-903
 
 
 class GlobalQuestionList(CustomModel):

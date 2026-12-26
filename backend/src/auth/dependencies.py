@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import Cookie, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.access import service as access
 from src.audit import current_actor_id
 from src.auth import service
 from src.auth.constants import CSRF_HEADER, SAFE_METHODS, SESSION_COOKIE, Role
@@ -43,6 +44,15 @@ async def _session_and_principal(
         must_change_password=user.must_change_password,
     )
     current_actor_id.set(principal.id)
+    is_admin = principal.role == Role.ADMIN
+    access.current_access.set(
+        access.Access(
+            user_id=user.id,
+            is_admin=is_admin,
+            can_write=principal.can_write,
+            sees_all=is_admin or user.all_projects,
+        )
+    )
     return session, principal
 
 
@@ -63,9 +73,11 @@ async def signed_in_user(
 SignedInUser = Annotated[Principal, Depends(signed_in_user)]
 
 
-async def current_user(user: SignedInUser) -> Principal:
+async def current_user(user: SignedInUser, request: Request, db: DbSession) -> Principal:
     if user.must_change_password:
         raise PasswordChangeRequired()
+    # US-903: the ids in the path, checked here so that no route can forget it.
+    await access.check_path(db, request.path_params, write=request.method not in SAFE_METHODS)
     return user
 
 

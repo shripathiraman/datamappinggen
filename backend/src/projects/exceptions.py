@@ -8,7 +8,9 @@ class ProjectNotFound(NotFound):
 
 
 class ProjectNameTaken(Conflict):
-    DETAIL = "A project with that name already exists"
+    DETAIL = (
+        "A project with that name already exists. If you can't see it, ask an admin for access."
+    )
 
 
 class FlowNotFound(NotFound):

@@ -7,8 +7,6 @@ import type { DiscoverImportOut } from "../api/discovery";
 import { treeRows } from "../api/fieldTree";
 import { looksLikePath, parsePath, prefixes } from "../api/fieldPaths";
 import type { CatalogueField, Dataset, DatasetKind, DbConnection, System } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
-import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
 import { BackToCatalogue, DeleteSection, useCatalogueOrigin } from "../components/Catalogue";
 import { BackToImpact } from "../components/BackToImpact";
@@ -70,8 +68,8 @@ export function DatasetDetailPage() {
 }
 
 function DatasetDetail({ datasetId }: { datasetId: string }) {
-  const { canWrite } = useAuth();
   const [dataset, setDataset] = useState<Dataset | null>(null);
+  const canWrite = dataset?.can_edit ?? false;
   const [system, setSystem] = useState<System | null>(null);
   const [fields, setFields] = useState<CatalogueField[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -107,7 +105,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         setDataset(d);
         setFields(f);
         setSystem(s);
-        if (canWrite && (d.kind === "table" || d.kind === "view")) {
+        if (d.can_edit && (d.kind === "table" || d.kind === "view")) {
           listConnections(d.system_id).then(
             (list) => current && setConnections(list),
             () => current && setConnections([]),
@@ -210,7 +208,8 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
               <Download aria-hidden size={18} />
               Export .xlsx
             </a>
-            <CanWrite>
+            {canWrite && (
+              <>
               {dataset.kind === "api_endpoint" || dataset.kind === "message" ? (
                 <button type="button" className="btn btn--secondary" onClick={() => setImportingSchema(true)}>
                   <Upload aria-hidden size={18} />
@@ -256,7 +255,8 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                 <Plus aria-hidden size={18} />
                 Add field
               </button>
-            </CanWrite>
+              </>
+            )}
           </div>
         </header>
       )}

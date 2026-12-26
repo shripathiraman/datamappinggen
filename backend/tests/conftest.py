@@ -38,7 +38,7 @@ async def _migrated_db() -> AsyncIterator[None]:
 
 _TRUNCATE_SQL = text(
     "TRUNCATE app_user, user_session, system, dataset, field, project, flow, flow_node,"
-    " mapping, mapping_source, db_connection"
+    " mapping, mapping_source, db_connection, project_member, system_project"
     " CASCADE"
 )
 
@@ -79,15 +79,16 @@ async def admin() -> AsyncIterator[AsyncClient]:
         yield await login(c, *ADMIN)
 
 
-LoginAs = Callable[[str], Awaitable[AsyncClient]]
+LoginAs = Callable[..., Awaitable[AsyncClient]]
 
 
 @pytest.fixture
 async def login_as(admin: AsyncClient) -> AsyncIterator[LoginAs]:
-    """Create a user with the given role and return a signed-in client for them."""
+    """Create a user with the given role and return a signed-in client for them. They see every
+    project, so tests about roles needn't add members; tests about US-903 turn that off."""
     clients: list[AsyncClient] = []
 
-    async def _make(role: str) -> AsyncClient:
+    async def _make(role: str, *, all_projects: bool = True) -> AsyncClient:
         username = f"{role}-{len(clients)}"
         r = await admin.post(
             "/api/users",
@@ -96,6 +97,7 @@ async def login_as(admin: AsyncClient) -> AsyncIterator[LoginAs]:
                 "display_name": role.title(),
                 "password": PASSWORD,
                 "role": role,
+                "all_projects": all_projects,
             },
         )
         assert r.status_code == 201, r.text

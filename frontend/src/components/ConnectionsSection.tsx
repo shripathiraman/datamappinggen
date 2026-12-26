@@ -4,8 +4,6 @@ import { errorText } from "../api/client";
 import { createConnection, listConnections, listEngines, updateConnection, type ConnectionCreateBody, type EngineOut } from "../api/connections";
 import { testConnection, type ConnectionTestOut, type DiscoverImportOut } from "../api/discovery";
 import { CONNECTION_ENGINE_LABEL, type ConnectionEngine, type DbConnection } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
-import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "./AuditStamp";
 import { DeleteSection, KindBadge } from "./Catalogue";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "./Dialog";
@@ -17,13 +15,14 @@ const byName = (a: DbConnection, b: DbConnection) => a.name.localeCompare(b.name
 export function ConnectionsSection({
   systemId,
   systemName,
+  canWrite,
   onDiscovered,
 }: {
   systemId: string;
   systemName: string;
+  canWrite: boolean;
   onDiscovered?: () => void;
 }) {
-  const { canWrite } = useAuth();
   const [connections, setConnections] = useState<DbConnection[] | null>(null);
   const [engines, setEngines] = useState<EngineOut[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -94,12 +93,12 @@ export function ConnectionsSection({
         <h2 id="connections-heading" className="section-title">
           Database connections
         </h2>
-        <CanWrite>
+        {canWrite && (
           <button type="button" className="btn btn--secondary btn--sm" onClick={() => setCreating(true)}>
             <Plus aria-hidden size={16} />
             Add connection
           </button>
-        </CanWrite>
+        )}
       </div>
 
       {loadError && (
@@ -173,7 +172,8 @@ export function ConnectionsSection({
                     </td>
                     <td className="table__action">
                       <div className="actions">
-                        <CanWrite>
+                        {canWrite && (
+                          <>
                           <button
                             type="button"
                             className="btn btn--secondary btn--sm"
@@ -193,7 +193,8 @@ export function ConnectionsSection({
                             <RefreshCw aria-hidden size={14} />
                             Discover
                           </button>
-                        </CanWrite>
+                          </>
+                        )}
                         <button
                           type="button"
                           className="btn btn--secondary btn--sm"
