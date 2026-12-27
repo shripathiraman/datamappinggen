@@ -185,6 +185,8 @@ test("US-2005: removing a connection with mappings lists them and needs a confir
   await page.getByRole("button", { name: "Edit node 1" }).click();
   const dialog = page.getByRole("dialog", { name: "Node 1" });
   await dialog.getByRole("list", { name: "Sends data to" }).getByRole("button", { name: "Remove connection with 2. API" }).click();
+  // Mapped by someone else since the page was loaded, so the page only finds out from the API.
+  await dialog.getByRole("button", { name: "Yes, remove" }).click();
   const warning = dialog.getByRole("alert").filter({ hasText: "deletes 2 mappings" });
   await expect(warning).toBeVisible();
   await expect(page.getByRole("button", { name: /^Hop / })).toHaveCount(2); // nothing removed yet

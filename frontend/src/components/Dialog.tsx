@@ -53,10 +53,10 @@ function unlockBackgroundScroll() {
   }
 }
 
-/** Snapshot all editable form controls inside the dialog body, ignoring search/filter inputs. */
+/** Snapshot all editable form controls inside the dialog body, ignoring search/filter inputs and what tracks itself with `data-dirty`. */
 function snapshotForms(container: HTMLElement | null): string {
   if (!container) return "";
-  const forms = container.querySelectorAll<HTMLFormElement>("form:not([role='search'])");
+  const forms = container.querySelectorAll<HTMLFormElement>("form:not([role='search'], [data-dirty])");
   const values: string[] = [];
   forms.forEach((form, formIdx) => {
     const controls = form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
@@ -130,6 +130,23 @@ export function useScrollSelectedIntoView(selectedId: string | null | undefined)
   return tbodyRef;
 }
 
+/** Asks before unsaved changes are dropped. */
+export function DirtyBar({ closing, onKeep, onDiscard }: { closing: boolean; onKeep: () => void; onDiscard: () => void }) {
+  return (
+    <div className="dialog__dirty-bar" role="alert">
+      <span>You have unsaved changes.</span>
+      <div className="dialog__dirty-actions">
+        <button type="button" className="btn btn--secondary btn--sm" autoFocus onClick={onKeep}>
+          Keep editing
+        </button>
+        <button type="button" className="btn btn--danger btn--sm" onClick={onDiscard}>
+          {closing ? "Discard changes" : "Discard & continue"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Native <dialog>: focus trap, Escape and inert background come from the browser. */
 export function Dialog({
   open,
@@ -144,7 +161,6 @@ export function Dialog({
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const keepBtnRef = useRef<HTMLButtonElement>(null);
   /** The forms as they were when the record was shown. Taken a frame later, so it names its record. */
   const initialSnapshotRef = useRef<{ key: string; forms: string } | null>(null);
   const mouseDownOnBackdropRef = useRef(false);
@@ -179,13 +195,9 @@ export function Dialog({
     return () => cancelAnimationFrame(frame);
   }, [open, effectiveKey]);
 
-  useEffect(() => {
-    if (confirmAction) {
-      keepBtnRef.current?.focus();
-    }
-  }, [confirmAction]);
-
   const isDirty = useCallback(() => {
+    // BUG-233: a part that knows whether it is changed says so. Its form may come and go.
+    if (open && bodyRef.current?.querySelector("[data-dirty='true']")) return true;
     const initial = initialSnapshotRef.current;
     // Without a snapshot of this record it was shown, or saved, less than a frame ago.
     return open && initial?.key === effectiveKey && snapshotForms(bodyRef.current) !== initial.forms;
@@ -308,22 +320,7 @@ export function Dialog({
       </div>
 
       {confirmAction && (
-        <div className="dialog__dirty-bar" role="alert">
-          <span>You have unsaved changes.</span>
-          <div className="dialog__dirty-actions">
-            <button
-              ref={keepBtnRef}
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={() => setConfirmState(null)}
-            >
-              Keep editing
-            </button>
-            <button type="button" className="btn btn--danger btn--sm" onClick={handleDiscard}>
-              {confirmAction === "close" ? "Discard changes" : "Discard & continue"}
-            </button>
-          </div>
-        </div>
+        <DirtyBar closing={confirmAction === "close"} onKeep={() => setConfirmState(null)} onDiscard={handleDiscard} />
       )}
 
       <div ref={bodyRef} className="dialog__body">

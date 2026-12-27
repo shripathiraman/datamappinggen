@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { api, errorText } from "../api/client";
 import type { Project, System } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { ConfirmButton } from "./ConfirmButton";
 import { SelectField } from "./Field";
 
 /** US-903: the projects whose members see this system. Admins share it with more, or stop. */
@@ -72,15 +73,14 @@ export function SystemProjects({ system, onChanged }: { system: System; onChange
           <li key={p.id}>
             <Link to={`/projects/${p.id}`}>{p.name}</Link>
             {isAdmin && (
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
+              <ConfirmButton
+                label="Stop sharing"
+                ariaLabel={`Stop sharing with ${p.name}`}
+                question={`Stop sharing ${system.name} with ${p.name}? Its members no longer see the system, unless another project of theirs has it.`}
+                confirmLabel="Yes, stop sharing"
                 disabled={busy}
-                aria-label={`Stop sharing with ${p.name}`}
-                onClick={() => void change(p, "DELETE")}
-              >
-                Stop sharing
-              </button>
+                onConfirm={() => change(p, "DELETE")}
+              />
             )}
           </li>
         ))}

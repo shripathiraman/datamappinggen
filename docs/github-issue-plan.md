@@ -188,3 +188,4 @@
 | [#259](https://github.com/shripathiraman/datamappinggen/issues/259) | BUG-225: Use standard right-side detail drawer with pagination on Mapping page | E21 | P1 | MVP2 | Open |
 | [#322](https://github.com/shripathiraman/datamappinggen/issues/322) | BUG-231: Viewers see edit-only menus, and the sidebar user box is misaligned | E12 | P1 | MVP3 | Open |
 | [#324](https://github.com/shripathiraman/datamappinggen/issues/324) | BUG-232: A Viewer account can be made Editor or Owner of a project | E9 | P1 | MVP3 | Open |
+| [#328](https://github.com/shripathiraman/datamappinggen/issues/328) | BUG-233: Some changes are saved without a Save click or a confirmation | E9 | P1 | MVP3 | Open |

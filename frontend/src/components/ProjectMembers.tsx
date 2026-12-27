@@ -3,6 +3,7 @@ import { api, errorText } from "../api/client";
 import { questionApi } from "../api/questions";
 import { PROJECT_ROLE_HELP, PROJECT_ROLES, ROLE_LABEL, type Person, type Project, type ProjectMember, type ProjectRole } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { ConfirmButton } from "./ConfirmButton";
 import { SelectField } from "./Field";
 
 const roleOptions = PROJECT_ROLES.map((r) => (
@@ -11,8 +12,19 @@ const roleOptions = PROJECT_ROLES.map((r) => (
   </option>
 ));
 
-/** Someone's role in a project, saved as soon as it is changed. A Viewer account has no other (BUG-232). */
-export function RoleSelect({ label, value, readOnly, disabled, onChange }: { label: string; value: ProjectRole; readOnly: boolean; disabled: boolean; onChange: (role: ProjectRole) => void }) {
+/** Someone's role in a project. Another choice waits for its Save button (BUG-233). A Viewer account has no other (BUG-232). */
+export function RoleSelect({ label, value, readOnly, busy, onSave }: { label: string; value: ProjectRole; readOnly: boolean; busy: boolean; onSave: (role: ProjectRole) => Promise<unknown> }) {
+  const [picked, setPicked] = useState<ProjectRole | null>(null);
+  const role = picked ?? value;
+  const dirty = role !== value;
+
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    e.currentTarget.querySelector("select")?.focus(); // the Save button goes away
+    await onSave(role);
+    setPicked((p) => (p === role ? null : p)); // refused: back to the saved role
+  }
+
   if (readOnly) {
     return (
       <span>
@@ -21,9 +33,16 @@ export function RoleSelect({ label, value, readOnly, disabled, onChange }: { lab
     );
   }
   return (
-    <select className="input-inline" data-no-dirty="" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as ProjectRole)}>
-      {roleOptions}
-    </select>
+    <form className="role-select" data-dirty={dirty} onSubmit={(e) => void save(e)}>
+      <select className="input-inline" aria-label={label} value={role} onChange={(e) => setPicked(e.target.value as ProjectRole)}>
+        {roleOptions}
+      </select>
+      {dirty && (
+        <button type="submit" className="btn btn--primary btn--sm" aria-label={`Save ${label}`} disabled={busy}>
+          Save
+        </button>
+      )}
+    </form>
   );
 }
 
@@ -142,8 +161,8 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
                         label={`Role of ${m.username}`}
                         value={m.role}
                         readOnly={m.read_only}
-                        disabled={busy}
-                        onChange={(role) => void change({ id: m.user_id, username: m.username }, role)}
+                        busy={busy}
+                        onSave={(role) => change({ id: m.user_id, username: m.username }, role)}
                       />
                     ) : (
                       ROLE_LABEL[m.role]
@@ -151,15 +170,14 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
                   </td>
                   {canManage && (
                     <td className="table__action">
-                      <button
-                        type="button"
-                        className="btn btn--secondary btn--sm"
+                      <ConfirmButton
+                        label="Remove"
+                        ariaLabel={`Remove ${m.username}`}
+                        question={`Remove ${m.username} from this project? Their role in it is lost.`}
+                        confirmLabel="Yes, remove"
                         disabled={busy}
-                        aria-label={`Remove ${m.username}`}
-                        onClick={() => void change({ id: m.user_id, username: m.username }, null)}
-                      >
-                        Remove
-                      </button>
+                        onConfirm={() => change({ id: m.user_id, username: m.username }, null)}
+                      />
                     </td>
                   )}
                 </tr>

@@ -5,7 +5,6 @@ import {
   QUESTION_STATUS_LABELS,
   QUESTION_STATUSES,
   QUESTION_TARGET_LABELS,
-  isUnresolved,
   questionApi,
   type GlobalQuestion,
   type QuestionStatus,
@@ -13,6 +12,7 @@ import {
 } from "../api/questions";
 import type { AuditActor, FlowSummary, Project, System } from "../api/types";
 import { buildDrawerPagination, Dialog, useScrollSelectedIntoView } from "../components/Dialog";
+import { QuestionForm } from "../components/QuestionForm";
 import { OverdueBadge, QuestionStatusTag } from "../components/QuestionBadges";
 import { flowUrl, hopUrl, mappingUrl } from "../routes";
 import { usePageTitle } from "../components/usePageTitle";
@@ -400,39 +400,8 @@ function QuestionDrawerBody({
   canWrite: boolean;
   onSave: (patch: QuestionUpdate) => Promise<void>;
 }) {
-  const [answer, setAnswer] = useState(q.answer ?? "");
-  const [ownerUserId, setOwnerUserId] = useState(q.owner_user?.id ?? "");
-  const [ownerText, setOwnerText] = useState(q.owner_text ?? "");
-  const [dueDate, setDueDate] = useState(q.due_date ?? "");
-  const [status, setStatus] = useState<QuestionStatus>(q.status);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-
   const href = targetHref(q);
   const contextParts = [q.project_name, q.flow_name, q.system_name].filter(Boolean);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const cleanedAnswer = answer.trim() || null;
-      const nextStatus: QuestionStatus =
-        isUnresolved(status) && cleanedAnswer && !q.answer ? "answered" : status;
-      await onSave({
-        answer: cleanedAnswer,
-        status: nextStatus,
-        owner_user_id: ownerUserId || null,
-        owner_text: ownerUserId ? null : ownerText.trim() || null,
-        due_date: dueDate || null,
-      });
-      setStatus(nextStatus);
-    } catch (err) {
-      setSaveError(errorText(err));
-    } finally {
-      setSaving(false);
-    }
-  }
 
   return (
     <div className="stack">
@@ -460,84 +429,7 @@ function QuestionDrawerBody({
       </div>
 
       {canWrite ? (
-        <form className="stack" onSubmit={(e) => void handleSubmit(e)}>
-          {saveError && (
-            <p className="alert alert--error" role="alert">
-              {saveError}
-            </p>
-          )}
-          <label className="field">
-            <span className="field__label">Answer</span>
-            <textarea
-              rows={3}
-              aria-label={`Answer for question: ${q.text}`}
-              placeholder="Record an answer…"
-              maxLength={4000}
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-            />
-          </label>
-          <div className="row-2">
-            <label className="field">
-              <span className="field__label">Owner</span>
-              <select
-                aria-label={`Owner for question: ${q.text}`}
-                value={ownerUserId}
-                onChange={(e) => {
-                  setOwnerUserId(e.target.value);
-                  if (e.target.value) setOwnerText("");
-                }}
-              >
-                <option value="">Team / other</option>
-                {owners.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.username}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span className="field__label">Due date</span>
-              <input
-                type="date"
-                aria-label={`Due date for question: ${q.text}`}
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-              />
-            </label>
-          </div>
-          {!ownerUserId && (
-            <label className="field">
-              <span className="field__label">Owner team or person (optional)</span>
-              <input
-                type="text"
-                placeholder="e.g. Data Platform"
-                maxLength={200}
-                value={ownerText}
-                onChange={(e) => setOwnerText(e.target.value)}
-              />
-            </label>
-          )}
-          <label className="field">
-            <span className="field__label">Status</span>
-            <select
-              aria-label={`Status for question: ${q.text}`}
-              value={status}
-              onChange={(e) => setStatus(e.target.value as QuestionStatus)}
-            >
-              {QUESTION_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {QUESTION_STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="actions">
-            <button type="submit" className="btn btn--primary" disabled={saving}>
-              {saving ? "Saving…" : "Save changes"}
-            </button>
-          </div>
-        </form>
+        <QuestionForm question={q} owners={owners} onSave={onSave} />
       ) : (
         <dl className="audit">
           <div>

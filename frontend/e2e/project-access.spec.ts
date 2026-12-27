@@ -63,6 +63,7 @@ test("US-903: people see only their own projects and systems, by role", async ({
   await signIn(page, ADMIN.username, ADMIN.password);
   await page.goto(`/projects/${project.id}`);
   await members(page).getByLabel(`Role of ${person}`).selectOption({ label: "Editor" });
+  await members(page).getByRole("button", { name: `Save Role of ${person}` }).click();
   await expect(members(page).getByRole("status")).toHaveText(`${person} is now Editor of this project.`);
   await signOut(page);
   await signIn(page, person, PASSWORD);
@@ -94,6 +95,7 @@ test("US-903: an Owner manages the members, and can't leave the project without 
   await page.getByRole("link", { name, exact: true }).click();
 
   await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Viewer" });
+  await members(page).getByRole("button", { name: `Save Role of ${owner}` }).click();
   await expect(members(page).getByRole("alert")).toContainText("Owner");
   await expect(members(page).getByLabel(`Role of ${owner}`)).toHaveValue("owner");
 
@@ -101,6 +103,7 @@ test("US-903: an Owner manages the members, and can't leave the project without 
   await members(page).getByRole("button", { name: "Add member" }).click();
   await expect(members(page).getByLabel(`Role of ${helper}`)).toHaveValue("editor");
   await members(page).getByRole("button", { name: `Remove ${helper}` }).click();
+  await members(page).getByRole("button", { name: "Yes, remove" }).click();
   await expect(members(page).getByRole("status")).toHaveText(`Removed ${helper} from this project.`);
 
   // Handing over: once someone else owns it, stepping down takes the buttons away at once.
@@ -108,6 +111,7 @@ test("US-903: an Owner manages the members, and can't leave the project without 
   await members(page).getByLabel("Role", { exact: true }).selectOption({ label: "Owner" });
   await members(page).getByRole("button", { name: "Add member" }).click();
   await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Viewer" });
+  await members(page).getByRole("button", { name: `Save Role of ${owner}` }).click();
   await expect(members(page).getByRole("combobox")).toHaveCount(0);
   await signOut(page);
 
@@ -116,8 +120,10 @@ test("US-903: an Owner manages the members, and can't leave the project without 
   await page.goto("/projects");
   await page.getByRole("link", { name, exact: true }).click();
   await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Owner" });
+  await members(page).getByRole("button", { name: `Save Role of ${owner}` }).click();
   await expect(members(page).getByRole("status")).toContainText("is now Owner");
   await members(page).getByRole("button", { name: `Remove ${helper}` }).click();
+  await members(page).getByRole("button", { name: "Yes, remove" }).click();
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByText(name)).toHaveCount(0);
 });
@@ -143,6 +149,7 @@ test("US-903: an admin shares a system with a project, and stops", async ({ page
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await systemProjects(page).getByRole("button", { name: `Stop sharing with ${second}` }).click();
+  await systemProjects(page).getByRole("button", { name: "Yes, stop sharing" }).click();
   await expect(systemProjects(page).getByRole("status")).toHaveText(`No longer shared with ${second}.`);
 
   // A project that uses the system keeps it.
@@ -151,6 +158,7 @@ test("US-903: an admin shares a system with a project, and stops", async ({ page
   const flow = await apiCall<Created & { nodes: Created[] }>(page, "POST", `/projects/${a.id}/flows`, { name: "Nightly", scenario: 4 });
   await apiCall(page, "PATCH", `/nodes/${flow.nodes[0]!.id}`, { dataset_id: dataset.id });
   await systemProjects(page).getByRole("button", { name: `Stop sharing with ${first}` }).click();
+  await systemProjects(page).getByRole("button", { name: "Yes, stop sharing" }).click();
   await expect(systemProjects(page).getByRole("alert")).toBeVisible();
   await expect(systemProjects(page).getByRole("link", { name: first })).toBeVisible();
 });
@@ -162,8 +170,10 @@ test('US-903: an admin gives and takes away "All projects"', async ({ page }) =>
   const dialog = page.getByRole("dialog", { name: `Manage ${person}` });
   await expect(dialog).toContainText("Sees only the projects that they are a member of.");
   await dialog.getByRole("button", { name: "Give access to all projects" }).click();
+  await dialog.getByRole("button", { name: "Yes, give access" }).click();
   await expect(dialog).toContainText("Sees every project, new ones too.");
   await dialog.getByRole("button", { name: "Limit to their own projects" }).click();
+  await dialog.getByRole("button", { name: "Yes, limit access" }).click();
   await expect(dialog).toContainText("Sees only the projects that they are a member of.");
   await page.goto("/users");
   await page.getByRole("button", { name: `Manage ${ADMIN.username}` }).click();
@@ -192,10 +202,12 @@ test("US-906: an admin sees and corrects someone's projects on the Users page", 
   }
   await expect(dialog.getByRole("list", { name: `Projects of ${person}` }).getByRole("link")).toHaveText([first, second]);
   await dialog.getByLabel(`Role in ${second}`).selectOption({ label: "Owner" });
+  await dialog.getByRole("button", { name: `Save Role in ${second}` }).click();
   await expect(page.getByText(`${person} is now Owner of ${second}.`)).toBeVisible();
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await dialog.getByRole("button", { name: `Remove from ${first}` }).click();
+  await dialog.getByRole("button", { name: "Yes, remove" }).click();
   await expect(dialog.getByLabel(`Role in ${first}`)).toHaveCount(0);
   // A choice that wasn't added doesn't move to the next person.
   await dialog.getByLabel("Add to a project").selectOption({ label: first });
