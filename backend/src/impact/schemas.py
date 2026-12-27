@@ -7,7 +7,7 @@ from src.schemas import CustomModel
 
 
 class ImpactRow(CustomModel):
-    """US-703: one mapping affected by a change to a field or dataset."""
+    """US-703: one mapping affected by a change to a field or dataset, directly or further on."""
 
     mapping_id: uuid.UUID
     project_id: uuid.UUID
@@ -26,11 +26,14 @@ class ImpactRow(CustomModel):
     field_sensitive: bool = False
     dataset_id: uuid.UUID
     source_paths: list[str]
+    target_field_id: uuid.UUID
     target_path: str
     transform_type: TransformType
     rule: str | None
     note: str | None
     open_question: bool
+    # 1: uses the changed field itself; 2 and up: reads what the step before writes.
+    step: int
 
 
 class ImpactReportOut(CustomModel):
@@ -49,3 +52,5 @@ class ImpactReportOut(CustomModel):
     flow_count: int
     mapping_count: int
     rows: list[ImpactRow]
+    # The path has more steps than the report lists.
+    truncated: bool

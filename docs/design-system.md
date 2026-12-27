@@ -123,6 +123,7 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
   - Hide `Open full report` on `/impact` (where the full report is already inline); keep it in `DatasetDetailPage`'s field drawer and carry active filters to the dedicated report route.
   - On `ImpactReportPage`, include a contextual link back to `/impact` (preserving active filters) and render Flow breadcrumbs as `Projects › <Project Name> › <Flow Name>`.
 - **Table density, filters & visual polish**:
+  - List the whole downstream path, nearest step first, with a **Step** column (`Step 1` uses the field itself; not "Direct", which is a transform type), and always show "Covers only projects you can access." under the counts, also when there are no rows.
   - Surface `open_question` and `note` from `ImpactRow` directly in the web table so unresolved caveats are visible without exporting `.xlsx`.
   - Provide quick filters for **Side** (`Reads from` / `Writes to`, matching row badges), **Project / Flow**, **Transform type**, and **Open questions only**, synced to URL search params (`side`, `flow`, `transform`, `open`) merged without overwriting `?field=` on `DatasetDetailPage`. Clarify when unique mapping count differs from table row count (same mapping touching both sides).
   - Use directional side badges (`Reads from` / `Writes to`), `.num` (`tabular-nums`) on summary counts, a stable loading skeleton (avoiding bare `<h1>` layout jumps), and an `inline-flex` gap + `overflow-wrap: anywhere` around `source → target` paths in the Mapping column.

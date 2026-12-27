@@ -140,6 +140,27 @@ async def test_impact_and_used_in_list_the_lookups_flows(admin: AsyncClient, sub
     assert (await admin.get(f"/api/fields/{lk.fields['region']}/impact")).json()["rows"] == []
 
 
+async def test_impact_goes_on_through_a_lookup(admin: AsyncClient) -> None:
+    """A change that reaches a field which a lookup reads also reaches the lookup's mappings."""
+    lk = await lookup(admin)
+    feed = await dataset(admin, lk.system["id"], "Feed")
+    code = (await fields(admin, feed["id"], "code"))["code"]
+    r = await admin.post(
+        f"/api/projects/{lk.c.flow['project_id']}/connections",
+        json={
+            "source_dataset_id": feed["id"],
+            "target_dataset_id": lk.dataset["id"],
+            "mappings": [{"source_field_id": code, "target_field_id": lk.fields["iso2"]}],
+        },
+    )
+    assert r.status_code == 201, r.text
+    rows = (await admin.get(f"/api/fields/{code}/impact")).json()["rows"]
+    assert [(r["target_path"], r["side"], r["step"]) for r in rows] == [
+        ("iso2", "source", 1),
+        ("full_name", "lookup", 2),
+    ]
+
+
 async def test_a_field_a_lookup_reads_cannot_be_deleted(admin: AsyncClient) -> None:
     """Also while no mapping uses the lookup."""
     lk = await lookup(admin)

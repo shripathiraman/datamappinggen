@@ -169,6 +169,8 @@ export function ImpactReport({
     );
   }
 
+  const furtherOn = data.mapping_count - new Set(data.rows.filter((r) => r.step === 1).map((r) => r.mapping_id)).size;
+
   const fullPageBase =
     kind === "field" ? `/fields/${id}/impact` : kind === "dataset" ? `/datasets/${id}/impact` : `/flows/${id}/impact`;
   const filterQs = new URLSearchParams();
@@ -212,17 +214,21 @@ export function ImpactReport({
         </div>
       )}
       <div className="impact__bar">
-        <p className="impact__summary">
-          <strong className="num">{data.project_count}</strong> {data.project_count === 1 ? "project" : "projects"} ·{" "}
-          <strong className="num">{data.flow_count}</strong> {data.flow_count === 1 ? "flow" : "flows"} ·{" "}
-          <strong className="num">{data.mapping_count}</strong> {data.mapping_count === 1 ? "mapping" : "mappings"}
-          {data.rows.length > data.mapping_count && (
-            <span>
-              {" "}
-              ({data.rows.length} rows — some mappings use this {kind} more than once)
-            </span>
-          )}
-        </p>
+        <div>
+          <p className="impact__summary">
+            <strong className="num">{data.project_count}</strong> {data.project_count === 1 ? "project" : "projects"} ·{" "}
+            <strong className="num">{data.flow_count}</strong> {data.flow_count === 1 ? "flow" : "flows"} ·{" "}
+            <strong className="num">{data.mapping_count}</strong> {data.mapping_count === 1 ? "mapping" : "mappings"}
+            {data.rows.length > data.mapping_count && (
+              <span>
+                {" "}
+                ({data.rows.length} rows — some mappings are listed more than once)
+              </span>
+            )}
+            {furtherOn > 0 && <span>, {furtherOn} of them further down the path</span>}
+          </p>
+          <p className="impact__summary">Covers only projects you can access.</p>
+        </div>
         <div className="impact__actions">
           {onChangeSelection && (
             <button type="button" className="btn btn--secondary btn--sm" onClick={onChangeSelection}>
@@ -239,6 +245,12 @@ export function ImpactReport({
           </a>
         </div>
       </div>
+
+      {data.truncated && (
+        <p className="alert alert--warn" role="status">
+          This path is very long. The nearest steps are listed and the rest is left out.
+        </p>
+      )}
 
       {data.rows.length === 0 ? (
         <p className="empty">
@@ -312,9 +324,10 @@ export function ImpactReport({
                 <caption className="sr-only">Affected projects, flows, hops, mappings and transform rules</caption>
                 <thead>
                   <tr>
+                    <th scope="col">Step</th>
                     <th scope="col">Project / Flow</th>
                     <th scope="col">Hop</th>
-                    {(kind === "dataset" || kind === "flow") && <th scope="col">Field</th>}
+                    <th scope="col">Field</th>
                     <th scope="col">Mapping</th>
                     <th scope="col">Transform</th>
                     <th scope="col">Notes</th>
@@ -326,6 +339,9 @@ export function ImpactReport({
                 <tbody>
                   {filteredRows.map((r) => (
                 <tr key={`${r.mapping_id}:${r.field_id}:${r.side}`}>
+                  <td>
+                    {r.step}
+                  </td>
                   <td>
                     <div className="muted">
                       <Link className="impact__subtle-link" to={projectUrl(r.project_id, currentReportUrl)}>
@@ -343,16 +359,14 @@ export function ImpactReport({
                       {r.target_node.name}
                     </Link>
                   </td>
-                  {(kind === "dataset" || kind === "flow") && (
-                    <td>
-                      <Link className="impact__subtle-link" to={datasetFieldUrl(r.dataset_id, r.field_id, currentReportUrl)}>
-                        <code>{r.field_path}</code>
-                      </Link>{" "}
-                      <span className={`badge ${r.side === "target" ? "badge--target" : "badge--source"}`}>
-                        {SIDE_LABEL[r.side]}
-                      </span>
-                    </td>
-                  )}
+                  <td>
+                    <Link className="impact__subtle-link" to={datasetFieldUrl(r.dataset_id, r.field_id, currentReportUrl)}>
+                      <code>{r.field_path}</code>
+                    </Link>{" "}
+                    <span className={`badge ${r.side === "target" ? "badge--target" : "badge--source"}`}>
+                      {SIDE_LABEL[r.side]}
+                    </span>
+                  </td>
                   <td>
                     <div className="impact__mapping">
                       <code>{r.source_paths.join(", ") || "—"}</code>

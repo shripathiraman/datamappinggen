@@ -3,9 +3,11 @@
 import io
 import uuid
 
+import pytest
 from httpx import AsyncClient
 from openpyxl import load_workbook
 
+from src.impact import service
 from tests.conftest import LoginAs
 
 
@@ -294,3 +296,69 @@ async def test_flow_impact_report_and_xlsx_export(anon: AsyncClient, admin: Asyn
     rows = list(wb["Impact report"].iter_rows(values_only=True))
     assert len(rows) == 2
     assert "CRM to API" in rows[1]
+
+
+async def test_impact_follows_the_path_to_its_end(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Later mappings are listed as further steps, a loop ends, and other sources stay out."""
+    sys = await _system(admin, "PathSys")
+    names = ["Screen", "Customer", "Export", "Other"]
+    screen, customer, export, other = [await _dataset(admin, sys, n) for n in names]
+    typed = await _field(admin, screen, "typed")
+    email = await _field(admin, customer, "email")
+    contact = await _field(admin, export, "contact")
+    unrelated = await _field(admin, other, "unrelated")
+
+    p1 = await _project(admin, "Path one")
+    p2 = await _project(admin, "Path two")
+    sign_up, n1 = await _flow_with_datasets(admin, p1, "Sign-up", [screen, customer])
+    await _map(admin, sign_up, n1[0], n1[1], [typed], email)
+    feed, n2 = await _flow_with_datasets(admin, p2, "Feed", [customer, export])
+    await _map(admin, feed, n2[0], n2[1], [email], contact)
+    back, n3 = await _flow_with_datasets(admin, p2, "Back", [export, screen])
+    await _map(admin, back, n3[0], n3[1], [contact], typed)
+    extra, n4 = await _flow_with_datasets(admin, p2, "Extra", [other, export])
+    await _map(admin, extra, n4[0], n4[1], [unrelated], contact)
+
+    async def steps(path: str) -> list[tuple[str, str, int]]:
+        r = await admin.get(f"/api/{path}/impact")
+        assert r.status_code == 200, r.text
+        return [(row["flow_name"], row["side"], row["step"]) for row in r.json()["rows"]]
+
+    expected = [
+        ("Sign-up", "source", 1),
+        ("Back", "target", 1),
+        ("Feed", "source", 2),
+        ("Back", "source", 3),
+    ]
+    assert await steps(f"fields/{typed['id']}") == expected
+    assert await steps(f"datasets/{screen['id']}") == expected
+    # The flow's own mapping is left out, what comes after it is not.
+    assert await steps(f"flows/{sign_up['id']}") == [
+        ("Back", "target", 1),
+        ("Feed", "source", 1),
+        ("Back", "source", 2),
+    ]
+
+    xlsx = await admin.get(f"/api/fields/{typed['id']}/impact.xlsx")
+    wb = load_workbook(io.BytesIO(xlsx.content))
+    rows = list(wb["Impact report"].iter_rows(values_only=True))
+    assert [(row[1], row[-1]) for row in rows] == [
+        ("Flow", "Step"),
+        ("Sign-up", "1"),
+        ("Back", "1"),
+        ("Feed", "2"),
+        ("Back", "3"),
+    ]
+    summary = list(wb["Summary"].iter_rows(values_only=True))
+    assert summary[-2:] == [("Covers", "Only projects you can access"), ("Complete", "Yes")]
+
+    # A very long path is cut after its nearest steps, and the report says so.
+    monkeypatch.setattr(service, "MAX_STEPS", 3)
+    report = (await admin.get(f"/api/fields/{typed['id']}/impact")).json()
+    assert report["truncated"] is True
+    assert [row["step"] for row in report["rows"]] == [1, 1, 2]
+    xlsx = await admin.get(f"/api/fields/{typed['id']}/impact.xlsx")
+    summary = list(load_workbook(io.BytesIO(xlsx.content))["Summary"].iter_rows(values_only=True))
+    assert summary[-1] == ("Complete", "No, further steps were left out")

@@ -601,6 +601,8 @@ export interface ImpactRow {
   rule: string | null;
   note: string | null;
   open_question: boolean;
+  /** 1: uses the changed field itself; 2 and up: reads what the step before writes. */
+  step: number;
 }
 
 export interface ImpactReport {
@@ -617,6 +619,8 @@ export interface ImpactReport {
   flow_count: number;
   mapping_count: number;
   rows: ImpactRow[];
+  /** The path has more steps than the report lists. */
+  truncated: boolean;
 }
 
 export type ConnectionEngine = "postgres" | "mysql" | "sqlserver" | "oracle";
