@@ -2,12 +2,12 @@ import { UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "../api/client";
-import { PROJECT_ROLE_HELP, PROJECT_ROLES, ROLE_HELP, ROLE_LABEL, type Project, type ProjectRole, type Role, type User } from "../api/types";
+import { ROLE_HELP, ROLE_LABEL, type Project, type ProjectRole, type Role, type User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AuditStamp } from "../components/AuditStamp";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { CheckboxField, SelectField, TextField } from "../components/Field";
-import { RoleSelect } from "../components/ProjectMembers";
+import { NewRoleField, RoleSelect } from "../components/ProjectMembers";
 import { usePageTitle } from "../components/usePageTitle";
 
 const ROLES: Role[] = ["admin", "editor", "viewer"];
@@ -252,7 +252,7 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
           {user.projects.map((p) => (
             <li key={p.id}>
               <Link to={`/projects/${p.id}`}>{p.name}</Link>
-              <RoleSelect label={`Role in ${p.name}`} value={p.role} disabled={busy} onChange={(role) => void change(p, role)} />
+              <RoleSelect label={`Role in ${p.name}`} value={p.role} readOnly={user.role === "viewer"} disabled={busy} onChange={(role) => void change(p, role)} />
               <button type="button" className="btn btn--secondary btn--sm" disabled={busy} aria-label={`Remove from ${p.name}`} onClick={() => void change(p, null)}>
                 Remove
               </button>
@@ -270,13 +270,7 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
             </option>
           ))}
         </SelectField>
-        <SelectField label="Role in it" name="role" defaultValue="editor" data-no-dirty="" hint={PROJECT_ROLE_HELP}>
-          {PROJECT_ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABEL[r]}
-            </option>
-          ))}
-        </SelectField>
+        <NewRoleField label="Role in it" data-no-dirty="" readOnly={user.role === "viewer"} />
         <div className="actions">
           <button type="submit" className="btn btn--secondary" disabled={busy || others.length === 0}>
             Add to project
@@ -293,6 +287,8 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isMe = me?.id === user.id;
+  // BUG-232: a Viewer account is only a Viewer of its projects, so saving takes these roles away.
+  const lost = role === "viewer" ? user.projects.filter((p) => p.role !== "viewer").length : 0;
 
   async function run(action: () => Promise<User>, msg: string): Promise<boolean> {
     setBusy(true);
@@ -335,8 +331,14 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
 
       <section className="stack stack--tight" aria-label="Role">
         <RoleChoice name="edit-role" value={role} onChange={setRole} />
+        {lost > 0 && (
+          <p id="lost-roles" className="alert alert--warn">
+            Saving also makes {user.username} a Viewer of {lost === 1 ? "1 project" : `${lost} projects`} where they are Editor or Owner now. If you change the account back later, you have to
+            raise those roles by hand.
+          </p>
+        )}
         <div className="actions">
-          <button type="button" className="btn btn--primary" disabled={busy || role === user.role} onClick={() => run(() => patch({ role }), `${user.username} is now ${ROLE_LABEL[role].toLowerCase()}.`)}>
+          <button type="button" className="btn btn--primary" aria-describedby={lost > 0 ? "lost-roles" : undefined} disabled={busy || role === user.role} onClick={() => run(() => patch({ role }), `${user.username} is now ${ROLE_LABEL[role].toLowerCase()}.`)}>
             Save role
           </button>
         </div>

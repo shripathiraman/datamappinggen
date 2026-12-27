@@ -7,8 +7,10 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from src.access.schemas import PersonOut
 from src.access.service import editable
 from src.audit import AuditActor, load_audit_info
+from src.auth.constants import Role
 from src.auth.models import User
 from src.catalogue.exceptions import DatasetNotFound, FieldNotFound
 from src.catalogue.models import Dataset, Field, System
@@ -73,12 +75,14 @@ def is_overdue(status: str, due_date: date | None, today: date | None = None) ->
     return due_date < (today or datetime.now(UTC).date())
 
 
-async def list_owner_options(db: AsyncSession) -> list[AuditActor]:
+async def list_owner_options(db: AsyncSession) -> list[PersonOut]:
     """Active user accounts eligible to be assigned as a question owner (US-2103)."""
     rows = await db.execute(
-        select(User.id, User.username).where(User.is_active.is_(True)).order_by(User.username)
+        select(User.id, User.username, (User.role == Role.VIEWER).label("read_only"))
+        .where(User.is_active.is_(True))
+        .order_by(User.username)
     )
-    return [AuditActor(id=row.id, username=row.username) for row in rows]
+    return [PersonOut(id=r.id, username=r.username, read_only=r.read_only) for r in rows]
 
 
 async def list_all_questions(

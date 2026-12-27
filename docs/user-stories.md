@@ -361,6 +361,7 @@ As a **user**, I want to change my own password so that nobody else, including t
 Issue [#314](https://github.com/shripathiraman/datamappinggen/issues/314), milestone MVP3.
 As a **project owner**, I want to choose who can see and edit my project so that people only reach the projects they work on.
 - Given I create a project, then I am its Owner; an Owner or an admin adds, changes and removes members, and the last Owner stays unless an admin removes them. [API][UI]
+- Given an account whose role is Viewer, then it can only be a Viewer of a project. An account that becomes a Viewer becomes one in all its projects, and the admin is told so first. (BUG-232) [API][UI]
 - Given I am not a member of a project, then anything in it answers 404, and its names and counts appear nowhere. [API][UI]
 - Given I am a Viewer in a project, when I try to change anything in it, then I get 403 and the edit controls are hidden. [API][UI]
 - Given a user is marked "All projects", then they reach every current and future project. [API][UI]

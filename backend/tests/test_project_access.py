@@ -368,25 +368,90 @@ async def test_a_project_keeps_an_owner(admin: AsyncClient, login_as: LoginAs) -
     await ok(admin, "PATCH", f"/users/{second_id}", {"is_active": False})
     assert (await owner.delete(me)).status_code == 400
     await ok(admin, "PATCH", f"/users/{second_id}", {"is_active": True})
-    await ok(admin, "PATCH", f"/users/{second_id}", {"role": "viewer"})  # nor one who only reads
+    await ok(admin, "PATCH", f"/users/{second_id}", {"role": "viewer"})  # no Owner any more
     assert (await owner.delete(me)).status_code == 400
     await ok(admin, "PATCH", f"/users/{second_id}", {"role": "editor"})
+    assert (await owner.delete(me)).status_code == 400
+    # Deactivating ended their session, so not with ``add``, which asks them for their id.
+    again = f"/projects/{project['id']}/members/{second_id}"
+    await ok(owner, "PUT", again, {"role": "owner"})
     assert (await owner.delete(me)).status_code == 204
     # An admin may leave the project without one.
     last = f"/api/projects/{project['id']}/members/{second_id}"
     assert (await admin.delete(last)).status_code == 204
 
 
-async def test_app_viewer_stays_read_only_as_a_project_owner(
+async def _roles(admin: AsyncClient, client: AsyncClient) -> dict[str, str]:
+    user = await ok(admin, "GET", f"/users/{await user_id(client)}")
+    return {p["name"]: p["role"] for p in user["projects"]}
+
+
+async def test_a_viewer_account_is_only_a_viewer_of_a_project(
     admin: AsyncClient, login_as: LoginAs
 ) -> None:
+    """BUG-232."""
+    owner = await login_as("editor", all_projects=False)
     viewer = await login_as("viewer", all_projects=False)
-    project = await ok(admin, "POST", "/projects", {"name": "Retail"})
-    await add(admin, project["id"], viewer, "owner")
+    project = await ok(owner, "POST", "/projects", {"name": "Retail"})
+    url = f"/api/projects/{project['id']}/members/{await user_id(viewer)}"
+    for member_already in (False, True):
+        for client in (owner, admin):
+            for role in ("editor", "owner"):
+                r = await client.put(url, json={"role": role})
+                assert r.status_code == 400
+                assert "can only be a Viewer of a project" in r.json()["detail"]
+        assert await _roles(admin, viewer) == ({"Retail": "viewer"} if member_already else {})
+        members = (await add(owner, project["id"], viewer, "viewer")).json()
+        assert [m["read_only"] for m in members] == [False, True]
     seen = await ok(viewer, "GET", f"/projects/{project['id']}")
     assert (seen["can_edit"], seen["can_manage"]) == (False, False)
     r = await viewer.patch(f"/api/projects/{project['id']}", json={"name": "X"})
     assert r.status_code == 403
+    people = (await owner.get("/api/questions/owners")).json()
+    assert {p["username"]: p["read_only"] for p in people} == {
+        "admin": False,
+        "editor-0": False,
+        "viewer-1": True,
+    }
+
+
+async def test_an_account_that_becomes_a_viewer_loses_its_project_roles(
+    admin: AsyncClient, login_as: LoginAs
+) -> None:
+    """BUG-232: and an account that is changed back doesn't get them back."""
+    person, other = await login_as("editor"), await login_as("editor")
+    for name, role in (("A", "owner"), ("B", "editor"), ("C", "viewer")):
+        project = await ok(admin, "POST", "/projects", {"name": name})
+        await add(admin, project["id"], person, role)
+        await add(admin, project["id"], other, role)
+    before = {"A": "owner", "B": "editor", "C": "viewer"}
+    url = f"/users/{await user_id(person)}"
+    await ok(admin, "PATCH", url, {"role": "admin"})
+    assert await _roles(admin, person) == before
+    changed = await ok(admin, "PATCH", url, {"role": "viewer"})
+    assert {p["role"] for p in changed["projects"]} == {"viewer"}
+    await ok(admin, "PATCH", url, {"role": "editor"})
+    assert await _roles(admin, person) == dict.fromkeys("ABC", "viewer")
+    assert await _roles(admin, other) == before
+
+
+async def test_no_higher_role_is_saved_while_the_account_becomes_a_viewer(
+    admin: AsyncClient, login_as: LoginAs
+) -> None:
+    """BUG-232: given by an Owner or admin, or by creating a project."""
+    person = await login_as("editor", all_projects=False)
+    project = await ok(admin, "POST", "/projects", {"name": "Retail"})
+    url = f"/api/projects/{project['id']}/members/{await user_id(person)}"
+    async with engine.begin() as conn:  # the admin's change, not saved yet
+        await conn.execute(
+            text("UPDATE app_user SET role = 'viewer' WHERE id = :i"), {"i": await user_id(person)}
+        )
+        giving = asyncio.create_task(admin.put(url, json={"role": "owner"}))
+        creating = asyncio.create_task(person.post("/api/projects", json={"name": "Mine"}))
+        assert not (await asyncio.wait([giving, creating], timeout=0.5))[0]  # they wait
+    assert (await giving).status_code == 400
+    assert (await creating).status_code == 201
+    assert await _roles(admin, person) == {"Mine": "viewer"}
 
 
 async def test_all_projects_shows_new_projects_too(admin: AsyncClient, login_as: LoginAs) -> None:
@@ -771,6 +836,26 @@ async def test_migration_gives_existing_projects_an_owner_and_systems_a_project(
     assert await _links() == before
     assert len(before) == 4
     assert unused["id"] not in {s for s, _ in before}
+
+
+async def test_migration_corrects_the_project_roles_of_viewer_accounts(
+    admin: AsyncClient, login_as: LoginAs
+) -> None:
+    """BUG-232."""
+    editor, viewer = await login_as("editor"), await login_as("viewer")
+    for name in ("A", "B"):
+        project = await ok(admin, "POST", "/projects", {"name": name})
+        await add(admin, project["id"], editor, "editor")
+        await add(admin, project["id"], viewer, "viewer")
+    await _alembic("downgrade", "d7e5a1b90c42")
+    async with engine.begin() as conn:  # as it could be saved before
+        await conn.execute(
+            text("UPDATE project_member SET role = 'owner' WHERE user_id = :u"),
+            {"u": await user_id(viewer)},
+        )
+    await _alembic("upgrade", "head")
+    assert await _roles(admin, viewer) == {"A": "viewer", "B": "viewer"}
+    assert await _roles(admin, editor) == {"A": "editor", "B": "editor"}
 
 
 async def _links() -> set[tuple[str, str]]:
