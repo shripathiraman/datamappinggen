@@ -44,6 +44,7 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - Hide what a role can't do (`CanWrite`), and the API enforces it anyway.
 - Every page names the browser tab with `usePageTitle`.
 - What lies over the page without being a dialog (the row panel) closes with Escape from anywhere.
+- An on/off filter in a filter bar is a `.filter-switch`: a checkbox drawn as a switch, in a box as tall as the selects.
 - Copy: sentence case, verbs on buttons ("Add user", "Deactivate user"), errors say what to do next.
 
 ## Sidebar (US-1201)

@@ -285,7 +285,7 @@ export function ImpactReport({
                 </option>
               ))}
             </SelectField>
-            <label className="impact__check">
+            <label className="filter-switch">
               <input
                 type="checkbox"
                 checked={openOnly}
