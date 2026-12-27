@@ -1,10 +1,10 @@
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.access.models import ProjectMember
+from src.access.models import ProjectMember, ProjectRole
 from src.audit import load_audit_info
 from src.auth import security
 from src.auth.constants import Role
@@ -108,6 +108,12 @@ async def update_user(
         user.display_name = data.display_name
     if data.role is not None:
         user.role = data.role
+        if data.role == Role.VIEWER:  # BUG-232: no project role that a later promotion wakes up
+            await db.execute(
+                update(ProjectMember)
+                .where(ProjectMember.user_id == user.id)
+                .values(role=ProjectRole.VIEWER)
+            )
     if data.all_projects is not None:
         user.all_projects = data.all_projects
     if data.is_active is not None:

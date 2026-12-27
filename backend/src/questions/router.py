@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import APIRouter
 
-from src.audit import AuditActor
+from src.access.schemas import PersonOut
 from src.auth.dependencies import CurrentUser, DbSession, Writer
 from src.questions import service
 from src.questions.constants import QuestionStatus
@@ -155,8 +155,8 @@ async def list_all_questions(
     )
 
 
-@router.get("/questions/owners", response_model=list[AuditActor])
-async def list_owner_options(_: CurrentUser, db: DbSession) -> list[AuditActor]:
+@router.get("/questions/owners", response_model=list[PersonOut])
+async def list_owner_options(_: CurrentUser, db: DbSession) -> list[PersonOut]:
     """US-2103: active users that can be assigned as a question owner."""
     return await service.list_owner_options(db)
 

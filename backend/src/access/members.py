@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.access.exceptions import LastOwner, NotAMember, SystemUsedInProject
+from src.access.exceptions import LastOwner, NotAMember, SystemUsedInProject, ViewerAccount
 from src.access.models import ProjectMember, ProjectRole, SystemProject
 from src.access.schemas import MemberOut
 from src.access.service import current_access, share
@@ -24,7 +24,7 @@ async def list_members(db: AsyncSession, project_id: uuid.UUID) -> list[MemberOu
         raise ProjectNotFound()
     rows = await db.execute(
         select(User.id.label("user_id"), User.username, User.display_name, User.is_active)
-        .add_columns(ProjectMember.role)
+        .add_columns(ProjectMember.role, (User.role == Role.VIEWER).label("read_only"))
         .join(ProjectMember, ProjectMember.user_id == User.id)
         .where(ProjectMember.project_id == project_id)
         .order_by(func.lower(User.username))
@@ -58,7 +58,6 @@ async def _change_member(
                 ProjectMember.role == ProjectRole.OWNER,
                 ProjectMember.user_id != user_id,
                 User.is_active,
-                User.role != Role.VIEWER,  # read-only everywhere, so no working Owner
             )
         )
         if not others:
@@ -75,8 +74,14 @@ async def _change_member(
 async def set_member(
     db: AsyncSession, project_id: uuid.UUID, user_id: uuid.UUID, role: ProjectRole
 ) -> list[MemberOut]:
-    if await db.get(User, user_id) is None:
+    # The lock makes an admin who turns the account into a Viewer wait, and then correct this role.
+    account = await db.scalar(
+        select(User.role).where(User.id == user_id).with_for_update(read=True)
+    )
+    if account is None:
         raise UserNotFound()
+    if account == Role.VIEWER and role != ProjectRole.VIEWER:
+        raise ViewerAccount()
     await _change_member(db, project_id, user_id, role)
     return await list_members(db, project_id)
 

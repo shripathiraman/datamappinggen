@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.access.models import ProjectMember, ProjectRole
 from src.access.service import current_access, editable, owned
 from src.audit import load_audit_info
+from src.auth.constants import Role
+from src.auth.models import User
 from src.catalogue.exceptions import BLOCKER_LIMIT
 from src.catalogue.schemas import FlowRef
 from src.projects.exceptions import ProjectHasFlows, ProjectNameTaken, ProjectNotFound
@@ -77,7 +79,12 @@ async def create_project(db: AsyncSession, data: ProjectCreate) -> Project:
         await db.rollback()
         raise ProjectNameTaken() from e
     if creator := current_access.get().user_id:
-        db.add(ProjectMember(project_id=project.id, user_id=creator, role=ProjectRole.OWNER))
+        # BUG-232: an admin may be making this account a Viewer right now. The lock waits for that.
+        account = await db.scalar(
+            select(User.role).where(User.id == creator).with_for_update(read=True)
+        )
+        role = ProjectRole.VIEWER if account == Role.VIEWER else ProjectRole.OWNER
+        db.add(ProjectMember(project_id=project.id, user_id=creator, role=role))
     await _commit(db)
     await db.refresh(project)
     return project

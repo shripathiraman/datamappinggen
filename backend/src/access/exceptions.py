@@ -13,6 +13,13 @@ class LastOwner(BadRequest):
     DETAIL = "A project needs an Owner. Make someone else Owner first, or ask an admin."
 
 
+class ViewerAccount(BadRequest):
+    DETAIL = (
+        "This account's role is Viewer, so it can only be a Viewer of a project. "
+        "An admin can change the account's role on the Users page."
+    )
+
+
 class NotAMember(NotFound):
     DETAIL = "This person isn't a member of the project"
 
