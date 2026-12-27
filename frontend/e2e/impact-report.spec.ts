@@ -189,13 +189,13 @@ test("US-703: the report follows the path past the next step and says what it co
   await page.goto(`/fields/${screen.field}/impact`);
   await expect(page.getByText("2 mappings, 1 of them further down the path")).toBeVisible();
   await expect(page.getByText("Covers only projects you can access.")).toBeVisible();
-  await expect(page.getByRole("row", { name: new RegExp(`^Step 1.*Sign-up ${tok}`) })).toBeVisible();
-  await expect(page.getByRole("row", { name: new RegExp(`^Step 2.*Partner feed ${tok}`) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(`^1 .*Sign-up ${tok}`) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(`^2 .*Partner feed ${tok}`) })).toBeVisible();
   const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(scan.violations).toEqual([]);
 
   // Nothing reads the last field; the mapping that writes it is step 1.
   await page.goto(`/fields/${file.field}/impact`);
-  await expect(page.getByRole("row", { name: new RegExp(`^Step 1.*Partner feed ${tok}`) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(`^1 .*Partner feed ${tok}`) })).toBeVisible();
   await expect(page.getByText("further down the path")).toHaveCount(0);
 });

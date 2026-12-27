@@ -334,7 +334,7 @@ export function ImpactReport({
                   {filteredRows.map((r) => (
                 <tr key={`${r.mapping_id}:${r.field_id}:${r.side}`}>
                   <td>
-                    <span className="badge">Step {r.step}</span>
+                    {r.step}
                   </td>
                   <td>
                     <div className="muted">
