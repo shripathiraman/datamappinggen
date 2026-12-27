@@ -96,7 +96,8 @@ test("US-302: project, new-flow dialog and flow pages have no axe violations", a
 
 test("US-302: a new flow starts with its datasets linked, so mapping can begin at once", async ({ page }) => {
   await signIn(page, ADMIN.username, ADMIN.password);
-  const name = unique(`Start${"-long".repeat(20)}`);
+  // Sorts first: a list shows at most 500 datasets, and other tests add theirs too.
+  const name = unique(`0-start${"-long".repeat(20)}`);
   const system = await apiCall<{ id: string }>(page, "POST", "/systems", { name, kind: "database" });
   for (const table of ["Screen", "Request", "Table"]) {
     const ds = await apiCall<{ id: string }>(page, "POST", `/systems/${system.id}/datasets`, { name: table, kind: "table" });
