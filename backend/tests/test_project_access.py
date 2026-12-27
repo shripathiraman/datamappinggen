@@ -555,6 +555,11 @@ async def test_a_flow_only_uses_systems_of_its_project(world: World, login_as: L
         ),
         (
             "POST",
+            f"/projects/{hidden}/flows",
+            {"name": "New", "scenario": 4, "dataset_ids": [None, other_dataset["id"]]},
+        ),
+        (
+            "POST",
             f"/projects/{hidden}/rules",
             {"name": "Ref", "transform_type": "lookup", "lookup": lookup},
         ),

@@ -1,7 +1,7 @@
 """US-302: flows of a project, created blank or from a scenario template."""
 
 import uuid
-from itertools import pairwise
+from itertools import pairwise, zip_longest
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
@@ -217,19 +217,25 @@ async def _commit(db: AsyncSession) -> None:
 
 async def create_flow(db: AsyncSession, project_id: uuid.UUID, data: FlowCreate) -> Flow:
     """US-302. A template flow gets one empty node per step, in order (positions 1..n);
-    a blank flow (no scenario) gets none."""
+    a blank flow (no scenario) gets none. A given dataset is linked to its step's node."""
     if await db.get(Project, project_id) is None:
         raise ProjectNotFound()
     if await _name_taken(db, project_id, data.name):
         raise FlowNameTaken()
-    flow = Flow(project_id=project_id, **data.model_dump())
+    dataset_ids = {i for i in data.dataset_ids if i}
+    if len(dataset_ids) != await db.scalar(
+        select(func.count()).select_from(Dataset).where(Dataset.id.in_(dataset_ids))
+    ):
+        raise DatasetNotFound()
+    await use_in_project(db, project_id, dataset_ids)
+    flow = Flow(project_id=project_id, **data.model_dump(exclude={"dataset_ids"}))
     db.add(flow)
     await _flush(db)
     if data.scenario is not None:
         _, types = SCENARIO_TEMPLATES[data.scenario]
         db.add_all(
-            FlowNode(flow_id=flow.id, position=i, node_type=t.value)
-            for i, t in enumerate(types, start=1)
+            FlowNode(flow_id=flow.id, position=i, node_type=t.value, dataset_id=d)
+            for i, (t, d) in enumerate(zip_longest(types, data.dataset_ids), start=1)
         )
     await _commit(db)
     await db.refresh(flow)

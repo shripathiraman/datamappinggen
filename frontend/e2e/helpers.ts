@@ -148,7 +148,6 @@ export async function openNewProject(page: Page, { signedIn = false } = {}) {
   if (!signedIn) await signIn(page, ADMIN.username, ADMIN.password);
   await addProject(page, { name });
   await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
-  await page.getByRole("link", { name }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   return name;
 }

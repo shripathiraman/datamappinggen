@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { createUser, newFlow, openNewProject, settleAnimations, signIn, signOut, unique } from "./helpers";
+import { ADMIN, apiCall, createUser, newFlow, openNewProject, settleAnimations, signIn, signOut, unique } from "./helpers";
 
 // US-302 (#18): create a flow from one of the five scenario templates, or blank.
 
@@ -92,4 +92,68 @@ test("US-302: project, new-flow dialog and flow pages have no axe violations", a
   await newFlow(page, "Orders to mart", /^3\. Source DB/);
   await expect(nodes(page)).toHaveCount(3);
   await check("flow");
+});
+
+test("US-302: a new flow starts with its datasets linked, so mapping can begin at once", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const name = unique("Start");
+  const system = await apiCall<{ id: string }>(page, "POST", "/systems", { name, kind: "database" });
+  for (const table of ["Screen", "Request", "Table"]) {
+    const ds = await apiCall<{ id: string }>(page, "POST", `/systems/${system.id}/datasets`, { name: table, kind: "table" });
+    await apiCall(page, "POST", `/datasets/${ds.id}/fields`, { path: "email", data_type: "TEXT" });
+  }
+
+  await page.goto("/");
+  await page.getByRole("link", { name: "New project" }).click();
+  const project = page.getByRole("dialog", { name: "Add project" });
+  await project.getByLabel("Name").fill(name);
+  await project.getByRole("button", { name: "Add project" }).click();
+  await page.getByRole("button", { name: "New flow" }).click();
+  const dialog = page.getByRole("dialog", { name: "New flow" });
+  await dialog.getByLabel("Name").fill("Sign-up");
+  // The lists follow the template; UI → API → DB is chosen first.
+  await dialog.getByRole("radio", { name: /^4\./ }).check();
+  await expect(dialog.getByRole("combobox")).toHaveCount(2);
+  await dialog.getByRole("radio", { name: /^Blank/ }).check();
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await dialog.getByRole("radio", { name: /^1\./ }).check();
+  await dialog.getByLabel("Step 1: UI dataset").selectOption({ label: `${name} › Screen` });
+  await dialog.getByLabel("Step 2: API dataset").selectOption({ label: `${name} › Request` });
+  await dialog.getByLabel("Step 3: DB dataset").selectOption({ label: `${name} › Table` });
+  await settleAnimations(page);
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(scan.violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Create flow" }).click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Sign-up" })).toBeVisible();
+  await page.getByRole("button", { name: "Apply all 1 suggestions" }).click();
+  await expect(page.getByText("Applied 1 name suggestion.")).toBeVisible();
+});
+
+test("US-302: an editor is offered only datasets that the project can use", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const editor = unique("editor");
+  await createUser(page, { username: editor, name: "Eve Editor", password: "correct-horse-battery", role: "Editor" });
+  const name = unique("Other");
+  const system = await apiCall<{ id: string }>(page, "POST", "/systems", { name, kind: "database" });
+  await apiCall(page, "POST", `/systems/${system.id}/datasets`, { name: "Table", kind: "table" });
+  await signOut(page);
+  await signIn(page, editor, "correct-horse-battery");
+  await openNewProject(page, { signedIn: true });
+
+  // A long catalogue is cut, and a failed request is explained.
+  await page.route("**/api/catalogue/search?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), truncated: true } });
+  });
+  await page.getByRole("button", { name: "New flow" }).click();
+  const dialog = page.getByRole("dialog", { name: "New flow" });
+  await expect(dialog.getByText("This project has no datasets yet.")).toBeVisible();
+  await expect(dialog.getByText("An admin can share their systems with this project.")).toBeVisible();
+  await expect(dialog.getByText("Only the first 500 datasets are listed.")).toBeVisible();
+  await expect(dialog.getByLabel("Step 1: UI dataset").getByRole("option")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.route("**/api/catalogue/search?*", (route) => route.fulfill({ status: 500, json: { detail: "No luck" } }));
+  await page.getByRole("button", { name: "New flow" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
 });

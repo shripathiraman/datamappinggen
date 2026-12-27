@@ -1,5 +1,7 @@
 """US-302 Create a flow from a scenario template."""
 
+import uuid
+
 import pytest
 from httpx import AsyncClient
 
@@ -146,3 +148,30 @@ async def test_viewer_can_read_but_not_create(login_as: LoginAs, admin: AsyncCli
     assert (await viewer.get("/api/flows/templates")).status_code == 200
     r = await viewer.post(f"/api/projects/{p['id']}/flows", json={"name": "X", "scenario": 1})
     assert r.status_code == 403
+
+
+async def test_a_template_flow_starts_with_its_datasets(admin: AsyncClient) -> None:
+    """Each step's node gets the dataset chosen for it, or none."""
+    p = await project(admin)
+    system = (await admin.post("/api/systems", json={"name": "Shop", "kind": "database"})).json()
+    screen, table = [
+        (
+            await admin.post(
+                f"/api/systems/{system['id']}/datasets", json={"name": name, "kind": "table"}
+            )
+        ).json()["id"]
+        for name in ("Screen", "Table")
+    ]
+    flow = await create_flow(admin, p["id"], scenario=1, dataset_ids=[screen, None, table])
+    assert chain(flow) == [(1, "UI"), (2, "API"), (3, "DB")]
+    assert [n["dataset_id"] for n in flow["nodes"]] == [screen, None, table]
+
+    url = f"/api/projects/{p['id']}/flows"
+    for body, status in (
+        ({"scenario": 1, "dataset_ids": [screen, table]}, 422),
+        ({"dataset_ids": [screen]}, 422),
+        ({"scenario": 4, "dataset_ids": [screen, str(uuid.uuid4())]}, 404),
+    ):
+        r = await admin.post(url, json={"name": "Other", **body})
+        assert r.status_code == status, r.text
+    assert len((await admin.get(url)).json()) == 1

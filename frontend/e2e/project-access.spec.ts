@@ -91,7 +91,6 @@ test("US-903: an Owner manages the members, and can't leave the project without 
   await signIn(page, owner, PASSWORD);
   const name = unique("Owned");
   await addProject(page, { name });
-  await page.getByRole("link", { name, exact: true }).click();
 
   await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Viewer" });
   await expect(members(page).getByRole("alert")).toContainText("Owner");
