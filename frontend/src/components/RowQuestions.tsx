@@ -1,15 +1,12 @@
+import { QuestionForm } from "./QuestionForm";
 import { OverdueBadge, QuestionStatusTag } from "./QuestionBadges";
 import { CircleHelp, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText } from "../api/client";
 import {
-  QUESTION_STATUS_LABELS,
-  QUESTION_STATUSES,
-  isUnresolved,
   questionApi,
   targetKey,
   type Question,
-  type QuestionStatus,
   type QuestionTarget,
   type QuestionUpdate,
 } from "../api/questions";
@@ -153,14 +150,9 @@ function TargetQuestions({
   }
 
   async function update(question: Question, patch: QuestionUpdate) {
-    setError(null);
-    try {
-      const updated = await questionApi.update(question.id, patch);
-      setItems((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
-      onChanged?.();
-    } catch (e) {
-      setError(errorText(e));
-    }
+    const updated = await questionApi.update(question.id, patch);
+    setItems((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    onChanged?.();
   }
 
   return (
@@ -282,26 +274,19 @@ function QuestionItem({
   onUpdate: (q: Question, patch: QuestionUpdate) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
-  const [answerDraft, setAnswerDraft] = useState(question.answer ?? "");
-  const [shownAnswer, setShownAnswer] = useState(question.answer);
   const [saving, setSaving] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
 
-  if (shownAnswer !== question.answer) {
-    setShownAnswer(question.answer);
-    setAnswerDraft(question.answer ?? "");
-  }
-
-  const saveAnswer = async () => {
+  async function save(patch: QuestionUpdate) {
     setSaving(true);
     try {
-      const cleaned = answerDraft.trim() || null;
-      const nextStatus: QuestionStatus | undefined =
-        cleaned && isUnresolved(question.status) ? "answered" : undefined;
-      await onUpdate(question, { answer: cleaned, ...(nextStatus ? { status: nextStatus } : {}) });
+      await onUpdate(question, patch);
+      toggle.current?.focus();
+      setEditing(false);
     } finally {
       setSaving(false);
     }
-  };
+  }
 
   return (
     <li className="open-questions__item stack stack--tight" data-status={question.status}>
@@ -317,11 +302,13 @@ function QuestionItem({
         </span>
         {!readOnly && (
           <button
+            ref={toggle}
             type="button"
             className="btn btn--ghost btn--sm"
-            onClick={() => setEditing((v) => !v)}
+            aria-disabled={saving}
+            onClick={() => !saving && setEditing((v) => !v)}
           >
-            {editing ? "Done" : "Answer / Edit"}
+            {editing ? "Cancel" : "Answer / Edit"}
           </button>
         )}
       </div>
@@ -351,78 +338,7 @@ function QuestionItem({
 
       {!readOnly && editing && (
         <div className="stack stack--tight">
-          <label className="field">
-            <span className="field__label">Answer</span>
-            <input
-              type="text"
-              aria-label={`Answer for question: ${question.text}`}
-              placeholder="Record an answer…"
-              maxLength={4000}
-              value={answerDraft}
-              onChange={(e) => setAnswerDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void saveAnswer();
-                }
-              }}
-            />
-          </label>
-          <div className="row-2">
-            <label className="field">
-              <span className="field__label">Owner</span>
-              <select
-                aria-label={`Owner for question: ${question.text}`}
-                value={question.owner_user?.id ?? ""}
-                onChange={(e) =>
-                  void onUpdate(
-                    question,
-                    e.target.value ? { owner_user_id: e.target.value } : { owner_user_id: null, owner_text: null },
-                  )
-                }
-              >
-                <option value="">{question.owner_text ? `Text: ${question.owner_text}` : "Unassigned"}</option>
-                {owners.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.username}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span className="field__label">Due date</span>
-              <input
-                type="date"
-                aria-label={`Due date for question: ${question.text}`}
-                value={question.due_date ?? ""}
-                onChange={(e) => void onUpdate(question, { due_date: e.target.value || null })}
-              />
-            </label>
-          </div>
-          <label className="field">
-            <span className="field__label">Status</span>
-            <select
-              aria-label={`Status for question: ${question.text}`}
-              value={question.status}
-              onChange={(e) => void onUpdate(question, { status: e.target.value as QuestionStatus })}
-            >
-              {QUESTION_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {QUESTION_STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="actions">
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              disabled={saving || answerDraft.trim() === (question.answer ?? "").trim()}
-              onClick={() => void saveAnswer()}
-            >
-              Save answer
-            </button>
-          </div>
+          <QuestionForm question={question} owners={owners} onSave={save} />
           {question.answered_by && question.answered_at && (
             <span className="cell-meta">
               Answered by {question.answered_by.username} · {shortDate(question.answered_at)}

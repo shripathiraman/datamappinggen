@@ -5,6 +5,7 @@ import { api, ApiError } from "../api/client";
 import { ROLE_HELP, ROLE_LABEL, type Project, type ProjectRole, type Role, type User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AuditStamp } from "../components/AuditStamp";
+import { ConfirmButton } from "../components/ConfirmButton";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { CheckboxField, SelectField, TextField } from "../components/Field";
 import { NewRoleField, RoleSelect } from "../components/ProjectMembers";
@@ -252,10 +253,15 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
           {user.projects.map((p) => (
             <li key={p.id}>
               <Link to={`/projects/${p.id}`}>{p.name}</Link>
-              <RoleSelect label={`Role in ${p.name}`} value={p.role} readOnly={user.role === "viewer"} disabled={busy} onChange={(role) => void change(p, role)} />
-              <button type="button" className="btn btn--secondary btn--sm" disabled={busy} aria-label={`Remove from ${p.name}`} onClick={() => void change(p, null)}>
-                Remove
-              </button>
+              <RoleSelect label={`Role in ${p.name}`} value={p.role} readOnly={user.role === "viewer"} busy={busy} onSave={(role) => change(p, role)} />
+              <ConfirmButton
+                label="Remove"
+                ariaLabel={`Remove from ${p.name}`}
+                question={`Remove ${user.username} from ${p.name}? Their role in it is lost.`}
+                confirmLabel="Yes, remove"
+                disabled={busy}
+                onConfirm={() => change(p, null)}
+              />
             </li>
           ))}
         </ul>
@@ -329,7 +335,7 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
       </p>
       <AuditStamp audit={user.audit} />
 
-      <section className="stack stack--tight" aria-label="Role">
+      <section className="stack stack--tight" aria-label="Role" data-dirty={role !== user.role}>
         <RoleChoice name="edit-role" value={role} onChange={setRole} />
         {lost > 0 && (
           <p id="lost-roles" className="alert alert--warn">
@@ -354,19 +360,23 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
         </p>
         {user.role !== "admin" && (
           <div className="actions">
-            <button
-              type="button"
+            <ConfirmButton
               className="btn btn--secondary"
+              label={user.all_projects ? "Limit to their own projects" : "Give access to all projects"}
+              question={
+                user.all_projects
+                  ? `Limit ${user.username} to the projects that they are a member of? They no longer see the others.`
+                  : `Let ${user.username} see every project, new ones too?`
+              }
+              confirmLabel={user.all_projects ? "Yes, limit access" : "Yes, give access"}
               disabled={busy}
-              onClick={() =>
+              onConfirm={() =>
                 run(
                   () => patch({ all_projects: !user.all_projects }),
                   user.all_projects ? `${user.username} now sees only their own projects.` : `${user.username} now sees every project.`,
                 )
               }
-            >
-              {user.all_projects ? "Limit to their own projects" : "Give access to all projects"}
-            </button>
+            />
           </div>
         )}
         <UserProjects user={user} busy={busy} run={run} />
@@ -391,9 +401,14 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
         {user.is_active ? (
           <>
             <p>Deactivating signs {isMe ? "you" : "them"} out immediately and blocks sign-in. Their records keep their name.</p>
-            <button type="button" className="btn btn--danger" disabled={busy || isMe} onClick={() => run(() => patch({ is_active: false }), `Deactivated ${user.username}.`)}>
-              Deactivate user
-            </button>
+            <ConfirmButton
+              className="btn btn--danger"
+              label="Deactivate user"
+              question={`Deactivate ${user.username}?`}
+              confirmLabel="Yes, deactivate"
+              disabled={busy || isMe}
+              onConfirm={() => run(() => patch({ is_active: false }), `Deactivated ${user.username}.`)}
+            />
             {isMe && <p className="field__hint">You can't deactivate your own account.</p>}
           </>
         ) : (

@@ -60,6 +60,7 @@ test("deactivating a user signs them out and blocks sign-in", async ({ page, bro
 
   await page.getByRole("button", { name: `Manage ${username}` }).click();
   await page.getByRole("button", { name: "Deactivate user" }).click();
+  await page.getByRole("button", { name: "Yes, deactivate" }).click();
   await expect(page.getByRole("status").getByText(`Deactivated ${username}.`)).toBeVisible();
 
   await theirPage.reload();

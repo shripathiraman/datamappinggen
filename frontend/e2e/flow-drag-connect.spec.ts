@@ -178,8 +178,9 @@ test("US-2005: a node's connections live in its right-hand drawer; loops are nev
   await expect(page.getByRole("status").first()).toContainText('Labelled the connection "primary".');
   await expect(hops(page).filter({ hasText: "primary" })).toHaveCount(1);
 
-  // Remove it again; nothing is mapped on it, so no confirm is needed.
+  // Remove it again; nothing is mapped on it, so a short question is enough.
   await row.getByRole("button", { name: /^Remove connection with 3\./ }).click();
+  await row.getByRole("button", { name: "Yes, remove" }).click();
   await expect(page.getByRole("status").first()).toContainText("Removed the connection");
   await expect(hops(page)).toHaveCount(2);
   await expect(first.getByLabel("Connect to").getByRole("option")).toHaveText([/^3\. DB/]);

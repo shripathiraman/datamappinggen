@@ -674,6 +674,10 @@ textarea.transform-cell__rule-input { padding-block: var(--space-2); resize: ver
 .row-sources { display: inline; list-style: none; margin: 0; padding: 0; }
 .row-sources li { display: inline; }
 .row-sources li + li::before { content: ", "; color: var(--text-2); }
+.save-state { display: flex; align-items: center; gap: var(--space-1); margin: 0; font-size: var(--step--1); color: var(--text-2); }
+.save-state[data-state="saved"] { color: var(--accent-strong); font-weight: 600; }
+.save-state[data-state="typing"], .save-state[data-state="draft"] { color: var(--warn); font-weight: 600; }
+.save-state[data-state="error"] { color: var(--danger-text); font-weight: 600; }
 .row-status { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; }
 .row-status__label { overflow: hidden; text-overflow: ellipsis; }
 .row-status[data-state="mapped"] .row-status__label { color: var(--accent-strong); font-weight: 600; }
@@ -1385,4 +1389,8 @@ dl.allowed-values > div + div { margin-top: var(--space-2); }
 .add-row > .btn { margin-block-start: 24px; }
 .link-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; justify-items: start; }
 .link-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.role-select { display: flex; align-items: center; gap: var(--space-2); }
+/* BUG-233: the question a ConfirmButton asks in its own place. */
+.confirm { display: grid; gap: var(--space-2); flex-basis: 100%; text-align: start; white-space: normal; }
+.confirm p { margin: 0; }
 .input-inline { min-block-size: 36px; padding-inline: var(--space-2); font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); }

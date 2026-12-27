@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { connectableTargets, diagramEdges, hopPairs, flowEdges } from "../api/flows";
 import { connectionApi, edgeApi, nodeName } from "../api/nodes";
-import type { Flow, FlowEdge, FlowNode } from "../api/types";
+import type { Flow, FlowEdge, FlowHop, FlowNode } from "../api/types";
+import { ConfirmButton } from "./ConfirmButton";
 import { SelectField, TextField } from "./Field";
 import { MappingWarning } from "./NodeEditor";
 import type { NodeCalls } from "./useNodeCalls";
@@ -55,17 +56,14 @@ export function NodeConnections({ flow, node, calls, focus }: { flow: Flow; node
     if (ok) setLabel("");
   }
 
-  function remove(edge: FlowEdge) {
+  async function remove(edge: FlowEdge) {
     const s = byId.get(edge.source_node_id);
     const t = byId.get(edge.target_node_id);
     if (!s || !t) return;
-    void calls.run(connectionApi.remove(flow, edge), `Removed the connection ${nodeName(s)} to ${nodeName(t)}.`);
+    await calls.run(connectionApi.remove(flow, edge), `Removed the connection ${nodeName(s)} to ${nodeName(t)}.`);
   }
 
-  const mappedOn = (edge: FlowEdge) => {
-    const h = flow.hops.find((x) => x.source_node_id === edge.source_node_id && x.target_node_id === edge.target_node_id);
-    return h ? h.mapped + h.not_needed : 0;
-  };
+  const hopOf = (edge: FlowEdge) => flow.hops.find((x) => x.source_node_id === edge.source_node_id && x.target_node_id === edge.target_node_id);
 
   return (
     <section className="stack stack--tight" aria-labelledby="node-connections-heading">
@@ -87,7 +85,7 @@ export function NodeConnections({ flow, node, calls, focus }: { flow: Flow; node
           {outgoing.map((e) => {
             const t = byId.get(e.target_node_id);
             return t ? (
-              <ConnectionRow key={`${e.id}:${e.edge_label ?? ""}`} flow={flow} edge={e} other={t} mapped={mappedOn(e)} calls={calls} locked={locked} onRemove={() => remove(e)} />
+              <ConnectionRow key={`${e.id}:${e.edge_label ?? ""}`} flow={flow} edge={e} other={t} hop={hopOf(e)} calls={calls} locked={locked} onRemove={() => remove(e)} />
             ) : null;
           })}
         </ul>
@@ -121,7 +119,7 @@ export function NodeConnections({ flow, node, calls, focus }: { flow: Flow; node
           {incoming.map((e) => {
             const s = byId.get(e.source_node_id);
             return s ? (
-              <ConnectionRow key={`${e.id}:${e.edge_label ?? ""}`} flow={flow} edge={e} other={s} mapped={mappedOn(e)} calls={calls} locked={locked} onRemove={() => remove(e)} />
+              <ConnectionRow key={`${e.id}:${e.edge_label ?? ""}`} flow={flow} edge={e} other={s} hop={hopOf(e)} calls={calls} locked={locked} onRemove={() => remove(e)} />
             ) : null;
           })}
         </ul>
@@ -135,7 +133,7 @@ function ConnectionRow({
   flow,
   edge,
   other,
-  mapped,
+  hop,
   calls,
   locked,
   onRemove,
@@ -143,15 +141,19 @@ function ConnectionRow({
   flow: Flow;
   edge: FlowEdge;
   other: FlowNode;
-  mapped: number;
+  hop: FlowHop | undefined;
   calls: NodeCalls;
   locked: boolean;
-  onRemove: () => void;
+  onRemove: () => Promise<void>;
 }) {
   // Keyed by its saved label, so a save elsewhere resets the box.
   const [label, setLabel] = useState(edge.edge_label ?? "");
   const dirty = label.trim() !== (edge.edge_label ?? "");
   const name = labelled(other);
+  const mapped = hop ? hop.mapped + hop.not_needed : 0;
+  // Removing these lists what goes with them and asks, so don't ask twice.
+  const warns = mapped > 0 || Boolean(hop?.filter || hop?.join);
+  const removeName = `Remove connection with ${name}`;
 
   return (
     <li className="connect-row">
@@ -160,9 +162,21 @@ function ConnectionRow({
           {name}
           {mapped > 0 && <span className="connect-list__note"> · {mapped} mapped</span>}
         </span>
-        <button type="button" className="btn btn--ghost btn--sm" aria-label={`Remove connection with ${name}`} disabled={locked} onClick={onRemove}>
-          Remove
-        </button>
+        {warns ? (
+          <button type="button" className="btn btn--ghost btn--sm" aria-label={removeName} disabled={locked} onClick={() => void onRemove()}>
+            Remove
+          </button>
+        ) : (
+          <ConfirmButton
+            className="btn btn--ghost btn--sm"
+            label="Remove"
+            ariaLabel={removeName}
+            question={`Remove the connection with ${name}?`}
+            confirmLabel="Yes, remove"
+            disabled={locked}
+            onConfirm={onRemove}
+          />
+        )}
       </div>
       <form
         className="connect-row__label"

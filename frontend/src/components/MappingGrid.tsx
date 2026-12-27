@@ -1,5 +1,5 @@
-import { ArrowRight, ChevronLeft, ChevronRight, CircleHelp, FileUp, StickyNote, TriangleAlert, X } from "lucide-react";
-import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, FileUp, StickyNote, TriangleAlert, X } from "lucide-react";
+import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { errorText } from "../api/client";
 import { treeRows, type TreeRow } from "../api/fieldTree";
@@ -21,7 +21,7 @@ import {
 import { completeness, flowEdges, selectedHop } from "../api/flows";
 import { rulesApi, type Rule } from "../api/rules";
 import type { Flow, FlowNode } from "../api/types";
-import { Dialog, useScrollSelectedIntoView } from "./Dialog";
+import { Dialog, DirtyBar, useScrollSelectedIntoView } from "./Dialog";
 import { HopNotes, HopNotesForm } from "./HopNotes";
 import { MappingImport } from "./MappingImport";
 import { RowQuestions } from "./RowQuestions";
@@ -259,14 +259,30 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
   const [loadError, setLoadError] = useState<string | null>(null);
   const [questionReload, setQuestionReload] = useState(0);
   const [saving, setSaving] = useState<Set<string>>(new Set());
+  /** The rows of the last save that succeeded, for the panel to say so. */
+  const [savedIds, setSavedIds] = useState<string[]>([]);
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
   const [notice, setNotice] = useState<string | null>(null);
   const [pasteProblems, setPasteProblems] = useState<string[]>([]);
   const highlighted = useRef<HTMLTableRowElement>(null);
   /** US-2003: the row whose editor is open in the side panel (a target field id). */
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** BUG-233: the row (or none) to open once the user drops the unsaved question in the panel. */
+  const [leaving, setLeaving] = useState<{ id: string | null; then?: () => void } | null>(null);
+  /** Opens another row, or none, and does the rest. Asks first when a question in the panel has unsaved changes. */
+  const select = useCallback(
+    (id: string | null, then?: () => void) => {
+      if (id !== selectedId && document.querySelector(".mapping-panel [data-dirty='true']")) {
+        setLeaving({ id, then });
+        return;
+      }
+      setSelectedId(id);
+      then?.();
+    },
+    [selectedId],
+  );
   /** Asks the panel to move focus into its editor (Enter on a row, Tab from the last row's source). */
-  const [focusRequest, setFocusRequest] = useState<{ id: string; n: number } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
   const rowEls = useRef(new Map<number, HTMLTableRowElement>());
   const tbodyRef = useScrollSelectedIntoView(selectedId);
   /** Latest save number per row: an older save's answer or rollback must not undo a newer save. */
@@ -329,11 +345,11 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
   useEffect(() => {
     if (!selectedId) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) setSelectedId(null);
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) select(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId]);
+  }, [selectedId, select]);
   const selectedIndex = selectedId ? rows.findIndex((r) => r.field.id === selectedId) : -1;
   const selectedRow = selectedIndex >= 0 ? rows[selectedIndex] : undefined;
 
@@ -477,6 +493,7 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
         return next;
       });
       if (ids.some(latest)) setNotice(done);
+      setSavedIds(ids);
       onSaved?.();
     } catch (err) {
       const current = ids.filter(latest);
@@ -542,8 +559,7 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
   /** Focuses row `i` (which selects it) and keeps it in view inside the grid's scroll box. */
   function focusRow(i: number) {
     const j = Math.max(0, Math.min(i, rows.length - 1));
-    setSelectedId(rows[j]!.field.id);
-    rowEls.current.get(j)?.focus();
+    select(rows[j]!.field.id, () => rowEls.current.get(j)?.focus());
   }
 
   /** US-2003 AC3: arrows move between rows, Enter edits the row in the panel, Esc closes it. */
@@ -557,11 +573,10 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
     } else if (e.key === "Enter" || e.key === "F2") {
       e.preventDefault();
       const id = rows[i]!.field.id;
-      setSelectedId(id);
-      setFocusRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+      select(id, () => setFocusRequest({ id }));
     } else if (e.key === "Escape" && selectedId) {
       e.preventDefault();
-      setSelectedId(null);
+      select(null);
     }
   }
 
@@ -583,9 +598,10 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
     for (let j = i + 1; j < rows.length; j++) {
       const id = rows[j]!.field.id;
       if (NO_SOURCE.has(valueFor(id).transform_type)) continue;
-      setSelectedId(id);
-      setFocusRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
-      rowEls.current.get(j)?.scrollIntoView({ block: "nearest" });
+      select(id, () => {
+        setFocusRequest({ id });
+        rowEls.current.get(j)?.scrollIntoView({ block: "nearest" });
+      });
       return true;
     }
     return false;
@@ -766,7 +782,7 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
                     // Roving focus: one row is in the Tab order; arrow keys move between rows.
                     tabIndex={i === (selectedIndex >= 0 ? selectedIndex : 0) ? 0 : -1}
                     aria-current={isSelected || undefined}
-                    onClick={() => setSelectedId(f.id)}
+                    onClick={() => select(f.id)}
                     onKeyDown={(e) => onRowKey(e, i)}
                   >
                     <th scope="row" className="mapping-grid__target">
@@ -849,6 +865,7 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
             canWrite={canWrite}
             busy={saving.has(selectedRow.field.id)}
             error={rowErrors.get(selectedRow.field.id) ?? null}
+            saved={savedIds.includes(selectedRow.field.id)}
             focusRequest={focusRequest}
             onFocused={() => setFocusRequest(null)}
             onEdit={(patch) => latestEdit.current(selectedRow.field, patch)}
@@ -863,15 +880,27 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
             onCancel={() => rowEls.current.get(selectedIndex)?.focus()}
             onClose={() => {
               const el = rowEls.current.get(selectedIndex);
-              setSelectedId(null);
-              el?.focus({ preventScroll: true });
+              select(null, () => el?.focus({ preventScroll: true }));
             }}
             index={selectedIndex}
             total={rows.length}
             onStep={(delta) => {
               const next = rows[selectedIndex + delta];
-              if (next) setSelectedId(next.field.id);
+              if (next) select(next.field.id);
             }}
+            dirtyBar={
+              leaving && (
+                <DirtyBar
+                  closing={leaving.id === null}
+                  onKeep={() => setLeaving(null)}
+                  onDiscard={() => {
+                    setLeaving(null);
+                    setSelectedId(leaving.id);
+                    leaving.then?.();
+                  }}
+                />
+              )
+            }
           />
         )}
       </div>
@@ -931,6 +960,16 @@ function RowStatus(props: {
   );
 }
 
+/** BUG-233: a row has no Save button, so its panel says what is saved. */
+const SAVE_STATE = {
+  typing: "Not saved yet. Press Enter or leave the box to save.",
+  saving: "Saving…",
+  error: "Save failed. The row is back to how it was.",
+  draft: "Not saved yet. The row isn't complete.",
+  saved: "All changes to this row are saved.",
+  idle: "Changes to this row are saved as you make them.",
+} as const;
+
 interface PanelProps {
   flowId: string;
   projectId: string;
@@ -948,7 +987,9 @@ interface PanelProps {
   canWrite: boolean;
   busy: boolean;
   error: string | null;
-  focusRequest: { id: string; n: number } | null;
+  /** The row's last edit was saved just now. */
+  saved: boolean;
+  focusRequest: { id: string } | null;
   /** The panel has moved focus as asked: the request is spent. */
   onFocused: () => void;
   onEdit: (patch: Partial<RowValue>) => void;
@@ -962,6 +1003,7 @@ interface PanelProps {
   index: number;
   total: number;
   onStep: (delta: -1 | 1) => void;
+  dirtyBar: ReactNode;
 }
 
 /**
@@ -969,10 +1011,16 @@ interface PanelProps {
  * drawer chrome (full height, sticky header, record pager, slide-in motion). Keeping it non-modal
  * lets the grid stay full-width with zero reflow while Arrow keys and direct row clicks keep working.
  */
-function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose, index, total, onStep }: PanelProps) {
+function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, saved, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose, index, total, onStep, dirtyBar }: PanelProps) {
   const f = row.field;
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
+  /** The saved rule and note at the time of typing: the text typed over them isn't saved yet. New ones replace it. */
+  const [typedOver, setTypedOver] = useState<string | null>(null);
+  const inBoxes = `${value.rule}\n${mapping?.note}`;
+  const typing = typedOver === inBoxes;
+  const setTyping = (on: boolean) => setTypedOver(on ? inBoxes : null);
+  const saveState: keyof typeof SAVE_STATE = typing ? "typing" : busy ? "saving" : error ? "error" : draft ? "draft" : saved ? "saved" : "idle";
   // Saved before US-402: a direct mapping with several sources. Left as it was, flagged.
   const legacy = !pending && mapping?.transform_type === "direct" && mapping.source_field_ids.length > 1;
 
@@ -1059,6 +1107,7 @@ function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, ho
           </button>
         </div>
       </div>
+      {dirtyBar}
       <div className="dialog__body mapping-panel__body">
         <Tabs
           key={f.id}
@@ -1068,6 +1117,12 @@ function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, ho
               name: "Mapping",
               panel: (
                 <div className="stack">
+                  {canWrite && (
+                    <p className="save-state" data-state={saveState}>
+                      {saveState === "saved" && <Check aria-hidden size={14} />}
+                      {SAVE_STATE[saveState]}
+                    </p>
+                  )}
                   <div className="mapping-panel__group" ref={ruleGroup}>
                     <p className="mapping-panel__label">Transformation</p>
                     {value.reusable_rule ? (
@@ -1083,6 +1138,7 @@ function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, ho
                           onChange={onEdit}
                           savedRule={mapping?.rule ?? null}
                           onDiscard={onDiscard}
+                          onTyping={setTyping}
                         />
                         {canWrite && (
                           <RuleTools
@@ -1128,7 +1184,7 @@ function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, ho
                   <AllowedValues fields={[f, ...hop.source_fields.filter((s) => value.source_field_ids.includes(s.id))]} />
                   <div className="mapping-panel__group">
                     <p className="mapping-panel__label">Notes</p>
-                    <NoteCell field={f} note={mapping?.note ?? null} openQuestion={mapping?.open_question ?? false} readOnly={!canWrite} onChange={onAnnotate} />
+                    <NoteCell field={f} note={mapping?.note ?? null} openQuestion={mapping?.open_question ?? false} readOnly={!canWrite} onChange={onAnnotate} onTyping={setTyping} />
                   </div>
                 </div>
               ),
@@ -1392,10 +1448,12 @@ interface TransformProps {
   /** The rule as saved on the server, which Undo puts back in the box. */
   savedRule: string | null;
   onDiscard: () => void;
+  /** Whether the box holds text that isn't saved yet. */
+  onTyping: (typing: boolean) => void;
 }
 
 /** US-402: the transformation type and its rule. The rule is saved on Enter or when it loses focus. */
-function TransformCell({ field, value, readOnly, pending, legacy, onChange, savedRule, onDiscard }: TransformProps) {
+function TransformCell({ field, value, readOnly, pending, legacy, onChange, savedRule, onDiscard, onTyping }: TransformProps) {
   const id = useId();
   const ruleRef = useRef<HTMLTextAreaElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
@@ -1420,6 +1478,7 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
   }
 
   const commit = () => {
+    onTyping(false);
     if (text.trim() !== (value.rule ?? "").trim()) onChange({ rule: text.trim() || null });
   };
   const hintId = `${id}-hint`;
@@ -1454,6 +1513,7 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
         onChange={(e) => {
           cancelled.current = false;
           setText(e.target.value);
+          onTyping(e.target.value.trim() !== (value.rule ?? "").trim());
         }}
         onFocus={() => {
           cancelled.current = false;
@@ -1472,6 +1532,7 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
             commit();
           } else if (e.key === "Escape") {
             cancelled.current = true;
+            onTyping(false);
             setText(value.rule ?? "");
           }
         }}
@@ -1486,6 +1547,7 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
             // Keeps focus in the rule box, so its blur doesn't save the text Undo is meant to drop.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
+              onTyping(false);
               setText(savedRule ?? "");
               onDiscard();
             }}
@@ -1509,13 +1571,14 @@ interface NoteProps {
   openQuestion: boolean;
   readOnly: boolean;
   onChange: (patch: { note?: string | null; open_question?: boolean }) => void;
+  onTyping: (typing: boolean) => void;
 }
 
 /**
  * US-405: the row's open-question flag and its note. The flag is a toggle button; the note is
  * saved on Enter or when it loses focus, like the rule.
  */
-function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) {
+function NoteCell({ field, note, openQuestion, readOnly, onChange, onTyping }: NoteProps) {
   const [text, setText] = useState(note ?? "");
   const cancelled = useRef(false);
   // A saved or reverted note replaces what's in the box (as in TransformCell).
@@ -1539,6 +1602,7 @@ function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) 
   }
 
   const commit = () => {
+    onTyping(false);
     if (text.trim() !== (note ?? "").trim()) onChange({ note: text.trim() || null });
   };
   return (
@@ -1559,6 +1623,7 @@ function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) 
         onChange={(e) => {
           cancelled.current = false;
           setText(e.target.value);
+          onTyping(e.target.value.trim() !== (note ?? "").trim());
         }}
         onFocus={() => {
           cancelled.current = false;
@@ -1573,6 +1638,7 @@ function NoteCell({ field, note, openQuestion, readOnly, onChange }: NoteProps) 
             commit();
           } else if (e.key === "Escape") {
             cancelled.current = true;
+            onTyping(false);
             setText(note ?? "");
           }
         }}

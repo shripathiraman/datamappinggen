@@ -126,15 +126,15 @@ test("US-405/US-2101: questions are recorded on rows, shown in the Open question
   await rowQuestions(page).getByRole("button", { name: "Answer / Edit" }).click();
   const answerBox = page.getByRole("textbox", { name: "Answer for question: Which team defines segment codes?" });
   await answerBox.fill("Analytics owns the segment taxonomy.");
-  await page.getByRole("button", { name: "Save answer" }).click();
   await page.getByRole("combobox", { name: "Status for question: Which team defines segment codes?" }).selectOption("closed");
+  await rowQuestions(page).getByRole("button", { name: "Save changes" }).click();
   await expect(badge(page)).toHaveAccessibleName("Open questions 1");
   await showQuestions(page);
   await expect(openList(page).getByRole("listitem")).toHaveCount(1);
   await hideQuestions(page);
   await expect(rowQuestions(page).getByText("Which team defines segment codes?")).toBeVisible();
   await expect(rowQuestions(page).locator('[data-status="closed"]')).toHaveCount(1);
-  await expect(answerBox).toHaveValue("Analytics owns the segment taxonomy.");
+  await expect(rowQuestions(page)).toContainText("Answer: Analytics owns the segment taxonomy.");
   await page.getByRole("tab", { name: "Mapping" }).click();
   await expect(note(page, "segment")).toHaveValue("Who owns the segment rules?");
 

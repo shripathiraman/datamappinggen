@@ -376,6 +376,7 @@ Issue [#315](https://github.com/shripathiraman/datamappinggen/issues/315), miles
 As an **admin**, I want to see which projects each user can reach so that I can check and correct access in one place.
 - Given I am an admin, when I open the Users page, then each user shows how many projects they belong to, or "All projects". [API][UI]
 - Given I open a user, then I see their projects, linked, with their role in each, and can add them to a project, change their role or remove them. [API][UI]
+- Given I pick another role, then it is saved when I click Save. Removing someone, changing access to all projects and deactivating ask me to confirm first. (BUG-233) [UI]
 - Given I am not an admin, then the API answers 403. [API]
 
 ### US-904 Import laptop data into the shared server — P1
