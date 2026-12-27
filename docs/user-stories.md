@@ -816,7 +816,7 @@ As **any user**, I want global search to find text inside mapping rules, notes a
 Issue [#232](https://github.com/shripathiraman/datamappinggen/issues/232).
 As a **tech lead**, I want to download lineage and see a whole flow end to end so that a reviewer gets one sheet, not one per hop.
 - The field lineage page has **Download Excel**: one row per lineage step with flow, hop, source system/dataset/field, transformation, rule and target. [API][UI]
-- The flow page has an **End-to-end** download: one row per final-target leaf field with the chain of sources and rules from first node to last; in branching flows each path is a row; unmapped steps show blank. [API][UI]
+- The flow page has an **End-to-end on one sheet** download in its **Export** menu, beside **One sheet per step** (US-801): one row per final-target leaf field with the chain of sources and rules from first node to last; in branching flows each path is a row; unmapped steps show blank. [API][UI]
 - Rule and note text is always written as text, never as an Excel formula. [API]
 
 ### US-2207 Business name on a field — P2

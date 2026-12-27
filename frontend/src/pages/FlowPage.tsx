@@ -28,6 +28,7 @@ import {
 import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
 import { Dialog } from "../components/Dialog";
+import { DropMenu } from "../components/DropMenu";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { BackToImpact, useImpactOrigin } from "../components/BackToImpact";
 import { MappingSection } from "../components/MappingGrid";
@@ -203,25 +204,17 @@ function FlowDetail({ flowId }: { flowId: string }) {
   return (
     <div className="page page--wide page--flow">
       <BackToImpact />
-      <div className="section-head flow-top">
-        <nav aria-label="Breadcrumb" className="crumbs">
-          <Link to="/projects">Projects</Link>
-          <span aria-hidden>›</span>
-          {flow ? (
-            <Link to={projectUrl(flow.project_id, impactOrigin)}>{flow.project_name}</Link>
-          ) : (
-            <span>…</span>
-          )}
-          <span aria-hidden>›</span>
-          <span aria-current="page">{flow?.name ?? "…"}</span>
-        </nav>
-        {flow && (
-          <Link to={lineageUrl("flow", flow.id)} className="btn btn--secondary btn--sm">
-            <Waypoints aria-hidden size={16} />
-            Lineage graph
-          </Link>
+      <nav aria-label="Breadcrumb" className="crumbs">
+        <Link to="/projects">Projects</Link>
+        <span aria-hidden>›</span>
+        {flow ? (
+          <Link to={projectUrl(flow.project_id, impactOrigin)}>{flow.project_name}</Link>
+        ) : (
+          <span>…</span>
         )}
-      </div>
+        <span aria-hidden>›</span>
+        <span aria-current="page">{flow?.name ?? "…"}</span>
+      </nav>
 
       {loadError && (
         <p className="alert alert--error" role="alert">
@@ -231,48 +224,36 @@ function FlowDetail({ flowId }: { flowId: string }) {
 
       {flow && (
         <header className="page__head page__head--row flow-head">
-          <div className="flow-head__text">
-            <h1>{flow.name}</h1>
-            <div className="page__meta">
-              <span>Scenario: {scenarioLabel(flow.scenario, templates)}</span>
-              <span className="tag">{FLOW_STATUS_LABEL[flow.status]}</span>
-              {flow.nodes.length > 1 && (
-                <OpenQuestions
-                  flowId={flow.id}
-                  nodes={flow.nodes}
-                  edges={flow.edges}
-                  canWrite={canWrite}
-                  // Node moves, relinks and removals can delete mappings too.
-                  refresh={`${mappingSaves}:${flow.nodes.map((n) => `${n.id}@${n.dataset_id}`).join()}`}
-                />
-              )}
-            </div>
-            {flow.description && (
-              // US-2004: one line here; the full text is in "Edit flow" / "Flow details".
-              <p className="page__lede flow-head__lede" title={flow.description}>
-                {flow.description}
-              </p>
-            )}
-          </div>
+          <h1>{flow.name}</h1>
           <div className="actions">
+            <Link to={lineageUrl("flow", flow.id)} className="btn btn--secondary btn--sm">
+              <Waypoints aria-hidden size={16} />
+              Lineage graph
+            </Link>
             <Link to={`/flows/${flow.id}/impact`} className="btn btn--secondary btn--sm">
               Impact report
             </Link>
-            <a
-              href={`/api/flows/${flow.id}/export.xlsx`}
-              download
-              className="btn btn--secondary btn--sm"
+            <DropMenu
+              label="Export"
+              summary={
+                <>
+                  Export
+                  <ChevronDown aria-hidden size={16} />
+                </>
+              }
             >
-              Export .xlsx
-            </a>
-            <a
-              href={`/api/flows/${flow.id}/end-to-end.xlsx`}
-              download
-              className="btn btn--secondary btn--sm"
-              title="One Excel sheet: every final target field with its sources and rules back to the first node"
-            >
-              End-to-end
-            </a>
+              <a href={`/api/flows/${flow.id}/export.xlsx`} download className="menu__item">
+                One sheet per step
+              </a>
+              <a
+                href={`/api/flows/${flow.id}/end-to-end.xlsx`}
+                download
+                className="menu__item"
+                title="One Excel sheet: every final target field with its sources and rules back to the first node"
+              >
+                End-to-end on one sheet
+              </a>
+            </DropMenu>
             {canWrite && (
               <button
                 type="button"
@@ -290,6 +271,26 @@ function FlowDetail({ flowId }: { flowId: string }) {
               {canWrite ? "Edit flow" : "Flow details"}
             </button>
           </div>
+          <div className="page__meta">
+            <span>Scenario: {scenarioLabel(flow.scenario, templates)}</span>
+            <span className="tag">{FLOW_STATUS_LABEL[flow.status]}</span>
+            {flow.nodes.length > 1 && (
+              <OpenQuestions
+                flowId={flow.id}
+                nodes={flow.nodes}
+                edges={flow.edges}
+                canWrite={canWrite}
+                // Node moves, relinks and removals can delete mappings too.
+                refresh={`${mappingSaves}:${flow.nodes.map((n) => `${n.id}@${n.dataset_id}`).join()}`}
+              />
+            )}
+          </div>
+          {flow.description && (
+            // US-2004: one line here; the full text is in "Edit flow" / "Flow details".
+            <p className="page__lede flow-head__lede" title={flow.description}>
+              {flow.description}
+            </p>
+          )}
         </header>
       )}
 

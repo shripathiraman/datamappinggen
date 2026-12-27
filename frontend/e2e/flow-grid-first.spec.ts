@@ -122,6 +122,12 @@ for (const size of SIZES) {
     expect(fold.rows).toBeGreaterThanOrEqual(size.height >= 1000 ? 10 : 6);
     expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
 
+    // Every flow action sits in one row, in this order.
+    const actions = page.locator(".flow-head .actions > *");
+    await expect(actions).toHaveText(["Lineage graph", "Impact report", /^Export/, "Clone flow", "Edit flow"]);
+    const tops = await actions.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(tops).size, `button tops: ${tops.join()}`).toBe(1);
+
     // Open questions: a badge, not a section; it opens the list and a link closes it.
     await expect(page.getByRole("heading", { name: /^Open questions/ })).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Open questions in this flow" })).toHaveCount(0);

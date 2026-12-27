@@ -902,10 +902,11 @@ html:has(.lin-stage[data-full]) { overflow: hidden; }
 .lin-toolbar__search input { width: 100%; padding: 0 var(--space-3) 0 32px; }
 .lin-toolbar__buttons { display: flex; gap: var(--space-2); margin-inline-start: auto; }
 .lin-toolbar .btn[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent-strong); border-color: var(--accent); }
-.lin-layers { position: relative; }
-.lin-layers summary { list-style: none; }
-.lin-layers > div { position: absolute; z-index: 5; right: 0; top: calc(100% + 6px); display: grid; gap: var(--space-2); width: max-content; padding: var(--space-3); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); }
-.lin-layers label { display: inline-flex; align-items: center; gap: var(--space-2); }
+.drop-menu { position: relative; }
+.drop-menu summary { list-style: none; }
+.drop-menu > div { position: absolute; z-index: 5; right: 0; top: calc(100% + 6px); display: grid; gap: var(--space-2); width: max-content; padding: var(--space-3); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.drop-menu .menu__item { font-size: var(--step--1); text-decoration: none; }
+.drop-menu label { display: inline-flex; align-items: center; gap: var(--space-2); }
 .lin-zoom { position: absolute; z-index: 2; left: 14px; bottom: 14px; display: flex; align-items: center; padding: 3px; font-size: var(--step--1); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .lin-zoom .btn--icon { width: 36px; }
 .lin-zoom output { min-width: 3rem; text-align: center; }
@@ -1289,15 +1290,16 @@ li:last-child > .cat-ref-item { border-bottom: 0; }
 /* US-2004: the flow page puts the mapping grid first: a tight header, the diagram as a compact
    strip that can be folded away, and open questions as a badge that opens a drawer. */
 .page--flow { gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
-/* The way to the lineage graph sits beside the breadcrumb: the rows below have no width left at 768 and 1366 px. */
-.flow-top { flex-wrap: wrap; }
-.flow-top .btn { min-height: 28px; margin-block: -4px; }
-.flow-head { align-items: flex-start; gap: var(--space-2) var(--space-4); }
-.flow-head__text { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 320px; }
-.flow-head h1 { font-size: var(--step-2); line-height: 1.2; }
-.flow-head .page__meta { margin-top: 0; gap: var(--space-2); }
-.flow-head__lede { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--step--1); }
+/* An empty notice takes no gap; it stays on the page, so that screen readers announce the next one. */
+.flow-head:has(+ [role="status"]:empty) { margin-bottom: calc(-1 * var(--space-4)); }
+.flow-head { align-items: flex-start; gap: var(--space-1) var(--space-4); }
+.flow-head h1 { flex: 1 1 320px; min-width: 0; font-size: var(--step-2); line-height: 1.2; }
+/* The rows under the title and its buttons take the full width, so they stay one line each. */
+.flow-head .page__meta { flex-basis: 100%; margin-top: 0; gap: var(--space-2); }
+.flow-head__lede { flex-basis: 100%; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--step--1); }
 .flow-head .actions { flex-wrap: wrap; }
+/* Narrow or zoomed in, Export starts the second row: open to the right, where there is room. */
+@media (width < 480px) { .flow-head .drop-menu > div { right: auto; left: 0; } }
 .question-badge {
   display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-2);
   font: inherit; font-size: var(--step--1); color: var(--text); background: var(--surface);
