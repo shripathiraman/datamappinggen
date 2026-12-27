@@ -1,5 +1,5 @@
 import { api } from "./client";
-import type { AuditActor, AuditInfo } from "./types";
+import type { AuditActor, AuditInfo, Person } from "./types";
 
 export type QuestionStatus = "open" | "in_progress" | "deferred" | "answered" | "closed" | "wont_fix";
 export type QuestionTargetType = "mapping" | "hop" | "flow" | "field" | "dataset";
@@ -158,7 +158,7 @@ export const questionApi = {
       body: typeof body === "string" ? { text: body } : body,
     }),
   listForMapping: (mappingId: string) => api<Question[]>(`/mappings/${mappingId}/questions`),
-  owners: () => api<AuditActor[]>("/questions/owners"),
+  owners: () => api<Person[]>("/questions/owners"),
   update: (questionId: string, patch: QuestionUpdate) =>
     api<Question>(`/questions/${questionId}`, { method: "PATCH", body: patch }),
 };

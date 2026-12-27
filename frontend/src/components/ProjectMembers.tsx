@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type SelectHTMLAttributes } from "react";
 import { api, errorText } from "../api/client";
 import { questionApi } from "../api/questions";
-import { PROJECT_ROLE_HELP, PROJECT_ROLES, ROLE_LABEL, type AuditActor, type Project, type ProjectMember, type ProjectRole } from "../api/types";
+import { PROJECT_ROLE_HELP, PROJECT_ROLES, ROLE_LABEL, type Person, type Project, type ProjectMember, type ProjectRole } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { SelectField } from "./Field";
 
@@ -11,8 +11,15 @@ const roleOptions = PROJECT_ROLES.map((r) => (
   </option>
 ));
 
-/** Someone's role in a project, saved as soon as it is changed. */
-export function RoleSelect({ label, value, disabled, onChange }: { label: string; value: ProjectRole; disabled: boolean; onChange: (role: ProjectRole) => void }) {
+/** Someone's role in a project, saved as soon as it is changed. A Viewer account has no other (BUG-232). */
+export function RoleSelect({ label, value, readOnly, disabled, onChange }: { label: string; value: ProjectRole; readOnly: boolean; disabled: boolean; onChange: (role: ProjectRole) => void }) {
+  if (readOnly) {
+    return (
+      <span>
+        {ROLE_LABEL[value]} <span className="muted">(Viewer account)</span>
+      </span>
+    );
+  }
   return (
     <select className="input-inline" data-no-dirty="" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as ProjectRole)}>
       {roleOptions}
@@ -20,14 +27,30 @@ export function RoleSelect({ label, value, disabled, onChange }: { label: string
   );
 }
 
+/** The role for someone who is being added. `readOnly`: they have a Viewer account. */
+export function NewRoleField({ readOnly, ...select }: { label: string; readOnly: boolean } & SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <SelectField
+      {...select}
+      key={String(readOnly)}
+      name="role"
+      defaultValue={readOnly ? "viewer" : "editor"}
+      hint={readOnly ? "This is a Viewer account, so it can only be a Viewer of a project." : PROJECT_ROLE_HELP}
+    >
+      {readOnly ? <option value="viewer">{ROLE_LABEL.viewer}</option> : roleOptions}
+    </SelectField>
+  );
+}
+
 /** US-903: who can open the project. Owners and admins add people, change roles and remove them. */
 export function ProjectMembers({ project, onMyRoleChanged }: { project: Project; onMyRoleChanged: () => void }) {
   const { user } = useAuth();
   const [members, setMembers] = useState<ProjectMember[] | null>(null);
-  const [people, setPeople] = useState<AuditActor[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState("");
   const url = `/projects/${project.id}/members`;
   const canManage = project.can_manage;
 
@@ -64,12 +87,12 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
   }
 
   const outside = people.filter((p) => !members?.some((m) => m.user_id === p.id));
+  const person = outside.find((p) => p.id === picked);
 
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const person = outside.find((p) => p.id === f.get("person"));
-    if (person) await change(person, f.get("role") as ProjectRole);
+    const role = new FormData(e.currentTarget).get("role") as ProjectRole;
+    if (person) await change(person, role);
   }
 
   return (
@@ -118,6 +141,7 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
                       <RoleSelect
                         label={`Role of ${m.username}`}
                         value={m.role}
+                        readOnly={m.read_only}
                         disabled={busy}
                         onChange={(role) => void change({ id: m.user_id, username: m.username }, role)}
                       />
@@ -146,7 +170,7 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
       )}
       {canManage && outside.length > 0 && (
         <form className="add-row" onSubmit={(e) => void add(e)}>
-          <SelectField label="Add a person" name="person" required defaultValue="" key={members?.length}>
+          <SelectField label="Add a person" name="person" required value={person?.id ?? ""} onChange={(e) => setPicked(e.target.value)}>
             <option value="">Choose a person</option>
             {outside.map((p) => (
               <option key={p.id} value={p.id}>
@@ -154,9 +178,7 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
               </option>
             ))}
           </SelectField>
-          <SelectField label="Role" name="role" defaultValue="editor" hint={PROJECT_ROLE_HELP}>
-            {roleOptions}
-          </SelectField>
+          <NewRoleField label="Role" readOnly={person?.read_only ?? false} />
           <button type="submit" className="btn btn--secondary" disabled={busy}>
             Add member
           </button>

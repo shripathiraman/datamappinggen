@@ -14,6 +14,12 @@ export interface AuditActor {
   username: string;
 }
 
+/** Someone who can be picked for a question or a project. */
+export interface Person extends AuditActor {
+  /** BUG-232: a Viewer account, so only ever a Viewer of a project. */
+  read_only: boolean;
+}
+
 export interface AuditInfo {
   created_at: string;
   created_by: AuditActor | null;
@@ -46,6 +52,7 @@ export interface ProjectMember {
   username: string;
   display_name: string;
   is_active: boolean;
+  read_only: boolean;
   role: ProjectRole;
 }
 
