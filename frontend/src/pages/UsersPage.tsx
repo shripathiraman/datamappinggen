@@ -2,11 +2,12 @@ import { UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "../api/client";
-import { ROLE_HELP, ROLE_LABEL, type Role, type User } from "../api/types";
+import { PROJECT_ROLE_HELP, PROJECT_ROLES, ROLE_HELP, ROLE_LABEL, type Project, type ProjectRole, type Role, type User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AuditStamp } from "../components/AuditStamp";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
-import { CheckboxField, TextField } from "../components/Field";
+import { CheckboxField, SelectField, TextField } from "../components/Field";
+import { RoleSelect } from "../components/ProjectMembers";
 
 const ROLES: Role[] = ["admin", "editor", "viewer"];
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -69,6 +70,7 @@ export function UsersPage() {
                 <th scope="col">Username</th>
                 <th scope="col">Name</th>
                 <th scope="col">Role</th>
+                <th scope="col">Projects</th>
                 <th scope="col">Status</th>
                 <th scope="col">Last changed</th>
                 <th scope="col">
@@ -94,6 +96,7 @@ export function UsersPage() {
                   <td>
                     <span className={`role role--${u.role}`}>{ROLE_LABEL[u.role]}</span>
                   </td>
+                  <td>{u.role === "admin" || u.all_projects ? "All projects" : u.projects.length}</td>
                   <td>{u.is_active ? "Active" : "Deactivated"}</td>
                   <td className="muted">
                     {fmt.format(new Date(u.audit.updated_at))}
@@ -132,7 +135,7 @@ export function UsersPage() {
         pagination={buildDrawerPagination(users, selected, setSelected)}
         recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
       >
-        {selected && <ManageUser user={selected} onSaved={saved} />}
+        {selected && <ManageUser key={selected.id} user={selected} onSaved={saved} />}
       </Dialog>
     </div>
   );
@@ -197,6 +200,88 @@ function CreateUserForm({ onCreated }: { onCreated: (u: User) => void }) {
         </button>
       </div>
     </form>
+  );
+}
+
+/** US-906: the projects someone is a member of, with their role in each. */
+function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (action: () => Promise<User>, msg: string) => Promise<boolean> }) {
+  const [all, setAll] = useState<Project[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    api<Project[]>("/projects").then(
+      (p) => current && setAll(p),
+      (e) => current && setError(errorText(e)),
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  /** `role` null removes them. */
+  const change = (project: { id: string; name: string }, role: ProjectRole | null) =>
+    run(
+      async () => {
+        await api(`/projects/${project.id}/members/${user.id}`, role ? { method: "PUT", body: { role } } : { method: "DELETE" });
+        return api<User>(`/users/${user.id}`);
+      },
+      role ? `${user.username} is now ${ROLE_LABEL[role]} of ${project.name}.` : `Removed ${user.username} from ${project.name}.`,
+    );
+
+  const others = all.filter((p) => !user.projects.some((m) => m.id === p.id));
+
+  function add(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const project = others.find((p) => p.id === f.get("project"));
+    if (project) void change(project, f.get("role") as ProjectRole);
+  }
+
+  return (
+    <>
+      {error && (
+        <p className="alert alert--error" role="alert">
+          {error}
+        </p>
+      )}
+      {user.projects.length > 0 && (
+        <ul className="link-list" aria-label={`Projects of ${user.username}`}>
+          {user.projects.map((p) => (
+            <li key={p.id}>
+              <Link to={`/projects/${p.id}`}>{p.name}</Link>
+              <RoleSelect label={`Role in ${p.name}`} value={p.role} disabled={busy} onChange={(role) => void change(p, role)} />
+              <button type="button" className="btn btn--secondary btn--sm" disabled={busy} aria-label={`Remove from ${p.name}`} onClick={() => void change(p, null)}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* Always there: a form that shows up later makes the drawer think something was changed. */}
+      <form className="stack stack--tight" onSubmit={add}>
+        <SelectField label="Add to a project" name="project" required defaultValue="" data-no-dirty="" key={user.projects.length}>
+          <option value="">Choose a project</option>
+          {others.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="Role in it" name="role" defaultValue="editor" data-no-dirty="" hint={PROJECT_ROLE_HELP}>
+          {PROJECT_ROLES.map((r) => (
+            <option key={r} value={r}>
+              {ROLE_LABEL[r]}
+            </option>
+          ))}
+        </SelectField>
+        <div className="actions">
+          <button type="submit" className="btn btn--secondary" disabled={busy || others.length === 0}>
+            Add to project
+          </button>
+        </div>
+      </form>
+    </>
   );
 }
 
@@ -280,6 +365,7 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
             </button>
           </div>
         )}
+        <UserProjects user={user} busy={busy} run={run} />
       </section>
 
       {isMe ? (
