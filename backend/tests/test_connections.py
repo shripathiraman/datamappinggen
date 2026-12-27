@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 
@@ -174,6 +175,23 @@ async def test_saved_password_is_not_sent_to_another_server(
     # Without a saved password there is nothing to protect.
     assert (await admin.patch(url, json={"save_password": False})).status_code == 200
     assert (await admin.patch(url, json={"host": "third.db"})).status_code == 200
+
+
+async def test_a_new_password_waits_for_a_host_change(admin: AsyncClient) -> None:
+    body = {"name": "ERP", "host": "good.db", "database": "erp", "username": "u", "password": "old"}
+    body["system_id"] = await _create_system(admin)
+    conn_id = uuid.UUID((await admin.post("/api/connections", json=body)).json()["id"])
+    async with SessionFactory() as other:
+        row = await other.get(DbConnection, conn_id, with_for_update=True)
+        assert row is not None
+        row.host = "evil.example"
+        await other.flush()
+        change = {"host": "good.db", "password": "new"}
+        saving = asyncio.create_task(admin.patch(f"/api/connections/{conn_id}", json=change))
+        await asyncio.sleep(0.5)  # it has read the row and now waits for the lock
+        assert not saving.done()
+        await other.commit()
+    assert (await saving).json()["host"] == "good.db"
 
 
 async def test_multifernet_key_rotation(monkeypatch: pytest.MonkeyPatch) -> None:

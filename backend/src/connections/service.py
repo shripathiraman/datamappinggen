@@ -93,6 +93,8 @@ async def update_connection(
     db: AsyncSession, connection_id: uuid.UUID, body: ConnectionUpdate
 ) -> DbConnection:
     conn = await get_connection(db, connection_id)
+    # Locked, so that a new password can't be saved next to a host that someone else just set.
+    await db.refresh(conn, with_for_update=True)
     data = body.model_dump(exclude_unset=True)
     new_password = data.pop("password", None)
     address = _address(conn)
