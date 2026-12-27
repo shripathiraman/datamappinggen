@@ -96,7 +96,7 @@ test("US-302: project, new-flow dialog and flow pages have no axe violations", a
 
 test("US-302: a new flow starts with its datasets linked, so mapping can begin at once", async ({ page }) => {
   await signIn(page, ADMIN.username, ADMIN.password);
-  const name = unique("Start");
+  const name = unique(`Start${"-long".repeat(20)}`);
   const system = await apiCall<{ id: string }>(page, "POST", "/systems", { name, kind: "database" });
   for (const table of ["Screen", "Request", "Table"]) {
     const ds = await apiCall<{ id: string }>(page, "POST", `/systems/${system.id}/datasets`, { name: table, kind: "table" });
@@ -120,6 +120,14 @@ test("US-302: a new flow starts with its datasets linked, so mapping can begin a
   await dialog.getByLabel("Step 1: UI dataset").selectOption({ label: `${name} › Screen` });
   await dialog.getByLabel("Step 2: API dataset").selectOption({ label: `${name} › Request` });
   await dialog.getByLabel("Step 3: DB dataset").selectOption({ label: `${name} › Table` });
+  // A long name doesn't widen the form.
+  for (const width of [768, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    const list = dialog.getByLabel("Step 3: DB dataset");
+    const [form, field] = await Promise.all([dialog.boundingBox(), list.boundingBox()]);
+    expect(field!.x + field!.width).toBeLessThan(form!.x + form!.width);
+  }
+  await expect(dialog.getByText("Choosing a dataset also shares its system")).toBeVisible();
   await settleAnimations(page);
   const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(scan.violations).toEqual([]);
@@ -148,9 +156,8 @@ test("US-302: an editor is offered only datasets that the project can use", asyn
   });
   await page.getByRole("button", { name: "New flow" }).click();
   const dialog = page.getByRole("dialog", { name: "New flow" });
-  await expect(dialog.getByText("This project has no datasets yet.")).toBeVisible();
-  await expect(dialog.getByText("An admin can share their systems with this project.")).toBeVisible();
-  await expect(dialog.getByText("Only the first 500 datasets are listed.")).toBeVisible();
+  await expect(dialog.getByText("An admin can share more systems with it.")).toBeVisible();
+  await expect(dialog.getByText("Only the first 500 are listed")).toBeVisible();
   await expect(dialog.getByLabel("Step 1: UI dataset").getByRole("option")).toHaveCount(1);
   await dialog.getByRole("button", { name: "Close" }).click();
   await page.route("**/api/catalogue/search?*", (route) => route.fulfill({ status: 500, json: { detail: "No luck" } }));

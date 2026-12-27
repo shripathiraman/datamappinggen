@@ -127,7 +127,7 @@ As a **BA**, I want to create a flow from one of the five scenario templates or 
 - Given I pick template 1 (UI → API → DB), then three empty nodes of type UI, API, DB are created. [UI]
 - Given templates 2, 4 and 5, then two nodes of the right types are created; template 3 creates DB → DB → DB. [API]
 - Given "blank", then the flow has no nodes. [API]
-- Given a template, then **New flow** offers one dataset list per step, all optional, and the flow opens with the chosen datasets linked. Only datasets that the project can use are listed (US-903), and the form says when others are left out. [API] [UI]
+- Given a template, then **New flow** offers one dataset list per step, all optional, and the flow opens with the chosen datasets linked. Only datasets that the project can use are listed (US-903), which the form says; an admin is told that choosing a dataset shares its system. [API] [UI]
 
 ### US-303 Manage nodes in a flow — P0
 Issue [#19](https://github.com/shripathiraman/datamappinggen/issues/19).

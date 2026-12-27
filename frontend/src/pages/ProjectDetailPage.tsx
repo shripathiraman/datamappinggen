@@ -2,7 +2,7 @@ import { Download, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, errorText } from "../api/client";
-import { FLOW_STATUS_LABEL, type Flow, type FlowSummary, type FlowTemplate, type Project, type SearchResult, type System } from "../api/types";
+import { FLOW_STATUS_LABEL, type Flow, type FlowSummary, type FlowTemplate, type Project, type SearchResult } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { BackToImpact, useImpactOrigin } from "../components/BackToImpact";
 import { Dialog } from "../components/Dialog";
@@ -171,18 +171,13 @@ function NewFlowForm({ projectId, templates, onDone }: { projectId: string; temp
   const { isAdmin } = useAuth();
   const [scenario, setScenario] = useState(templates[0]?.scenario);
   const steps = templates.find((t) => t.scenario === scenario)?.node_types ?? [];
-  const [datasets, setDatasets] = useState<{ usable: SearchResult["hits"]; others: boolean; truncated: boolean } | null>(null);
+  const [datasets, setDatasets] = useState<SearchResult | null>(null);
 
   useEffect(() => {
     let current = true;
-    Promise.all([api<SearchResult>("/catalogue/search?entity=dataset&limit=500"), api<System[]>("/systems")]).then(
-      ([{ hits, truncated }, systems]) => {
-        if (!current) return;
-        // US-903: only an admin can use a system that isn't shared with the project.
-        const shared = new Set(systems.filter((s) => isAdmin || s.projects.some((p) => p.id === projectId)).map((s) => s.id));
-        const usable = hits.filter((d) => shared.has(d.system_id));
-        setDatasets({ usable, others: usable.length < hits.length, truncated });
-      },
+    // US-903: only an admin can use a system that isn't shared with the project.
+    api<SearchResult>(`/catalogue/search?entity=dataset&limit=500${isAdmin ? "" : `&project_id=${projectId}`}`).then(
+      (found) => current && setDatasets(found),
       (err: unknown) => current && setError(errorText(err)),
     );
     return () => {
@@ -241,18 +236,21 @@ function NewFlowForm({ projectId, templates, onDone }: { projectId: string; temp
       {steps.map((type, i) => (
         <SelectField key={`${scenario}:${i}`} label={`Step ${i + 1}: ${type} dataset (optional)`} name="dataset">
           <option value="">Choose later</option>
-          {datasets?.usable.map((d) => (
+          {datasets?.hits.map((d) => (
             <option key={d.id} value={d.id}>
               {d.system_name} › {d.name}
             </option>
           ))}
         </SelectField>
       ))}
-      {steps.length > 0 && datasets?.usable.length === 0 && <p className="field__hint">This project has no datasets yet. Create the flow now and link them later.</p>}
-      {steps.length > 0 && datasets?.others && (
-        <p className="field__hint">Datasets of your other projects aren't listed. An admin can share their systems with this project.</p>
+      {steps.length > 0 && (
+        <p className="field__hint">
+          {isAdmin
+            ? "Choosing a dataset also shares its system with this project, so that the members can see it."
+            : "Only datasets of this project's systems are listed. An admin can share more systems with it."}
+          {datasets?.truncated && " Only the first 500 are listed: link any other one on the flow page."}
+        </p>
       )}
-      {steps.length > 0 && datasets?.truncated && <p className="field__hint">Only the first 500 datasets are listed. Link any other one on the flow page.</p>}
       <div className="actions">
         <button type="submit" className="btn btn--primary" disabled={busy}>
           {busy ? "Creating…" : "Create flow"}

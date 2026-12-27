@@ -59,6 +59,7 @@ a { color: var(--accent); }
   font: inherit; color: var(--text); background: var(--surface);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
 }
+.field select { width: 100%; min-width: 0; } /* else as wide as its longest option */
 .field textarea { padding: var(--space-2) var(--space-3); resize: vertical; min-height: 88px; }
 .field input[type="file"] { padding: var(--space-2) var(--space-3); }
 .field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible { outline-offset: 0; border-color: var(--accent); }

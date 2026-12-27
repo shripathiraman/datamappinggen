@@ -168,6 +168,9 @@ async def search_catalogue(
     sensitive: Annotated[
         bool, Query(description="US-2201: only fields flagged as sensitive (PII)")
     ] = False,
+    project_id: Annotated[
+        uuid.UUID | None, Query(description="US-903: only systems shared with this project")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=service.SEARCH_LIMIT_MAX)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> SearchResult:
@@ -182,6 +185,7 @@ async def search_catalogue(
         limit=limit,
         offset=offset,
         sensitive_only=sensitive,
+        project_id=project_id,
     )
 
 
