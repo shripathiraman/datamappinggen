@@ -9,6 +9,7 @@ import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { TextArea, TextField } from "../components/Field";
+import { usePageTitle } from "../components/usePageTitle";
 
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const byName = (a: Project, b: Project) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
@@ -16,6 +17,7 @@ const flows = (n: number) => `${n} flow${n === 1 ? "" : "s"}`;
 
 /** US-301: projects group the flows of one initiative. */
 export function ProjectsPage() {
+  usePageTitle("Projects");
   const { canWrite } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [projects, setProjects] = useState<Project[] | null>(null);

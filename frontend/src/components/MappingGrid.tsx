@@ -324,6 +324,16 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
   useEffect(() => {
     highlighted.current?.scrollIntoView({ block: "center" });
   }, [highlightTarget]);
+  // The panel lies over the page, so Escape closes it from anywhere: focus is never stuck behind it
+  // (WCAG 2.4.11). The panel, the rows and an open dialog handle their own Escape.
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) setSelectedId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId]);
   const selectedIndex = selectedId ? rows.findIndex((r) => r.field.id === selectedId) : -1;
   const selectedRow = selectedIndex >= 0 ? rows[selectedIndex] : undefined;
 

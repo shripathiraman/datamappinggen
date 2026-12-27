@@ -21,6 +21,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Dialog } from "../components/Dialog";
 import { SelectField, TextField } from "../components/Field";
 import { flowUrl } from "../routes";
+import { usePageTitle } from "../components/usePageTitle";
 
 const SCENARIOS = [
   { scenario: 1, icon: MonitorSmartphone, title: "Screen to API to database", example: "Order screen → POST /orders → orders table" },
@@ -34,6 +35,7 @@ const fmtDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 /** US-1901: Role- and state-aware Workspace command center. */
 export function HomePage() {
+  usePageTitle("Workspace");
   const { user, canWrite, isAdmin } = useAuth();
   const navigate = useNavigate();
   const [summary, setSummary] = useState<WorkspaceSummary | null>(null);

@@ -32,6 +32,7 @@ import { CheckboxField, SelectField, TextField } from "../components/Field";
 import { SensitiveBadge } from "../components/SensitiveBadge";
 import { DatasetKindBadge } from "./SystemDetailPage";
 import { SystemKindBadge } from "./SystemsPage";
+import { usePageTitle } from "../components/usePageTitle";
 
 const ENTITY_LABEL: Record<SearchEntity, string> = { system: "System", dataset: "Dataset", field: "Field" };
 const ENTITY_ICON = { system: FolderTree, dataset: Database, field: Braces } as const;
@@ -123,6 +124,7 @@ function findNodeInTree(systems: TreeSystem[], selected: SelectedNode | null): S
  * Side Inspector, or switch to the classic flat List view. Filters and view stay synced in the URL.
  */
 export function CataloguePage() {
+  usePageTitle("Catalogue");
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const fromCatalogue = `${location.pathname}${location.search}`;

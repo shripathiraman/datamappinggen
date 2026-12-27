@@ -13,6 +13,7 @@ import type { Layers, LineageDiagram as Diagram } from "../components/LineageDia
 import { LineageStage } from "../components/LineageStage";
 import { LineageScope, type ScopeOption } from "../components/LineageScope";
 import { datasetLineageUrl, fieldLineageUrl, lineageUrl } from "../routes";
+import { usePageTitle } from "../components/usePageTitle";
 
 /** US-2306: its code is only fetched when a diagram opens. */
 const LineageDiagram = lazy<typeof Diagram>(() =>
@@ -85,6 +86,9 @@ function Lineage({
 }) {
   const [loaded, setLoaded] = useState<{ data: FieldLineage | DatasetLineage | LineageGraph; depth?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const shown = loaded?.data;
+  const subject = shown && ("field" in shown ? shown.field.path : "dataset" in shown ? shown.dataset.name : null);
+  usePageTitle(subject ? `Lineage: ${subject}` : "Lineage");
   const [params, setParams] = useSearchParams();
   // The diagram puts its own controls in the toolbar; the Table view has none.
   const [tools, setTools] = useState<HTMLElement | null>(null);

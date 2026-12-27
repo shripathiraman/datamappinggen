@@ -42,13 +42,15 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - Role and status badges always carry a text label; colour only reinforces it.
 - Native `<dialog>` for modals and right-side detail drawers (focus trap, `inert` background, and `Escape` for free; see US-1203).
 - Hide what a role can't do (`CanWrite`), and the API enforces it anyway.
+- Every page names the browser tab with `usePageTitle`.
+- What lies over the page without being a dialog (the row panel) closes with Escape from anywhere.
 - Copy: sentence case, verbs on buttons ("Add user", "Deactivate user"), errors say what to do next.
 
 ## Sidebar (US-1201)
 
 - Expanded rail is 248px. Collapsed rail is 64px and icon-only; the brand shows the mark only and the user block shows only the avatar button that opens the user menu.
 - The collapse toggle is a `<button>` with `aria-expanded` and `aria-controls` pointing at the rail, labelled "Collapse sidebar" / "Expand sidebar", and at least 44px.
-- Collapsed nav links keep their text as the accessible name (visually hidden) and show it as a tooltip on hover and keyboard focus.
+- Collapsed nav links keep their text as the accessible name (visually hidden) and show it as a tooltip on hover and keyboard focus. Escape hides it.
 - The state is stored in `localStorage` per browser, not on the user account.
 - Below 900px the rail is already a top bar, so the toggle is hidden there.
 - The bottom of the rail is a **user menu** button (name, username, role). It opens a menu with the Theme choice and Sign out, so later preferences have one home instead of more rail buttons. In the collapsed rail the button shows an avatar icon only.
@@ -129,7 +131,7 @@ Aligned with the **Impeccable** (Operate mode, quality floor, non-blocking warni
 - **Lines:** `--border-strong` by default, `--accent` on the highlighted path, everything else dimmed. Hops of flows outside the current scope are dashed. Cycles are dotted and labelled **Cycle**. The sensitive path uses the error red together with the word **Sensitive** on the line and the badge on the column. A line back to the left leaves its card on the left. State never rests on colour alone.
 - **Toolbar:** one bordered row above the diagram: Scope, Depth, the search, **Columns** and **Layers**. It wraps on a tablet. The Table view keeps only Scope and Depth. **Columns** opens or closes all cards, and is lit while any card shows its columns; the same switch is the first box in **Layers**. **Layers** drops down over the diagram and closes with Escape or a click elsewhere.
 - **Hop labels:** each hop names its flow and its progress (`7/7`) at header height, and keeps that label when its columns are open.
-- **Zoom:** the diagram opens fitted. Zoom out, the percentage, zoom in, **Fit to screen** and **Reset layout** float at the bottom left of the diagram, and the mini-map, which takes no clicks, at the bottom right. The wheel zooms only with Ctrl or Cmd. A column that was searched for is shown at 75% or larger, so it can be read.
+- **Zoom:** the diagram opens fitted, but never below 80%: from there text can be read and buttons are at least 24 px high. If it doesn't fit, it opens on the highlighted column or the starting card, or at the top left. Zoom out, the percentage, zoom in, **Fit to screen** and **Reset layout** float at the bottom left of the diagram, and the mini-map, which takes no clicks, at the bottom right. The wheel zooms only with Ctrl or Cmd. A column that was searched for is shown at 80% or larger.
 - **Full screen:** the zoom bar opens the diagram as a modal with a 16 px margin over the dimmed page. It is the same diagram, so nothing resets. Escape clears what is selected first and closes last.
 - **Keyboard:** every line and hop is a button with its two ends as its name. While a path is highlighted, the Tab key stops only at the lines on it. The focus ring keeps its thickness when the diagram is zoomed out.
 - **Side panel:** in one frame with the diagram, on its right and equally high, with its own scroll bar. It is always showing something: the overview, or the selected dataset, hop, line or column. At 1120 px and below it sits under the diagram, so it never hides the path it explains. Picking something moves the focus to the panel's heading; **Close** or Escape gives it back. The overview can be folded away: it starts open above 1120 px and folded below. A selection always shows, and the panel folds again when it is cleared.

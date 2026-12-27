@@ -263,3 +263,44 @@ for (const viewport of [TABLET, LAPTOP, DESKTOP]) {
     expect(results.violations).toEqual([]);
   });
 }
+
+test("WCAG 2.4.11: Escape closes the row panel from anywhere, so focus isn't stuck behind it", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  await page.setViewportSize(LAPTOP);
+  const { flow } = await seedFlow(page);
+  await page.goto(`/flows/${flow.id}`);
+  await row(page, TARGETS[0]).click();
+  await expect(panel(page)).toBeVisible();
+
+  // The panel lies over this button.
+  const covered = page.getByRole("button", { name: "Clone flow" });
+  await covered.focus();
+  await page.keyboard.press("Shift");
+  await expect(panel(page)).toBeVisible();
+
+  // Escape in a dialog closes only that dialog.
+  await page.keyboard.press("Enter");
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+
+  // Escape in the search results closes only the results, and on a menu tooltip only the tooltip.
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("column");
+  const results = page.getByRole("region", { name: "Search results" });
+  await expect(results).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(results).toBeHidden();
+  await expect(panel(page)).toBeVisible();
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await page.getByRole("link", { name: "Catalogue", exact: true }).hover();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toBeVisible();
+  await page.mouse.move(700, 5);
+
+  await covered.focus();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(covered).toBeFocused();
+});

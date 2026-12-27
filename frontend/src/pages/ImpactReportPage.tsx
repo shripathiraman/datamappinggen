@@ -5,6 +5,7 @@ import type { ImpactReport as ImpactReportData } from "../api/types";
 import { BackToCatalogue, useCatalogueOrigin } from "../components/Catalogue";
 import { ImpactReport } from "../components/ImpactReport";
 import { datasetUrl, flowUrl, projectUrl } from "../routes";
+import { usePageTitle } from "../components/usePageTitle";
 
 /**
  * US-703 / US-706: Dedicated impact report page for a field, dataset, or flow.
@@ -13,6 +14,7 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
   const params = useParams();
   const id = (kind === "field" ? params.fieldId : kind === "dataset" ? params.datasetId : params.flowId) ?? "";
   const [data, setData] = useState<ImpactReportData | null>(null);
+  usePageTitle(data ? `Impact report: ${data.subject_name}` : "Impact report");
   const handleLoaded = useCallback((res: ImpactReportData) => setData(res), []);
   const fromCatalogue = useCatalogueOrigin();
   const originState = fromCatalogue ? { fromCatalogue } : undefined;

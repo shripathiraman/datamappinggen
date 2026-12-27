@@ -717,8 +717,28 @@ test("US-2305: zoom, mini-map and Find a column", async ({ page }) => {
   const miniMap = page.getByRole("img", { name: "Mini-map" });
   const frame = async () => Number(await miniMap.locator(".lin-map__seen").getAttribute("width"));
 
-  // It opens fitted: every card is in view, and the lines meet their columns.
+  // Six cards don't fit at a readable size: it opens at 80%, on the starting card, and every button is big enough.
   await page.goto(`/datasets/${datasets.three!.id}/lineage`);
+  await expect(percent).toHaveText("80%");
+  await expect(card(page, "three")).toBeInViewport({ ratio: 0.5 });
+  await expect(card(page, "six")).not.toBeInViewport();
+  const tooSmall = async () => (await new AxeBuilder({ page }).withRules(["target-size"]).analyze()).violations;
+  expect(await tooSmall()).toEqual([]);
+  // A starting card taller than the box shows its name.
+  await expect(card(page, "three").getByRole("heading")).toBeInViewport({ ratio: 0.99 });
+  // A link to a highlighted column opens on that column.
+  await page.goto(`/datasets/${datasets.three!.id}/lineage?column=${datasets.six!.fields.c5}`);
+  await expect(percent).toHaveText("80%");
+  await expect(card(page, "six").getByRole("button", { name: "c5" })).toBeInViewport({ ratio: 0.99 });
+  // Without a starting card it opens at the top left.
+  await page.goto(`/lineage?project=${project.id}`);
+  await expect(percent).toHaveText("80%");
+  expect(await viewport.evaluate((el) => [el.scrollLeft, el.scrollTop])).toEqual([0, 0]);
+  expect(await tooSmall()).toEqual([]);
+
+  // Fit to screen: every card is in view, and the lines meet their columns.
+  await page.goto(`/datasets/${datasets.three!.id}/lineage`);
+  await page.getByRole("button", { name: "Fit to screen" }).click();
   for (const n of names) await expect(card(page, n)).toBeInViewport({ ratio: 1 });
   const fitted = await zoom();
   expect(fitted).toBeLessThan(100);
@@ -780,15 +800,15 @@ test("US-2305: zoom, mini-map and Find a column", async ({ page }) => {
   await find.fill(`five › c19 (${name})`);
   const row = card(page, "five").getByRole("button", { name: "c19" });
   await expect(row).toHaveAttribute("aria-pressed", "true");
-  await expect(row).toBeInViewport({ ratio: 1 });
+  await expect(row).toBeInViewport({ ratio: 0.99 }); // zooming rounds to parts of a pixel
   await expect(find).toHaveValue("");
-  expect(await zoom()).toBeGreaterThanOrEqual(75);
+  expect(await zoom()).toBeGreaterThanOrEqual(80);
   await expect(page.locator(`[data-line="${datasets.one!.fields.c19}:${datasets.two!.fields.c19}"]`)).toHaveAttribute("data-path", "on");
   // Searched for again, it comes back into view and stays highlighted.
   await viewport.evaluate((el) => el.scrollTo(0, 0));
   await expect(row).not.toBeInViewport();
   await find.fill(`five › c19 (${name})`);
-  await expect(row).toBeInViewport({ ratio: 1 });
+  await expect(row).toBeInViewport({ ratio: 0.99 });
   await expect(row).toHaveAttribute("aria-pressed", "true");
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);

@@ -54,7 +54,27 @@ test.describe("collapsible sidebar", () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
     await expect(label).toHaveCSS("clip", "auto");
 
+    // Escape hides it until the pointer comes back (WCAG 1.4.13 dismissible); other keys don't.
+    await page.keyboard.press("Shift");
+    await expect(label).toHaveCSS("clip", "auto");
+    await page.keyboard.press("Escape");
+    await expect(label).toHaveCSS("clip", "rect(0px, 0px, 0px, 0px)");
     await page.mouse.move(800, 400);
+    await link.hover();
+    await expect(label).toHaveCSS("clip", "auto");
+
+    // With both the pointer and the focus on the link, it stays hidden until both have left.
+    await page.getByRole("link", { name: "Systems", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await page.keyboard.press("Escape");
+    await page.mouse.move(800, 400);
+    await expect(label).toHaveCSS("clip", "rect(0px, 0px, 0px, 0px)");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(label).toHaveCSS("clip", "auto");
+    await page.keyboard.press("Tab");
+
     await expect(label).toHaveCSS("clip", "rect(0px, 0px, 0px, 0px)");
 
     await link.focus(); // programmatic focus after a keyboard interaction matches :focus-visible

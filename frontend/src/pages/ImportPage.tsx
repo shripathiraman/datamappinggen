@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Dialog } from "../components/Dialog";
 import { FieldImport } from "../components/FieldImport";
 import { HopMappingImport } from "../components/HopMappingImport";
+import { usePageTitle } from "../components/usePageTitle";
 
 /**
  * US-501 / US-1803: download the Excel and CSV templates for fields and mappings, read what each
@@ -13,6 +14,7 @@ import { HopMappingImport } from "../components/HopMappingImport";
  * section. Viewers see a clear read-only notice and can still download templates.
  */
 export function ImportPage() {
+  usePageTitle("Import");
   const { user } = useAuth();
   const canWrite = user?.role === "editor" || user?.role === "admin";
   const [templates, setTemplates] = useState<ImportTemplate[] | null>(null);

@@ -11,6 +11,7 @@ import { ProjectMembers } from "../components/ProjectMembers";
 import { RulesLibrary } from "../components/RulesLibrary";
 import { flowUrl } from "../routes";
 import { scenarioLabel } from "../api/flows";
+import { usePageTitle } from "../components/usePageTitle";
 
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -23,6 +24,7 @@ export function ProjectDetailPage() {
 
 function ProjectDetail({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
+  usePageTitle(project?.name);
   const canWrite = project?.can_edit ?? false;
   const [flows, setFlows] = useState<FlowSummary[] | null>(null);
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);

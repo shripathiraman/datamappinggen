@@ -9,11 +9,9 @@ import { LineageMiniMap } from "./LineageMiniMap";
 import { LineagePanel, type Picked } from "./LineagePanel";
 import { SensitiveBadge } from "./SensitiveBadge";
 import { useMovedCards } from "./useMovedCards";
-import { useZoom } from "./useZoom";
+import { READABLE, useZoom } from "./useZoom";
 
 const FIRST_COLUMNS = 15;
-/** US-2305: a column that was searched for is shown at least this large. */
-const READABLE = 0.75;
 
 type Column = Pick<CatalogueField, "id" | "path" | "sensitive" | "missing_in_source">;
 
@@ -536,7 +534,7 @@ function FindColumn({ cards, onFind }: { cards: Card[]; onFind: (columnId: strin
  * click on a line shows its mappings. US-2307: without a start, it shows whole flows with the cards
  * closed; with `flowId`, the hops of other flows are dashed. US-2309: the panel beside it explains
  * whatever is clicked. US-2308: hops carry their flow and progress, and `layers` says what shows.
- * US-2305: it opens fitted, zooms, and finds a column by name. US-2311: its cards can be moved.
+ * US-2305: it opens fitted but readable, zooms, and finds a column by name. US-2311: its cards can be moved.
  */
 export function LineageDiagram({
   startId,
@@ -567,7 +565,7 @@ export function LineageDiagram({
   const [params, setParams] = useSearchParams();
   const scope = params.get("flow") ?? params.get("project") ?? "";
   const { handle, placeCards, makeRoom, putBack } = useMovedCards(planeRef, `dmg.lineage:${pathname}:${scope}`);
-  const { zoom, zoomTo, fit } = useZoom(viewportRef, planeRef);
+  const { zoom, zoomTo, fit, open } = useZoom(viewportRef, planeRef);
   const found = useRef<string | null>(null);
   const [curves, setCurves] = useState<Curve[]>([]);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -750,7 +748,7 @@ export function LineageDiagram({
             onClick={() => {
               putBack();
               setOpenIds(startOpen());
-              requestAnimationFrame(fit); // once the cards have their new size
+              requestAnimationFrame(open); // once the cards have their new size
             }}
           />
           <ZoomButton icon={Fullscreen} label="Full screen" data-full-screen aria-pressed={full} onClick={() => onFull(!full)} />

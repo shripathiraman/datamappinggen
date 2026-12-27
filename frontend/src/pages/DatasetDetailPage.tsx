@@ -22,6 +22,7 @@ import { DiscoverDialog } from "../components/DiscoverDialog";
 import { SchemaImportDialog } from "../components/SchemaImportDialog";
 import { SensitiveBadge } from "../components/SensitiveBadge";
 import { DatasetKindBadge } from "./SystemDetailPage";
+import { usePageTitle } from "../components/usePageTitle";
 
 /** Common types across databases, APIs and files. Free text: any type a system uses is fine. */
 const COMMON_TYPES = [
@@ -69,6 +70,7 @@ export function DatasetDetailPage() {
 
 function DatasetDetail({ datasetId }: { datasetId: string }) {
   const [dataset, setDataset] = useState<Dataset | null>(null);
+  usePageTitle(dataset?.name);
   const canWrite = dataset?.can_edit ?? false;
   const [system, setSystem] = useState<System | null>(null);
   const [fields, setFields] = useState<CatalogueField[] | null>(null);

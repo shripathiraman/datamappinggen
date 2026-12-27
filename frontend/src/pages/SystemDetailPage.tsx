@@ -10,6 +10,7 @@ import { BackToCatalogue, DeleteSection, KindBadge } from "../components/Catalog
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { SystemKindBadge } from "./SystemsPage";
+import { usePageTitle } from "../components/usePageTitle";
 
 export const DATASET_KIND_ICON: Record<DatasetKind, LucideIcon> = {
   table: Table2,
@@ -46,6 +47,7 @@ export function SystemDetailPage() {
 
 function SystemDetail({ systemId }: { systemId: string }) {
   const [system, setSystem] = useState<System | null>(null);
+  usePageTitle(system?.name);
   const canWrite = system?.can_edit ?? false;
   const [datasets, setDatasets] = useState<Dataset[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

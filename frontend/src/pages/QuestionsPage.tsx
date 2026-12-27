@@ -15,6 +15,7 @@ import type { AuditActor, FlowSummary, Project, System } from "../api/types";
 import { buildDrawerPagination, Dialog, useScrollSelectedIntoView } from "../components/Dialog";
 import { OverdueBadge, QuestionStatusTag } from "../components/QuestionBadges";
 import { flowUrl, hopUrl, mappingUrl } from "../routes";
+import { usePageTitle } from "../components/usePageTitle";
 
 /** Status filter value for every status that still needs an answer. */
 const UNRESOLVED_FILTER = "unresolved";
@@ -53,6 +54,7 @@ function targetHref(q: GlobalQuestion): string | null {
  * right-side detail drawer matching the Field/Dataset page pattern.
  */
 export function QuestionsPage() {
+  usePageTitle("Questions");
   const [params, setParams] = useSearchParams();
   const [items, setItems] = useState<GlobalQuestion[] | null>(null);
   const [truncated, setTruncated] = useState(false);

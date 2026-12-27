@@ -5,8 +5,10 @@ import { useAuth } from "../auth/AuthContext";
 import { Mark } from "../components/AppShell";
 import { TextField } from "../components/Field";
 import { MappingSketch } from "../components/MappingSketch";
+import { usePageTitle } from "../components/usePageTitle";
 
 export function LoginPage() {
+  usePageTitle("Sign in");
   const { user, loading, signIn } = useAuth();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
