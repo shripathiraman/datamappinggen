@@ -5,6 +5,7 @@ import { useLocation, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import type { CatalogueField, LineageDataset, LineageFieldRef, LineageHop, LineageHopEdge, LineageSteps } from "../api/types";
 import { DatasetKindBadge } from "../pages/SystemDetailPage";
+import { DropMenu } from "./DropMenu";
 import { LineageMiniMap } from "./LineageMiniMap";
 import { LineagePanel, type Picked } from "./LineagePanel";
 import { SensitiveBadge } from "./SensitiveBadge";
@@ -450,37 +451,26 @@ function LayersMenu({
     ["miniMap", "Mini-map"],
   ];
   return (
-    <details
-      className="lin-layers"
-      // It lies over the diagram, so it closes when the focus or a click goes elsewhere.
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape" || !e.currentTarget.open) return;
-        e.preventDefault(); // keeps the highlighted path
-        e.currentTarget.open = false;
-        e.currentTarget.querySelector("summary")!.focus();
-      }}
+    <DropMenu
+      label="Layers"
+      summary={
+        <>
+          <LayersIcon aria-hidden size={15} />
+          Layers
+        </>
+      }
     >
-      <summary className="btn btn--secondary btn--sm">
-        <LayersIcon aria-hidden size={15} />
-        Layers
-      </summary>
-      {/* Can take the focus, so that a click between the boxes isn't one elsewhere. */}
-      <div role="group" aria-label="Layers" tabIndex={-1}>
-        <label>
-          <input type="checkbox" checked={columnsShown} onChange={onColumns} />
-          Columns and schema mappings
+      <label>
+        <input type="checkbox" checked={columnsShown} onChange={onColumns} />
+        Columns and schema mappings
+      </label>
+      {items.map(([key, text]) => (
+        <label key={key}>
+          <input type="checkbox" checked={layers[key]} onChange={(e) => onChange({ ...layers, [key]: e.target.checked })} />
+          {text}
         </label>
-        {items.map(([key, text]) => (
-          <label key={key}>
-            <input type="checkbox" checked={layers[key]} onChange={(e) => onChange({ ...layers, [key]: e.target.checked })} />
-            {text}
-          </label>
-        ))}
-      </div>
-    </details>
+      ))}
+    </DropMenu>
   );
 }
 
