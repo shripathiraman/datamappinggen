@@ -44,6 +44,7 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - Hide what a role can't do (`CanWrite`), and the API enforces it anyway.
 - Every page names the browser tab with `usePageTitle`.
 - What lies over the page without being a dialog (the row panel) closes with Escape from anywhere.
+- An on/off filter in a filter bar is a `.filter-switch`: a checkbox drawn as a switch, in a box as tall as the selects.
 - Copy: sentence case, verbs on buttons ("Add user", "Deactivate user"), errors say what to do next.
 
 ## Sidebar (US-1201)
@@ -54,6 +55,8 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - The state is stored in `localStorage` per browser, not on the user account.
 - Below 900px the rail is already a top bar, so the toggle is hidden there.
 - The bottom of the rail is a **user menu** button (name, username, role). It opens a menu with the Theme choice and Sign out, so later preferences have one home instead of more rail buttons. In the collapsed rail the button shows an avatar icon only.
+- Its icon and text start where the menu's do. A long name or username is cut with "…"; the role badge stays whole.
+- Viewers don't get Projects, Systems and Import in the menu (BUG-231). The pages still open from Workspace and links, and the API decides what they may do.
 - Width change animates only when `prefers-reduced-motion` allows it.
 
 ## Themes (US-1202)

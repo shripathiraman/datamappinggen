@@ -186,3 +186,4 @@
 | [#254](https://github.com/shripathiraman/datamappinggen/issues/254) | BUG-223: Add standard record pagination to Questions detail drawer | E21 | P2 | MVP2 | Closed |
 | [#256](https://github.com/shripathiraman/datamappinggen/issues/256) | BUG-224: Only highlight one row at a time in Mapping grid | E21 | P2 | MVP2 | Closed |
 | [#259](https://github.com/shripathiraman/datamappinggen/issues/259) | BUG-225: Use standard right-side detail drawer with pagination on Mapping page | E21 | P1 | MVP2 | Open |
+| [#322](https://github.com/shripathiraman/datamappinggen/issues/322) | BUG-231: Viewers see edit-only menus, and the sidebar user box is misaligned | E12 | P1 | MVP3 | Open |

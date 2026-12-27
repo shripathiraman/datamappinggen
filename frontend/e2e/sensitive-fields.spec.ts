@@ -1,5 +1,6 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, apiCall, editRow, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, editRow, settleAnimations, signIn, unique } from "./helpers";
 
 // US-2201 (#227): flag fields that hold personal or sensitive data, see the flag wherever the
 // field shows, and filter the catalogue down to them. Also BUG-219 (#237) and BUG-220 (#235) on
@@ -49,7 +50,17 @@ test("US-2201: an editor flags a field as sensitive; the catalogue shows the bad
   // AC5: "Sensitive only" keeps flagged fields only, and lives in the URL.
   await page.goto(`/catalogue?view=list&q=${tok}`);
   await expect.poll(() => shownPaths(page)).toHaveLength(4);
+  // The filter lines up with the selects beside it, and the whole box can be clicked.
+  const filter = page.locator(".filter-switch");
+  const [box1, box2] = [(await filter.boundingBox())!, (await page.getByLabel("Data type").boundingBox())!];
+  expect([box1.y, box1.height]).toEqual([box2.y, box2.height]);
   // The box follows the URL, which updates a moment after the click: click, then wait for both.
+  await filter.click({ position: { x: box1.width - 4, y: 4 } });
+  await expect(page).toHaveURL(/sensitive=true/);
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).include(".filters").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
+  await filter.click();
+  await expect(page).not.toHaveURL(/sensitive=/);
   await page.getByRole("checkbox", { name: "Sensitive only" }).click();
   await expect(page).toHaveURL(/sensitive=true/);
   await expect(page.getByRole("checkbox", { name: "Sensitive only" })).toBeChecked();

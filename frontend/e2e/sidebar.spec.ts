@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, signIn, signOut, userMenuButton } from "./helpers";
+import { ADMIN, apiCall, createUser, openMainMenuIfFolded, signIn, signOut, unique, userMenuButton } from "./helpers";
 
 // US-1201 (#64): collapse the sidebar into a 64px icon-only rail, remembered per browser.
 
@@ -140,4 +140,36 @@ test.describe("collapsible sidebar", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(shell).toHaveCSS("transition-duration", "0s");
   });
+});
+
+test("BUG-231: a viewer's menu leaves out Projects, Systems and Import, and the user box lines up", async ({ page }) => {
+  const username = unique("a-very-long-username");
+  const name = "Maximiliana Longname-Featherstone";
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const project = unique("Orders");
+  await apiCall(page, "POST", "/projects", { name: project });
+  await createUser(page, { username, name, password: "viewer-password-1", role: "Viewer" });
+  await signOut(page);
+  await signIn(page, username, "viewer-password-1");
+
+  const viewerNav = ["Workspace", "Catalogue", "Impact", "Lineage", "Questions"];
+  await expect(nav(page).getByRole("link")).toHaveText(viewerNav);
+
+  // The icon and the text start where the menu's do; long text is cut before the arrow, the role stays whole.
+  const box = async (selector: string) => (await rail(page).locator(selector).first().boundingBox())!;
+  const link = { icon: await box(".rail__link svg"), label: await box(".rail__label") };
+  const me = { icon: await box(".rail__avatar"), name: await box(".rail__name"), role: await box(".rail__meta .role"), arrow: await box(".rail__chev") };
+  expect(me.icon.x).toBeCloseTo(link.icon.x, 0);
+  expect(me.name.x).toBeCloseTo(link.label.x, 0);
+  for (const text of [me.name, me.role]) expect(text.x + text.width).toBeLessThanOrEqual(me.arrow.x);
+  expect(await rail(page).locator(".rail__meta .role").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(userMenuButton(page)).toHaveAttribute("title", `${name} (${username})`);
+
+  // Projects are still one click away on Workspace.
+  await page.getByRole("link", { name: /^Projects & Flows/ }).click();
+  await expect(page.getByRole("link", { name: project, exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 800, height: 700 });
+  await openMainMenuIfFolded(page);
+  await expect(nav(page).getByRole("link")).toHaveText(viewerNav);
 });

@@ -28,7 +28,7 @@ import {
   type SelectedNode,
 } from "../components/CatalogueTree";
 import { isInteractiveTarget } from "../components/Dialog";
-import { CheckboxField, SelectField, TextField } from "../components/Field";
+import { SelectField, TextField } from "../components/Field";
 import { SensitiveBadge } from "../components/SensitiveBadge";
 import { DatasetKindBadge } from "./SystemDetailPage";
 import { SystemKindBadge } from "./SystemsPage";
@@ -490,14 +490,10 @@ export function CataloguePage() {
             </option>
           ))}
         </SelectField>
-        <div className="filters__check">
-          <CheckboxField
-            label="Sensitive only"
-            name="sensitive"
-            checked={sensitiveOnly}
-            onChange={(e) => setFilter("sensitive", e.target.checked ? "true" : "")}
-          />
-        </div>
+        <label className="filter-switch">
+          <input type="checkbox" name="sensitive" checked={sensitiveOnly} onChange={(e) => setFilter("sensitive", e.target.checked ? "true" : "")} />
+          Sensitive only
+        </label>
       </form>
       {(value("dataset_kind") || fieldsOnly) && (
         <p className="field__hint">

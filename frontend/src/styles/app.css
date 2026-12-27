@@ -135,16 +135,18 @@ a { color: var(--accent); }
 /* US-1202 user menu: the bottom of the rail is a button that opens a panel (Theme, Sign out). */
 .rail__me { position: relative; margin-top: auto; padding-top: var(--space-3); border-top: 1px solid var(--rail-line); }
 .rail__me-btn {
-  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px;
-  padding: var(--space-2); font: inherit; text-align: left; color: inherit;
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); font: inherit; text-align: left; color: inherit;
   background: none; border: 0; border-radius: var(--radius); cursor: pointer;
   transition: background-color var(--fast) var(--ease);
 }
 .rail__me-btn:hover, .rail__me-btn[aria-expanded="true"] { background: var(--rail-hover); }
 .rail__avatar { flex: none; color: var(--rail-text-2); }
 .rail__chev { flex: none; color: var(--rail-text-3); }
-.rail__who { display: grid; min-width: 0; flex: 1; }
-.rail__name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail__who { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; flex: 1; }
+.rail__name { font-weight: 500; }
+.rail__name, .rail__meta code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail__meta .role { flex: none; }
 .rail__meta { font-size: var(--step--1); color: var(--rail-text-3); display: flex; gap: var(--space-2); align-items: center; }
 .menu {
   position: absolute; left: 0; bottom: calc(100% + var(--space-2)); z-index: 30;
@@ -527,9 +529,23 @@ button.tree-toggle:focus-visible { outline: 2px solid var(--focus); outline-offs
 
 /* Catalogue search (US-206) */
 .filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)) auto; gap: var(--space-3); align-items: end; }
-/* US-2201 "Sensitive only": sits on the inputs' baseline row, as tall as a select. */
-.filters__check { display: flex; align-items: center; min-block-size: 44px; }
-.filters__check .check { margin: 0; white-space: nowrap; }
+/* An on/off filter: a checkbox drawn as a switch, in a box like the selects beside it. */
+.filter-switch {
+  display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3);
+  font-size: var(--step--1); font-weight: 500; white-space: nowrap; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+.filter-switch:has(:checked) { background: var(--accent-wash); border-color: var(--accent); color: var(--accent-strong); }
+.filter-switch:has(:focus-visible) { outline: 3px solid var(--focus); }
+.filter-switch input {
+  appearance: none; flex: none; display: flex; align-items: center; width: 36px; height: 20px; margin: 0; padding: 0 2px; cursor: pointer;
+  border: 1px solid var(--border-strong); border-radius: 10px; outline: none;
+}
+/* Drawn with a border, so it also shows in Windows high contrast. */
+.filter-switch input::before { content: ""; border: 7px solid var(--border-strong); border-radius: 50%; }
+.filter-switch input:checked { background: var(--accent); border-color: var(--accent); }
+.filter-switch input:checked::before { border-color: var(--on-accent); transform: translateX(16px); }
+@media (prefers-reduced-motion: no-preference) { .filter-switch input::before { transition: transform var(--fast) var(--ease); } }
 @media (max-width: 1120px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters__text { grid-column: 1 / -1; } }
 .filters__text { position: relative; }
 .filters__text input { padding-left: 36px; }
@@ -1050,7 +1066,6 @@ button.lin-col:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .impact__filters select { width: 100%; min-width: 0; }
 @media (max-width: 900px) { .impact__filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .impact__filters { grid-template-columns: 1fr; } }
-.impact__check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--step--1); white-space: nowrap; cursor: pointer; }
 .impact-picker__collapsed {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
 }

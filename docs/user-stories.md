@@ -35,6 +35,7 @@ As an **admin**, I want to create, deactivate and reset users so that I control 
 - Given I am an editor or viewer, when I open user management, then I get 403. [API]
 - Given I am a viewer, when I call any create, update, delete, import or discovery endpoint, then I get 403, and edit controls are hidden in the UI. [API][UI]
 - Given I am a viewer, then I can browse, search, view lineage and export. [UI]
+- Given I am a viewer, then the menu leaves out Projects, Systems and Import. I open projects from Workspace, search and links. (BUG-231) [UI]
 
 ### US-104 Audit stamps on every record — P1
 Issue [#6](https://github.com/shripathiraman/datamappinggen/issues/6).

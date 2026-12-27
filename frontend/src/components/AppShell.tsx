@@ -62,7 +62,7 @@ function useNarrowMenu() {
 }
 
 export function AppShell() {
-  const { isAdmin, signOut } = useAuth();
+  const { canWrite, isAdmin, signOut } = useAuth();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const [menuOpen, setMenuOpen] = useNarrowMenu();
   const railRef = useRef<HTMLElement>(null);
@@ -156,22 +156,29 @@ export function AppShell() {
               <Network aria-hidden size={18} />
               <span className="rail__label">Workspace</span>
             </NavLink>
-            <NavLink to="/projects" className="rail__link">
-              <FolderKanban aria-hidden size={18} />
-              <span className="rail__label">Projects</span>
-            </NavLink>
-            <NavLink to="/systems" className="rail__link">
-              <Boxes aria-hidden size={18} />
-              <span className="rail__label">Systems</span>
-            </NavLink>
+            {/* BUG-231: Viewers can't change anything there. They reach projects from Workspace and links. */}
+            {canWrite && (
+              <>
+                <NavLink to="/projects" className="rail__link">
+                  <FolderKanban aria-hidden size={18} />
+                  <span className="rail__label">Projects</span>
+                </NavLink>
+                <NavLink to="/systems" className="rail__link">
+                  <Boxes aria-hidden size={18} />
+                  <span className="rail__label">Systems</span>
+                </NavLink>
+              </>
+            )}
             <NavLink to="/catalogue" className="rail__link">
               <Search aria-hidden size={18} />
               <span className="rail__label">Catalogue</span>
             </NavLink>
-            <NavLink to="/import" className="rail__link">
-              <FileSpreadsheet aria-hidden size={18} />
-              <span className="rail__label">Import</span>
-            </NavLink>
+            {canWrite && (
+              <NavLink to="/import" className="rail__link">
+                <FileSpreadsheet aria-hidden size={18} />
+                <span className="rail__label">Import</span>
+              </NavLink>
+            )}
             <NavLink to="/impact" className="rail__link">
               <Activity aria-hidden size={18} />
               <span className="rail__label">Impact</span>

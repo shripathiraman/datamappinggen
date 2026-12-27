@@ -106,7 +106,7 @@ test("viewers don't see the upload", async ({ page }) => {
   await createUser(page, { ...viewer, role: "Viewer" });
   await signOut(page);
   await signIn(page, viewer.username, viewer.password);
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Import" }).click();
+  await page.goto("/import"); // not in a Viewer's menu (BUG-231)
   await expect(page.getByRole("heading", { level: 1, name: "Import" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Catalogue fields" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Import catalogue fields" })).toHaveCount(0);
