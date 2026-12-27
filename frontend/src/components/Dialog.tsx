@@ -145,7 +145,8 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const keepBtnRef = useRef<HTMLButtonElement>(null);
-  const initialSnapshotRef = useRef<string>("");
+  /** The forms as they were when the record was shown. Taken a frame later, so it names its record. */
+  const initialSnapshotRef = useRef<{ key: string; forms: string } | null>(null);
   const mouseDownOnBackdropRef = useRef(false);
   const [confirmState, setConfirmState] = useState<{ action: PendingAction; key: string } | null>(null);
   const titleId = useId(); // unique per dialog, so each one is announced by its own title
@@ -168,11 +169,11 @@ export function Dialog({
 
   useEffect(() => {
     if (!open) {
-      initialSnapshotRef.current = "";
+      initialSnapshotRef.current = null;
       return;
     }
     const frame = requestAnimationFrame(() => {
-      initialSnapshotRef.current = snapshotForms(bodyRef.current);
+      initialSnapshotRef.current = { key: effectiveKey, forms: snapshotForms(bodyRef.current) };
       if (bodyRef.current) bodyRef.current.scrollTop = 0;
     });
     return () => cancelAnimationFrame(frame);
@@ -185,9 +186,10 @@ export function Dialog({
   }, [confirmAction]);
 
   const isDirty = useCallback(() => {
-    if (!open || !bodyRef.current) return false;
-    return snapshotForms(bodyRef.current) !== initialSnapshotRef.current;
-  }, [open]);
+    const initial = initialSnapshotRef.current;
+    // Without a snapshot of this record it was shown, or saved, less than a frame ago.
+    return open && initial?.key === effectiveKey && snapshotForms(bodyRef.current) !== initial.forms;
+  }, [open, effectiveKey]);
 
   const requestClose = useCallback(() => {
     if (preventClose) return;
