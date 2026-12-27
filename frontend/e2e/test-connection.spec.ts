@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { ADMIN, apiCall, signIn } from "./helpers";
+import { ADMIN, apiCall, signIn, unique } from "./helpers";
 
 test("US-605: Test connection shows success with read-only warning or specific error", async ({
   page,
@@ -67,4 +67,23 @@ test("US-605: Test connection shows success with read-only warning or specific e
 
   await testBtn.click();
   await expect(status.getByText("Authentication failed — check username and password.")).toBeVisible();
+});
+
+test("a changed host needs the password again", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const system = await apiCall<{ id: string }>(page, "POST", "/systems", { name: unique("ERP"), kind: "database" });
+  const connection = { system_id: system.id, name: "ERP", host: "erp.db", database: "erp", username: "reader", password: "secret-1" };
+  await apiCall(page, "POST", "/connections", connection);
+  await page.goto(`/systems/${system.id}`);
+  await page.getByRole("button", { name: "Edit connection ERP" }).click();
+  const drawer = page.getByRole("dialog", { name: "ERP" });
+  await expect(drawer).toContainText("Leave blank to keep it, unless you change the engine, host or port.");
+  await drawer.getByLabel("Host").fill("new.db");
+  await drawer.getByRole("button", { name: "Save changes" }).click();
+  await expect(drawer.getByRole("alert")).toContainText("Enter the password again");
+  // What was typed is still there.
+  await expect(drawer.getByLabel("Host")).toHaveValue("new.db");
+  await drawer.getByLabel("Password", { exact: true }).fill("secret-2");
+  await drawer.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Updated connection ERP.")).toBeVisible();
 });

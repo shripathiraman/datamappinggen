@@ -114,10 +114,14 @@ async def test_update_connection_password_lifecycle(admin: AsyncClient) -> None:
     )
     conn_id = r.json()["id"]
 
-    # Updating host without password keeps the existing encrypted password.
-    r_patch = await admin.patch(f"/api/connections/{conn_id}", json={"host": "new.staging.db"})
+    # Updating anything but the address without a password keeps the saved one. The form sends
+    # the address too, unchanged.
+    r_patch = await admin.patch(
+        f"/api/connections/{conn_id}",
+        json={"name": "Stage", "host": "staging.db", "port": 5432, "database": "sales"},
+    )
     assert r_patch.status_code == 200
-    assert r_patch.json()["host"] == "new.staging.db"
+    assert r_patch.json()["database"] == "sales"
     assert r_patch.json()["has_password"] is True
 
     async with SessionFactory() as db:
@@ -135,6 +139,41 @@ async def test_update_connection_password_lifecycle(admin: AsyncClient) -> None:
         row = await db.get(DbConnection, uuid.UUID(conn_id))
         assert row is not None
         assert row.encrypted_password is None
+
+
+@pytest.mark.parametrize(
+    ("engine", "change"),
+    [
+        ("postgres", {"host": "evil.example"}),
+        ("postgres", {"port": 5433}),
+        ("postgres", {"engine": "mysql"}),
+        ("oracle", {"database": "orders?https_proxy=evil.example"}),
+    ],
+)
+async def test_saved_password_is_not_sent_to_another_server(
+    admin: AsyncClient, engine: str, change: dict
+) -> None:
+    body = {"name": "ERP", "engine": engine, "host": "erp.db", "port": 5432, "database": "orders"}
+    body |= {"system_id": await _create_system(admin), "username": "reader", "password": "secret-1"}
+    saved = (await admin.post("/api/connections", json=body)).json()
+    url = f"/api/connections/{saved['id']}"
+
+    for password in ({}, {"password": ""}, {"password": None}):
+        refused = await admin.patch(url, json=change | password)
+        assert refused.status_code == 400
+        assert "Enter the password again" in refused.json()["detail"]
+    assert (await admin.get(url)).json() == saved  # nothing was changed
+
+    moved = await admin.patch(url, json=change | {"password": "secret-2"})
+    assert moved.status_code == 200
+    async with SessionFactory() as db:
+        row = await db.get(DbConnection, uuid.UUID(saved["id"]))
+        assert row is not None and row.encrypted_password is not None
+        assert decrypt_secret(row.encrypted_password) == "secret-2"
+
+    # Without a saved password there is nothing to protect.
+    assert (await admin.patch(url, json={"save_password": False})).status_code == 200
+    assert (await admin.patch(url, json={"host": "third.db"})).status_code == 200
 
 
 async def test_multifernet_key_rotation(monkeypatch: pytest.MonkeyPatch) -> None:

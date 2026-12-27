@@ -12,6 +12,7 @@ Users save connection details for Postgres, SQL Server, Oracle and MySQL to disc
 - The key comes from the `DMG_SECRET_KEY` environment variable (generated on first install by a documented command, kept in `.env`, never committed). The API refuses to start without it.
 - Support `MultiFernet` so keys can be rotated: new key first, old keys still decrypt, a command re-encrypts.
 - The API never returns the secret; responses show `has_password: true`. Secrets are redacted from logs and error messages.
+- A saved password is only for the server it was saved for: changing the engine, host or port (for Oracle also the database name, which can name a proxy) needs the password again.
 - Users may choose **"don't save password"**; they are then prompted at each discovery run.
 - Discovery uses metadata queries only. The UI recommends read-only accounts and warns when write privileges are detected (where the engine allows checking).
 

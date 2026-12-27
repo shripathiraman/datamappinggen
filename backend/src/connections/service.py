@@ -9,7 +9,11 @@ from src.access.service import require_editor
 from src.audit import load_audit_info
 from src.connections.constants import ConnectionEngine
 from src.connections.crypto import encrypt_secret
-from src.connections.exceptions import ConnectionNameTaken, ConnectionNotFound
+from src.connections.exceptions import (
+    ConnectionNameTaken,
+    ConnectionNotFound,
+    PasswordNeededAgain,
+)
 from src.connections.models import DbConnection
 from src.connections.schemas import ConnectionCreate, ConnectionOut, ConnectionUpdate
 
@@ -79,12 +83,19 @@ async def create_connection(db: AsyncSession, body: ConnectionCreate) -> DbConne
     return conn
 
 
+def _address(conn: DbConnection) -> tuple[object, ...]:
+    """Where a saved password is sent. An Oracle database name can hold a proxy to go through."""
+    oracle = conn.engine == ConnectionEngine.ORACLE
+    return conn.engine, conn.host, conn.port, conn.database if oracle else None
+
+
 async def update_connection(
     db: AsyncSession, connection_id: uuid.UUID, body: ConnectionUpdate
 ) -> DbConnection:
     conn = await get_connection(db, connection_id)
     data = body.model_dump(exclude_unset=True)
     new_password = data.pop("password", None)
+    address = _address(conn)
     for field, value in data.items():
         if field == "engine" and value is not None:
             setattr(conn, field, value.value)
@@ -95,6 +106,8 @@ async def update_connection(
         conn.encrypted_password = None
     elif new_password:
         conn.encrypted_password = encrypt_secret(new_password)
+    elif conn.encrypted_password and _address(conn) != address:
+        raise PasswordNeededAgain()
 
     try:
         await db.commit()
