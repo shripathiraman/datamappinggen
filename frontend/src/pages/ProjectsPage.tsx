@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, errorText } from "../api/client";
 import type { Project } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -19,6 +19,7 @@ const flows = (n: number) => `${n} flow${n === 1 ? "" : "s"}`;
 export function ProjectsPage() {
   usePageTitle("Projects");
   const { canWrite } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -47,10 +48,10 @@ export function ProjectsPage() {
   }, []);
   useEffect(load, [load]);
 
-  function saved(project: Project, message: string) {
+  function saved(project: Project) {
     setProjects((list) => [...(list ?? []).filter((p) => p.id !== project.id), project].sort(byName));
     setSelected((s) => (s && s.id === project.id ? project : s));
-    setNotice(message);
+    setNotice(`Saved ${project.name}.`);
   }
 
   function deleted(project: Project) {
@@ -150,10 +151,7 @@ export function ProjectsPage() {
           submitLabel="Add project"
           busyLabel="Adding…"
           onSubmit={(body) => api<Project>("/projects", { method: "POST", body })}
-          onDone={(p) => {
-            setCreating(false);
-            saved(p, `Added ${p.name}.`);
-          }}
+          onDone={(p) => navigate(`/projects/${p.id}`, { state: { created: true } })}
         />
       </Dialog>
       <Dialog
@@ -174,7 +172,7 @@ export function ProjectsPage() {
                 submitLabel="Save changes"
                 busyLabel="Saving…"
                 onSubmit={(body) => api<Project>(`/projects/${selected.id}`, { method: "PATCH", body })}
-                onDone={(p) => saved(p, `Saved ${p.name}.`)}
+                onDone={saved}
               />
               <DeleteSection
                 key={selected.id}

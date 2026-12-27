@@ -7,7 +7,12 @@ from pydantic import Field, model_validator
 from src.audit import AuditInfo
 from src.catalogue.schemas import OptionalText
 from src.mappings.constants import MAX_ROWS_PER_SAVE
-from src.projects.constants import MAX_HOP_NOTE_LENGTH, FlowStatus, NodeType
+from src.projects.constants import (
+    MAX_HOP_NOTE_LENGTH,
+    SCENARIO_TEMPLATES,
+    FlowStatus,
+    NodeType,
+)
 from src.schemas import CustomModel, Name
 
 
@@ -50,6 +55,18 @@ class FlowCreate(CustomModel):
     scenario: ScenarioNumber | None = Field(
         default=None, description="Scenario template 1-5; null starts a blank flow with no nodes"
     )
+    dataset_ids: list[uuid.UUID | None] = Field(
+        default_factory=list,
+        description="The dataset of each node of the template, in order; null links none. "
+        "Left out: no node has a dataset yet.",
+    )
+
+    @model_validator(mode="after")
+    def _one_dataset_per_node(self) -> Self:
+        nodes = len(SCENARIO_TEMPLATES[self.scenario][1]) if self.scenario else 0
+        if self.dataset_ids and len(self.dataset_ids) != nodes:
+            raise ValueError("Give one dataset, or null, for each node of the template.")
+        return self
 
 
 class FlowClone(CustomModel):

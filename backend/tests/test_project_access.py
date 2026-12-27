@@ -247,7 +247,11 @@ async def test_every_route_hides_what_the_user_cannot_see(world: World) -> None:
 async def test_no_read_shows_a_name_of_a_hidden_project(world: World) -> None:
     lists = {
         "/api/search": [{"q": SECRET}, {"q": "flow"}],
-        "/api/catalogue/search": [{"q": SECRET}, {}],
+        "/api/catalogue/search": [
+            {"q": SECRET},
+            {},
+            {"project_id": world.hidden_ids["project_id"]},
+        ],
         "/api/catalogue/tree": [{"q": SECRET}, {}],
         "/api/questions": [{}, {"project_id": world.hidden_ids["project_id"]}, {"owner": SECRET}],
         "/api/lineage/graph": [
@@ -586,6 +590,13 @@ async def test_a_system_in_use_cannot_leave_the_project(world: World) -> None:
     assert len(seen["projects"]) == 1
 
 
+async def test_a_hidden_project_filters_the_catalogue_to_nothing(world: World) -> None:
+    """Also when a system the user can see is shared with it."""
+    search = f"/catalogue/search?project_id={world.hidden_ids['project_id']}"
+    assert (await ok(world.client, "GET", search))["hits"] == []
+    assert (await ok(world.admin, "GET", search))["hits"]
+
+
 async def test_a_flow_only_uses_systems_of_its_project(world: World, login_as: LoginAs) -> None:
     """The client is in both projects now, but sharing a system stays an admin's choice."""
     client, hidden, mine = world.client, world.hidden_ids["project_id"], world.mine_ids
@@ -620,6 +631,11 @@ async def test_a_flow_only_uses_systems_of_its_project(world: World, login_as: L
         ),
         (
             "POST",
+            f"/projects/{hidden}/flows",
+            {"name": "New", "scenario": 4, "dataset_ids": [None, other_dataset["id"]]},
+        ),
+        (
+            "POST",
             f"/projects/{hidden}/rules",
             {"name": "Ref", "transform_type": "lookup", "lookup": lookup},
         ),
@@ -630,6 +646,9 @@ async def test_a_flow_only_uses_systems_of_its_project(world: World, login_as: L
         assert r.status_code == 409, (url, r.text)
         assert before["name"] in r.json()["detail"]
         assert "Ask an admin to share it" in r.json()["detail"]
+    search = f"/catalogue/search?entity=dataset&project_id={hidden}"
+    offered = {d["id"] for d in (await ok(client, "GET", search))["hits"]}
+    assert offered and other_dataset["id"] not in offered
     # An admin's flow shares the system with the project.
     await ok(world.admin, *calls[0])
     after = await ok(client, "GET", f"/systems/{world.mine.systems[1]['id']}")

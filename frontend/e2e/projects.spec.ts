@@ -4,7 +4,7 @@ import { addProject, ADMIN, createUser, signIn, signOut, unique } from "./helper
 
 const PASSWORD = "correct-horse-battery";
 
-test("US-301 AC1: a created project appears in the list with its flow count", async ({ page }) => {
+test("US-301 AC1: a created project opens, and appears in the list with its flow count", async ({ page }) => {
   const name = unique("Retail");
   await signIn(page, ADMIN.username, ADMIN.password);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Projects", exact: true }).click();
@@ -12,8 +12,12 @@ test("US-301 AC1: a created project appears in the list with its flow count", as
   await addProject(page, { name, description: "Orders and stock to the warehouse" });
   await expect(page.getByRole("status").getByText(`Added ${name}.`)).toBeVisible();
 
-  // Survives a reload: it's stored, not just local state.
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.getByText(`Added ${name}.`)).toHaveCount(0);
+
+  await page.goto("/projects");
   const row = page.getByRole("row", { name: new RegExp(name) });
   await expect(row.getByRole("cell").nth(1)).toHaveText("0");
   await expect(row.getByText("Orders and stock to the warehouse")).toBeVisible();
@@ -40,7 +44,7 @@ test("US-301 AC2: deleting a project with flows warns and confirms the count", a
     const list = (await response.json()) as Project[];
     await route.fulfill({ response, json: list.map((p) => (p.name === name ? { ...p, flow_count: 2 } : p)) });
   });
-  await page.reload();
+  await page.goto("/projects");
   await expect(page.getByRole("row", { name: new RegExp(name) }).getByRole("cell").nth(1)).toHaveText("2");
 
   await page.getByRole("button", { name: `Edit ${name}` }).click();
@@ -65,6 +69,8 @@ test("US-301: an editor renames a project; a viewer can only view", async ({ pag
 
   await signIn(page, editor, PASSWORD);
   await addProject(page, { name });
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await page.goto("/projects");
   await page.getByRole("button", { name: `Edit ${name}` }).click();
   const dialog = page.getByRole("dialog", { name });
   await dialog.getByLabel("Name").fill(`${name}-v2`);

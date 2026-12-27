@@ -1,11 +1,12 @@
 import { Download, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, errorText } from "../api/client";
-import { FLOW_STATUS_LABEL, type Flow, type FlowSummary, type FlowTemplate, type Project } from "../api/types";
+import { FLOW_STATUS_LABEL, type Flow, type FlowSummary, type FlowTemplate, type Project, type SearchResult } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
 import { BackToImpact, useImpactOrigin } from "../components/BackToImpact";
 import { Dialog } from "../components/Dialog";
-import { TextArea, TextField } from "../components/Field";
+import { SelectField, TextArea, TextField } from "../components/Field";
 import { ChainPreview } from "../components/NodeChain";
 import { ProjectMembers } from "../components/ProjectMembers";
 import { RulesLibrary } from "../components/RulesLibrary";
@@ -31,6 +32,12 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
+  // Arrived from "Add project": say so once, then forget it.
+  const { state } = useLocation() as { state: { created?: boolean } | null };
+  const [added] = useState(state?.created ?? false);
+  useEffect(() => {
+    if (added) navigate(".", { replace: true, state: null });
+  }, [added, navigate]);
   const impactOrigin = useImpactOrigin();
 
   useEffect(() => {
@@ -67,6 +74,9 @@ function ProjectDetail({ projectId }: { projectId: string }) {
         <span aria-current="page">{project?.name ?? "…"}</span>
       </nav>
 
+      <div role="status" aria-live="polite">
+        {added && project && <p className="alert alert--ok">Added {project.name}.</p>}
+      </div>
       {loadError && (
         <p className="alert alert--error" role="alert">
           {loadError}
@@ -158,18 +168,33 @@ function ProjectDetail({ projectId }: { projectId: string }) {
 function NewFlowForm({ projectId, templates, onDone }: { projectId: string; templates: FlowTemplate[]; onDone: (f: Flow) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { isAdmin } = useAuth();
+  const [scenario, setScenario] = useState(templates[0]?.scenario);
+  const steps = templates.find((t) => t.scenario === scenario)?.node_types ?? [];
+  const [datasets, setDatasets] = useState<SearchResult | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    // US-903: only an admin can use a system that isn't shared with the project.
+    api<SearchResult>(`/catalogue/search?entity=dataset&limit=500${isAdmin ? "" : `&project_id=${projectId}`}`).then(
+      (found) => current && setDatasets(found),
+      (err: unknown) => current && setError(errorText(err)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [projectId, isAdmin]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const text = (k: string) => String(f.get(k) ?? "").trim() || null;
-    const template = String(f.get("template") ?? "blank");
     setBusy(true);
     setError(null);
     try {
       const flow = await api<Flow>(`/projects/${projectId}/flows`, {
         method: "POST",
-        body: { name: text("name") ?? "", description: text("description"), scenario: template === "blank" ? null : Number(template) },
+        body: { name: text("name") ?? "", description: text("description"), scenario: scenario ?? null, dataset_ids: f.getAll("dataset").map((id) => id || null) },
       });
       onDone(flow);
     } catch (err) {
@@ -189,9 +214,9 @@ function NewFlowForm({ projectId, templates, onDone }: { projectId: string; temp
       <TextArea label="Description" name="description" maxLength={4000} />
       <fieldset className="choice templates">
         <legend>Start from</legend>
-        {templates.map((t, i) => (
+        {templates.map((t) => (
           <label key={t.scenario} className="choice__opt">
-            <input type="radio" name="template" value={t.scenario} defaultChecked={i === 0} />
+            <input type="radio" name="template" value={t.scenario} checked={t.scenario === scenario} onChange={() => setScenario(t.scenario)} />
             <span>
               <strong>
                 {t.scenario}. {t.name}
@@ -201,13 +226,31 @@ function NewFlowForm({ projectId, templates, onDone }: { projectId: string; temp
           </label>
         ))}
         <label className="choice__opt">
-          <input type="radio" name="template" value="blank" />
+          <input type="radio" name="template" value="blank" checked={scenario === undefined} onChange={() => setScenario(undefined)} />
           <span>
             <strong>Blank</strong>
             <span>No nodes. Add them yourself.</span>
           </span>
         </label>
       </fieldset>
+      {steps.map((type, i) => (
+        <SelectField key={`${scenario}:${i}`} label={`Step ${i + 1}: ${type} dataset (optional)`} name="dataset">
+          <option value="">Choose later</option>
+          {datasets?.hits.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.system_name} › {d.name}
+            </option>
+          ))}
+        </SelectField>
+      ))}
+      {steps.length > 0 && (
+        <p className="field__hint">
+          {isAdmin
+            ? "Choosing a dataset also shares its system with this project, so that the members can see it."
+            : "Only datasets of this project's systems are listed. An admin can share more systems with it."}
+          {datasets?.truncated && " Only the first 500 are listed: link any other one on the flow page."}
+        </p>
+      )}
       <div className="actions">
         <button type="submit" className="btn btn--primary" disabled={busy}>
           {busy ? "Creating…" : "Create flow"}

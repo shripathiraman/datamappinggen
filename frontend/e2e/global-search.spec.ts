@@ -23,7 +23,6 @@ test("US-701: global search finds systems, datasets, fields and flows grouped by
   await expect(page.getByRole("status").getByText(`Added ${fieldPath}.`)).toBeVisible();
 
   await addProject(page, { name: projectName });
-  await page.getByRole("link", { name: projectName, exact: true }).click();
   await newFlow(page, flowName, /^Blank/);
   await expect(page.getByRole("heading", { level: 1, name: flowName })).toBeVisible();
 
