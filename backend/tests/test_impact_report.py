@@ -3,9 +3,11 @@
 import io
 import uuid
 
+import pytest
 from httpx import AsyncClient
 from openpyxl import load_workbook
 
+from src.impact import service
 from tests.conftest import LoginAs
 
 
@@ -296,7 +298,9 @@ async def test_flow_impact_report_and_xlsx_export(anon: AsyncClient, admin: Asyn
     assert "CRM to API" in rows[1]
 
 
-async def test_impact_follows_the_path_to_its_end(admin: AsyncClient) -> None:
+async def test_impact_follows_the_path_to_its_end(
+    admin: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Later mappings are listed as further steps, a loop ends, and other sources stay out."""
     sys = await _system(admin, "PathSys")
     names = ["Screen", "Customer", "Export", "Other"]
@@ -348,4 +352,13 @@ async def test_impact_follows_the_path_to_its_end(admin: AsyncClient) -> None:
         ("Back", "3"),
     ]
     summary = list(wb["Summary"].iter_rows(values_only=True))
-    assert summary[-1] == ("Covers", "Only projects you can access")
+    assert summary[-2:] == [("Covers", "Only projects you can access"), ("Complete", "Yes")]
+
+    # A very long path is cut after its nearest steps, and the report says so.
+    monkeypatch.setattr(service, "MAX_STEPS", 3)
+    report = (await admin.get(f"/api/fields/{typed['id']}/impact")).json()
+    assert report["truncated"] is True
+    assert [row["step"] for row in report["rows"]] == [1, 1, 2]
+    xlsx = await admin.get(f"/api/fields/{typed['id']}/impact.xlsx")
+    summary = list(load_workbook(io.BytesIO(xlsx.content))["Summary"].iter_rows(values_only=True))
+    assert summary[-1] == ("Complete", "No, further steps were left out")

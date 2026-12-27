@@ -619,6 +619,8 @@ export interface ImpactReport {
   flow_count: number;
   mapping_count: number;
   rows: ImpactRow[];
+  /** The path has more steps than the report lists. */
+  truncated: boolean;
 }
 
 export type ConnectionEngine = "postgres" | "mysql" | "sqlserver" | "oracle";

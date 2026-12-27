@@ -52,3 +52,5 @@ class ImpactReportOut(CustomModel):
     flow_count: int
     mapping_count: int
     rows: list[ImpactRow]
+    # The path has more steps than the report lists.
+    truncated: bool

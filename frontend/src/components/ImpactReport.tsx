@@ -246,6 +246,12 @@ export function ImpactReport({
         </div>
       </div>
 
+      {data.truncated && (
+        <p className="alert alert--warn" role="status">
+          This path is very long. The nearest steps are listed and the rest is left out.
+        </p>
+      )}
+
       {data.rows.length === 0 ? (
         <p className="empty">
           {kind === "flow"
@@ -321,7 +327,7 @@ export function ImpactReport({
                     <th scope="col">Step</th>
                     <th scope="col">Project / Flow</th>
                     <th scope="col">Hop</th>
-                    {(kind === "dataset" || kind === "flow") && <th scope="col">Field</th>}
+                    <th scope="col">Field</th>
                     <th scope="col">Mapping</th>
                     <th scope="col">Transform</th>
                     <th scope="col">Notes</th>
@@ -353,16 +359,14 @@ export function ImpactReport({
                       {r.target_node.name}
                     </Link>
                   </td>
-                  {(kind === "dataset" || kind === "flow") && (
-                    <td>
-                      <Link className="impact__subtle-link" to={datasetFieldUrl(r.dataset_id, r.field_id, currentReportUrl)}>
-                        <code>{r.field_path}</code>
-                      </Link>{" "}
-                      <span className={`badge ${r.side === "target" ? "badge--target" : "badge--source"}`}>
-                        {SIDE_LABEL[r.side]}
-                      </span>
-                    </td>
-                  )}
+                  <td>
+                    <Link className="impact__subtle-link" to={datasetFieldUrl(r.dataset_id, r.field_id, currentReportUrl)}>
+                      <code>{r.field_path}</code>
+                    </Link>{" "}
+                    <span className={`badge ${r.side === "target" ? "badge--target" : "badge--source"}`}>
+                      {SIDE_LABEL[r.side]}
+                    </span>
+                  </td>
                   <td>
                     <div className="impact__mapping">
                       <code>{r.source_paths.join(", ") || "—"}</code>

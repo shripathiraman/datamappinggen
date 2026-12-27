@@ -198,4 +198,12 @@ test("US-703: the report follows the path past the next step and says what it co
   await page.goto(`/fields/${file.field}/impact`);
   await expect(page.getByRole("row", { name: new RegExp(`^1 .*Partner feed ${tok}`) })).toBeVisible();
   await expect(page.getByText("further down the path")).toHaveCount(0);
+
+  // A path that is cut says so.
+  await page.route(`**/api/fields/${file.field}/impact`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), truncated: true } });
+  });
+  await page.reload();
+  await expect(page.getByText("The nearest steps are listed and the rest is left out.")).toBeVisible();
 });

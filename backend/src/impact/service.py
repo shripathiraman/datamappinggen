@@ -14,6 +14,7 @@ from src.catalogue.schemas import NodeRef
 from src.catalogue.service import field_and_descendant_ids
 from src.impact.schemas import ImpactReportOut, ImpactRow
 from src.imports.report import _text_cell
+from src.lineage.service import MAX_STEPS
 from src.mappings.constants import TransformType
 from src.mappings.models import Mapping, MappingSource
 from src.projects.exceptions import FlowNotFound
@@ -47,9 +48,10 @@ def _node_name(node_type: str, label: str | None, dataset_name: str | None) -> s
     return label or dataset_name or node_type.upper()
 
 
-async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[ImpactRow]:
+async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> tuple[list[ImpactRow], bool]:
     """The mappings that use the fields (step 1), then those that read what these write, and so
-    on. A field is followed once, so a loop ends."""
+    on. A field is followed once, so a loop ends. Later steps stop at ``MAX_STEPS`` rows: True
+    then says that there are more."""
     rows: list[ImpactRow] = []
     seen: set[uuid.UUID] = set()
     reached = set(field_ids)
@@ -57,10 +59,12 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
     while reached:
         step += 1
         found = await _rows_at(db, reached, step)
+        if found and step > 1 and len(rows) + len(found) > MAX_STEPS:
+            return rows + found[: max(0, MAX_STEPS - len(rows))], True
         rows += found
         seen |= reached
         reached = {r.target_field_id for r in found if r.side != "target"} - seen
-    return rows
+    return rows, False
 
 
 async def _rows_at(db: AsyncSession, field_ids: set[uuid.UUID], step: int) -> list[ImpactRow]:
@@ -217,6 +221,7 @@ def _summarize(
     project_id: uuid.UUID | None = None,
     project_name: str | None = None,
     rows: list[ImpactRow],
+    truncated: bool,
 ) -> ImpactReportOut:
     return ImpactReportOut(
         subject_kind=subject_kind,
@@ -232,6 +237,7 @@ def _summarize(
         flow_count=len({r.flow_id for r in rows}),
         mapping_count=len({r.mapping_id for r in rows}),
         rows=rows,
+        truncated=truncated,
     )
 
 
@@ -260,7 +266,7 @@ async def get_field_impact(db: AsyncSession, field_id: uuid.UUID) -> ImpactRepor
         raise FieldNotFound()
 
     field_ids = await field_and_descendant_ids(db, meta["dataset_id"], meta["path"], field_id)
-    rows = await _build_rows(db, field_ids)
+    rows, truncated = await _build_rows(db, field_ids)
     return _summarize(
         subject_kind="field",
         subject_id=meta["id"],
@@ -270,6 +276,7 @@ async def get_field_impact(db: AsyncSession, field_id: uuid.UUID) -> ImpactRepor
         dataset_id=meta["dataset_id"],
         dataset_name=meta["dataset_name"],
         rows=rows,
+        truncated=truncated,
     )
 
 
@@ -295,7 +302,7 @@ async def get_dataset_impact(db: AsyncSession, dataset_id: uuid.UUID) -> ImpactR
         raise DatasetNotFound()
 
     field_ids = list(await db.scalars(select(Field.id).where(Field.dataset_id == dataset_id)))
-    rows = await _build_rows(db, field_ids)
+    rows, truncated = await _build_rows(db, field_ids)
     return _summarize(
         subject_kind="dataset",
         subject_id=meta["id"],
@@ -305,6 +312,7 @@ async def get_dataset_impact(db: AsyncSession, dataset_id: uuid.UUID) -> ImpactR
         dataset_id=meta["id"],
         dataset_name=meta["name"],
         rows=rows,
+        truncated=truncated,
     )
 
 
@@ -327,7 +335,7 @@ async def get_flow_impact(db: AsyncSession, flow_id: uuid.UUID) -> ImpactReportO
         if dataset_ids
         else []
     )
-    all_rows = await _build_rows(db, field_ids)
+    all_rows, truncated = await _build_rows(db, field_ids)
     rows = [r for r in all_rows if r.flow_id != flow_id]
     return _summarize(
         subject_kind="flow",
@@ -336,6 +344,7 @@ async def get_flow_impact(db: AsyncSession, flow_id: uuid.UUID) -> ImpactReportO
         project_id=flow.project_id,
         project_name=project.name if project else None,
         rows=rows,
+        truncated=truncated,
     )
 
 
@@ -383,6 +392,7 @@ def impact_to_xlsx(report: ImpactReportOut) -> bytes:
             ("Affected mappings", str(report.mapping_count)),
             ("Report rows", str(len(report.rows))),
             ("Covers", "Only projects you can access"),
+            ("Complete", "No, further steps were left out" if report.truncated else "Yes"),
         ]
     )
     for label, val in summary_rows:
