@@ -49,6 +49,7 @@ import {
   selectedHop,
   unconnectedNodes,
 } from "../api/flows";
+import { usePageTitle } from "../components/usePageTitle";
 
 /**
  * US-302: one flow and its node chain; US-303: add, edit, move and remove its nodes;
@@ -73,6 +74,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const [diagramHidden, setDiagramHidden] = useDiagramHidden();
   const navigate = useNavigate();
   const [flow, setFlow] = useState<Flow | null>(null);
+  usePageTitle(flow?.name);
   const canWrite = flow?.can_edit ?? false;
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

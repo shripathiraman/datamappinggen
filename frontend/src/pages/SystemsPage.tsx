@@ -10,6 +10,7 @@ import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection, KindBadge } from "../components/Catalogue";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
+import { usePageTitle } from "../components/usePageTitle";
 
 export const SYSTEM_KIND_ICON: Record<SystemKind, LucideIcon> = {
   application: AppWindow,
@@ -28,6 +29,7 @@ export function SystemKindBadge({ kind }: { kind: SystemKind }) {
 
 /** US-201: the shared list of systems every flow points at. */
 export function SystemsPage() {
+  usePageTitle("Systems");
   const { canWrite } = useAuth();
   const [systems, setSystems] = useState<System[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

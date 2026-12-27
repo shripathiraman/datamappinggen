@@ -6,6 +6,7 @@ import type { ImpactKind } from "../api/impact";
 import type { FlowSummary, GlobalSearchResult, Project, SearchResult } from "../api/types";
 import { SelectField, TextField } from "../components/Field";
 import { ImpactReport } from "../components/ImpactReport";
+import { usePageTitle } from "../components/usePageTitle";
 
 const DEBOUNCE_MS = 200;
 const PICKER_LIMIT = 12;
@@ -87,6 +88,7 @@ async function fetchFlowItems(debounced: string, limit: number): Promise<{ items
  * Lets a tech lead search for any dataset, field, or flow and inspect/export its impact report directly.
  */
 export function ImpactPage() {
+  usePageTitle("Impact report");
   const [params, setParams] = useSearchParams();
   const rawKind = params.get("kind");
   const kindParam: ImpactKind | null =

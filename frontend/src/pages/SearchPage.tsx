@@ -6,6 +6,8 @@ import { fetchGlobalSearch, MAPPING_HIT_LABEL, mappingHitUrl, totalSearchHits } 
 import { DATASET_KIND_LABEL, SYSTEM_KIND_LABEL, type GlobalSearchResult } from "../api/types";
 import { TextField } from "../components/Field";
 import { MappingHitTitle } from "../components/MappingHitTitle";
+import { SearchStatus } from "../components/SearchStatus";
+import { usePageTitle } from "../components/usePageTitle";
 
 const PAGE_LIMIT = 25;
 
@@ -50,6 +52,8 @@ export function SearchPage() {
     else setParams({});
   }
 
+  usePageTitle(qParam ? `Search: ${qParam}` : "Search");
+
   return (
     <div className="page">
       <header className="page__head">
@@ -77,6 +81,7 @@ export function SearchPage() {
         </button>
       </form>
 
+      <SearchStatus loading={loading} result={result} />
       {error && (
         <div className="alert alert--danger" role="alert">
           {error}

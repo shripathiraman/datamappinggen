@@ -1,6 +1,8 @@
 import { Link } from "react-router";
+import { usePageTitle } from "../components/usePageTitle";
 
 export function ForbiddenPage() {
+  usePageTitle("No access");
   return (
     <div className="page">
       <header className="page__head">

@@ -8,6 +8,7 @@ import { AuditStamp } from "../components/AuditStamp";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { CheckboxField, SelectField, TextField } from "../components/Field";
 import { RoleSelect } from "../components/ProjectMembers";
+import { usePageTitle } from "../components/usePageTitle";
 
 const ROLES: Role[] = ["admin", "editor", "viewer"];
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -17,6 +18,7 @@ function errorText(err: unknown) {
 }
 
 export function UsersPage() {
+  usePageTitle("Users");
   const [users, setUsers] = useState<User[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);

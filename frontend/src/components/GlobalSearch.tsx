@@ -6,6 +6,7 @@ import { fetchGlobalSearch, MAPPING_HIT_LABEL, mappingHitUrl, totalSearchHits } 
 import type { GlobalSearchResult } from "../api/types";
 import { DATASET_KIND_LABEL, SYSTEM_KIND_LABEL } from "../api/types";
 import { MappingHitTitle } from "./MappingHitTitle";
+import { SearchStatus } from "./SearchStatus";
 
 const DROPDOWN_LIMIT = 5;
 const DEBOUNCE_MS = 200;
@@ -81,7 +82,13 @@ export function GlobalSearch() {
   }
 
   return (
-    <div className="global-search" ref={rootRef}>
+    <div
+      className="global-search"
+      ref={rootRef}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && showDropdown) e.preventDefault(); // closes only the results
+      }}
+    >
       <form className="global-search__form" role="search" aria-label="Global search" onSubmit={handleSubmit}>
         <Search aria-hidden size={16} className="global-search__icon" />
         <input
@@ -120,6 +127,7 @@ export function GlobalSearch() {
         )}
       </form>
 
+      <SearchStatus loading={showDropdown && loading} result={showDropdown ? activeResult : null} error={showDropdown ? activeError : null} />
       {showDropdown && (
         <div className="global-search__dropdown" role="region" aria-label="Search results">
           {loading && <p className="global-search__status">Searching…</p>}

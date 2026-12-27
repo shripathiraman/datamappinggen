@@ -1,8 +1,10 @@
 import { useAuth } from "../auth/AuthContext";
 import { ChangePasswordForm } from "../components/ChangePasswordForm";
+import { usePageTitle } from "../components/usePageTitle";
 
 /** US-905: shown instead of the app while someone still has the password an admin gave them. */
 export function ChooseNewPasswordPage() {
+  usePageTitle("Choose a new password");
   const { user, signOut } = useAuth();
   return (
     <main className="login__panel">

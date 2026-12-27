@@ -77,9 +77,30 @@ export function AppShell() {
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [menuOpen, setMenuOpen]);
+  // Escape hides the tooltip of a collapsed link until neither the pointer nor the focus is on it (WCAG 1.4.13).
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      for (const link of railRef.current!.querySelectorAll<HTMLElement>(".shell--collapsed .rail__link:is(:hover, :focus-visible)")) {
+        e.preventDefault(); // hides only the tooltip
+        link.dataset.tipOff = "";
+        const left = new AbortController();
+        const leave = () => {
+          if (link.matches(":hover, :focus-visible")) return;
+          delete link.dataset.tipOff;
+          left.abort();
+        };
+        link.addEventListener("pointerleave", leave, left);
+        link.addEventListener("blur", leave, left);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // Escape closes the menu (after the user menu inside it, which stops its own Escape first).
   const onRailKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape" && menuOpen) {
+      e.preventDefault(); // closes only the menu
       setMenuOpen(false);
       menuBtnRef.current?.focus();
     }

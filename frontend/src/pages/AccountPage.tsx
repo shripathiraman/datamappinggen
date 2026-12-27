@@ -2,9 +2,11 @@ import { useState } from "react";
 import { ROLE_HELP, ROLE_LABEL } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ChangePasswordForm } from "../components/ChangePasswordForm";
+import { usePageTitle } from "../components/usePageTitle";
 
 /** US-905: who you are signed in as, and your own password. */
 export function AccountPage() {
+  usePageTitle("My account");
   const user = useAuth().user!; // RequireAuth never renders this page signed out
   const [changed, setChanged] = useState(false);
   return (
