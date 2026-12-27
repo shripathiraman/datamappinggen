@@ -59,9 +59,9 @@ export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
         // Closing by click refocuses the button: focus was on a radio inside the panel, and Safari
         // doesn't focus clicked buttons, so it would otherwise drop to <body>.
         onClick={() => (open ? close(true) : setOpen(true))}
-        title={user?.display_name}
+        title={user ? `${user.display_name} (${user.username})` : undefined}
       >
-        <CircleUserRound aria-hidden size={20} className="rail__avatar" />
+        <CircleUserRound aria-hidden size={18} className="rail__avatar" />
         <span className="rail__who">
           <span className="rail__name">{user?.display_name}</span>
           <span className="rail__meta">

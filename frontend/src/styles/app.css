@@ -135,16 +135,18 @@ a { color: var(--accent); }
 /* US-1202 user menu: the bottom of the rail is a button that opens a panel (Theme, Sign out). */
 .rail__me { position: relative; margin-top: auto; padding-top: var(--space-3); border-top: 1px solid var(--rail-line); }
 .rail__me-btn {
-  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px;
-  padding: var(--space-2); font: inherit; text-align: left; color: inherit;
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); font: inherit; text-align: left; color: inherit;
   background: none; border: 0; border-radius: var(--radius); cursor: pointer;
   transition: background-color var(--fast) var(--ease);
 }
 .rail__me-btn:hover, .rail__me-btn[aria-expanded="true"] { background: var(--rail-hover); }
 .rail__avatar { flex: none; color: var(--rail-text-2); }
 .rail__chev { flex: none; color: var(--rail-text-3); }
-.rail__who { display: grid; min-width: 0; flex: 1; }
-.rail__name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail__who { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; flex: 1; }
+.rail__name { font-weight: 500; }
+.rail__name, .rail__meta code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail__meta .role { flex: none; }
 .rail__meta { font-size: var(--step--1); color: var(--rail-text-3); display: flex; gap: var(--space-2); align-items: center; }
 .menu {
   position: absolute; left: 0; bottom: calc(100% + var(--space-2)); z-index: 30;

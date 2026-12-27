@@ -55,6 +55,8 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - The state is stored in `localStorage` per browser, not on the user account.
 - Below 900px the rail is already a top bar, so the toggle is hidden there.
 - The bottom of the rail is a **user menu** button (name, username, role). It opens a menu with the Theme choice and Sign out, so later preferences have one home instead of more rail buttons. In the collapsed rail the button shows an avatar icon only.
+- Its icon and text start where the menu's do. A long name or username is cut with "…"; the role badge stays whole.
+- Viewers don't get Projects, Systems and Import in the menu (BUG-231). The pages still open from Workspace and links, and the API decides what they may do.
 - Width change animates only when `prefers-reduced-motion` allows it.
 
 ## Themes (US-1202)
