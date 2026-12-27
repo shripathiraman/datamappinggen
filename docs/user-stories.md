@@ -295,6 +295,8 @@ As a **tech lead**, I want an impact report for a field or dataset so that I can
 - Given a field or dataset, then the report lists affected projects, flows, hops, mappings and transform rules, along with any mapping `note` and `open_question` caveats, directional side badges (`Reads from` / `Writes to`), and URL-synced quick report filters (`Side` with `Reads from` / `Writes to`, `Project / Flow`, `Transform`, `Open questions only`). [UI]
 - Given an impact report row, then Project, Flow, Hop, and Field (opening its dataset with the field selected) are navigable alongside `Open mapping`, and destination pages display `← Back to impact results` to return to the same filtered report. [UI]
 - Given the report, when I export it, then I get an .xlsx file with the same rows. [API]
+- Given a mapping that writes a field which other mappings read, then those are listed too, step by step to the end of the path (as in field lineage, plus reusable lookups), each marked with its step (**Step 1** uses the field itself); a loop ends at a field already followed. [API] [UI]
+- Given any report, then it says that it covers only projects the reader can access. [API] [UI]
 
 ### US-704 Impact report menu and hub page — P1
 Issue [#115](https://github.com/shripathiraman/datamappinggen/issues/115) (updated in [#196](https://github.com/shripathiraman/datamappinggen/issues/196)).

@@ -163,3 +163,39 @@ test("US-703: field and dataset impact reports show affected mappings and export
   await page.goto(`/impact?kind=flow&id=${flow.id}`);
   await expect(page.getByText(/excluding this flow's own mappings/i)).toBeVisible();
 });
+
+test("US-703: the report follows the path past the next step and says what it covers", async ({ page }) => {
+  const tok = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const sys = await apiCall<{ id: string }>(page, "POST", "/systems", { name: `PathSys ${tok}`, kind: "database" });
+  const proj = await apiCall<{ id: string }>(page, "POST", "/projects", { name: `PathProj ${tok}` });
+  const end = async (name: string) => {
+    const ds = await apiCall<{ id: string }>(page, "POST", `/systems/${sys.id}/datasets`, { name: `${name} ${tok}`, kind: "table" });
+    const field = await apiCall<{ id: string }>(page, "POST", `/datasets/${ds.id}/fields`, { path: `email_${tok}`, data_type: "VARCHAR(120)" });
+    return { dataset: ds.id, field: field.id };
+  };
+  const screen = await end("Screen");
+  const customer = await end("Customer");
+  const file = await end("Partner file");
+  for (const [from, to, name] of [[screen, customer, "Sign-up"], [customer, file, "Partner feed"]] as const) {
+    await apiCall(page, "POST", `/projects/${proj.id}/connections`, {
+      source_dataset_id: from.dataset,
+      target_dataset_id: to.dataset,
+      name: `${name} ${tok}`,
+      mappings: [{ source_field_id: from.field, target_field_id: to.field }],
+    });
+  }
+
+  await page.goto(`/fields/${screen.field}/impact`);
+  await expect(page.getByText("2 mappings, 1 of them further down the path")).toBeVisible();
+  await expect(page.getByText("Covers only projects you can access.")).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(`^Step 1.*Sign-up ${tok}`) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(`^Step 2.*Partner feed ${tok}`) })).toBeVisible();
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(scan.violations).toEqual([]);
+
+  // Nothing reads the last field; the mapping that writes it is step 1.
+  await page.goto(`/fields/${file.field}/impact`);
+  await expect(page.getByRole("row", { name: new RegExp(`^Step 1.*Partner feed ${tok}`) })).toBeVisible();
+  await expect(page.getByText("further down the path")).toHaveCount(0);
+});

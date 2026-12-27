@@ -4,7 +4,7 @@ from collections import defaultdict
 from typing import Literal
 
 from openpyxl import Workbook
-from sqlalchemy import Select, select
+from sqlalchemy import ARRAY, Select, Uuid, any_, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -39,6 +39,7 @@ IMPACT_HEADERS = [
     "Transform rule",
     "Note",
     "Open question",
+    "Step",
 ]
 
 
@@ -47,8 +48,22 @@ def _node_name(node_type: str, label: str | None, dataset_name: str | None) -> s
 
 
 async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[ImpactRow]:
-    if not field_ids:
-        return []
+    """The mappings that use the fields (step 1), then those that read what these write, and so
+    on. A field is followed once, so a loop ends."""
+    rows: list[ImpactRow] = []
+    seen: set[uuid.UUID] = set()
+    reached = set(field_ids)
+    step = 0
+    while reached:
+        step += 1
+        found = await _rows_at(db, reached, step)
+        rows += found
+        seen |= reached
+        reached = {r.target_field_id for r in found if r.side != "target"} - seen
+    return rows
+
+
+async def _rows_at(db: AsyncSession, field_ids: set[uuid.UUID], step: int) -> list[ImpactRow]:
 
     src_node = aliased(FlowNode)
     tgt_node = aliased(FlowNode)
@@ -90,6 +105,7 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
                 field.business_name.label("field_business_name"),
                 field.sensitive.label("field_sensitive"),
                 field.dataset_id.label("dataset_id"),
+                tgt_field.id.label("target_field_id"),
                 tgt_field.path.label("target_path"),
                 Mapping.transform_type,
                 Mapping.rule,
@@ -104,19 +120,21 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
             .outerjoin(src_ds, src_ds.id == src_node.dataset_id)
             .join(tgt_node, tgt_node.id == Mapping.target_node_id)
             .outerjoin(tgt_ds, tgt_ds.id == tgt_node.dataset_id)
-            .where(field.id.in_(field_ids))
+            # One array parameter: big datasets have more fields than a query may have parameters.
+            .where(field.id == any_(cast(list(field_ids), ARRAY(Uuid))))
         )
 
     statements: dict[Literal["source", "target", "lookup"], Select] = {
         "source": rows_for(imp_field)
         .join(MappingSource, MappingSource.mapping_id == Mapping.id)
         .join(imp_field, imp_field.id == MappingSource.field_id),
-        "target": rows_for(tgt_field),
         # US-1702: the reusable lookup that the mapping uses reads the field.
         "lookup": rows_for(imp_field)
         .join(MappingRule, MappingRule.id == Mapping.rule_id)
         .join(imp_field, imp_field.id.in_(LOOKUP_FIELDS)),
     }
+    if step == 1:  # Further on, what else writes a field is not affected by the change.
+        statements["target"] = rows_for(tgt_field)
     tagged = [
         (side, row)
         for side, stmt in statements.items()
@@ -131,7 +149,7 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
         await db.execute(
             select(MappingSource.mapping_id, Field.path)
             .join(Field, Field.id == MappingSource.field_id)
-            .where(MappingSource.mapping_id.in_(mapping_ids))
+            .where(MappingSource.mapping_id == any_(cast(list(mapping_ids), ARRAY(Uuid))))
             .order_by(MappingSource.mapping_id, MappingSource.position)
         )
     ).all()
@@ -165,11 +183,13 @@ async def _build_rows(db: AsyncSession, field_ids: list[uuid.UUID]) -> list[Impa
             field_sensitive=r["field_sensitive"],
             dataset_id=r["dataset_id"],
             source_paths=sources_by_mapping[r["mapping_id"]],
+            target_field_id=r["target_field_id"],
             target_path=r["target_path"],
             transform_type=TransformType(r["transform_type"]),
             rule=r["rule"],
             note=r["note"],
             open_question=r["open_question"],
+            step=step,
         )
         for side, r in tagged
     ]
@@ -342,6 +362,7 @@ def impact_to_xlsx(report: ImpactReportOut) -> bytes:
             r.rule or "",
             r.note or "",
             "Yes" if r.open_question else "No",
+            str(r.step),
         ]
         ws.append([_text_cell(ws, c) for c in cells])
 
@@ -361,6 +382,7 @@ def impact_to_xlsx(report: ImpactReportOut) -> bytes:
             ("Affected flows", str(report.flow_count)),
             ("Affected mappings", str(report.mapping_count)),
             ("Report rows", str(len(report.rows))),
+            ("Covers", "Only projects you can access"),
         ]
     )
     for label, val in summary_rows:
