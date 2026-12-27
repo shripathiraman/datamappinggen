@@ -30,7 +30,37 @@ test("US-2206: the flow page and the lineage page download one sheet each", asyn
   }
 
   await page.goto(`/flows/${flow.id}`);
-  const whole = await download(page, "End-to-end");
+  // Both downloads sit under one Export button, which works by keyboard and folds away again.
+  const menu = page.locator(".flow-head summary", { hasText: "Export" });
+  const perStep = page.getByRole("link", { name: "One sheet per step" });
+  await expect(perStep).toBeHidden();
+  await menu.press("Enter");
+  await expect(perStep).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(perStep).toBeHidden();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(perStep).toBeHidden();
+
+  await menu.click();
+  const steps = await download(page, "One sheet per step");
+  expect(steps.name).toBe(`${name}.xlsx`);
+  expect([...steps.book.keys()]).toContain("Summary");
+  await expect(perStep).toBeHidden();
+  await expect(menu).toBeFocused();
+
+  await menu.click();
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  // Zoomed in to 400%, the menu still opens inside the screen.
+  const size = page.viewportSize()!;
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(perStep).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize(size);
+  const whole = await download(page, "End-to-end on one sheet");
   expect(whole.name).toBe(`${name}-end-to-end.xlsx`);
   const rows = whole.book.get("End to end")!;
   expect(rows).toHaveLength(2);

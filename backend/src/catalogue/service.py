@@ -834,6 +834,7 @@ async def search_catalogue(
     limit: int,
     offset: int = 0,
     sensitive_only: bool = False,
+    project_id: uuid.UUID | None = None,
 ) -> SearchResult:
     """US-206: systems, datasets and fields whose name, path or description contain ``q``.
 
@@ -945,6 +946,16 @@ async def search_catalogue(
             f = f.where(Field.sensitive)
         parts.append(f)
 
+    if project_id:
+        from src.projects.models import Project
+
+        # Through Project, so that a project the user can't see matches nothing.
+        shared = (
+            select(SystemProject.system_id)
+            .join(Project, Project.id == SystemProject.project_id)
+            .where(Project.id == project_id)
+        )
+        parts = [p.where(System.id.in_(shared)) for p in parts]
     if not parts:
         return SearchResult(hits=[], truncated=False)
 
