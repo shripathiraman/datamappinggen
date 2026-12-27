@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, signIn, unique } from "./helpers";
+import { ADMIN, apiCall, signIn, unique } from "./helpers";
 
 async function addSystem(page: Page, name: string, kind = "Application") {
   await page.getByRole("button", { name: "Add system" }).click();
@@ -140,4 +140,22 @@ test("US-1203: nested fields open 640px drawer on parent row click and keep Impo
   await expect(importModal).toBeVisible();
   await expect(importModal).not.toHaveClass(/dialog--drawer/);
   await expect(importModal).toHaveClass(/dialog--wide/);
+});
+
+test("closing a drawer right after a save doesn't ask about unsaved changes", async ({ page }) => {
+  await signIn(page, ADMIN.username, ADMIN.password);
+  const name = unique("Quick");
+  await apiCall(page, "POST", "/projects", { name });
+  await page.goto("/projects");
+  await page.getByRole("button", { name: `Edit ${name}` }).click();
+  const dialog = page.getByRole("dialog", { name });
+  await dialog.getByLabel("Description").fill("Saved");
+  // A busy computer: the next frame comes long after the save.
+  await page.evaluate(() => {
+    window.requestAnimationFrame = (run) => window.setTimeout(() => run(0), 60_000);
+  });
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText(`Saved ${name}.`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });

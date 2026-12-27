@@ -471,7 +471,7 @@ function ConnectionForm({
             connection?.has_password ? (
               <span className="muted">
                 <KeyRound aria-hidden size={13} style={{ verticalAlign: "text-bottom", marginRight: 4 }} />
-                A password is already saved. Leave blank to keep it.
+                A password is already saved. Leave blank to keep it, unless you change the engine, host or port.
               </span>
             ) : undefined
           }
