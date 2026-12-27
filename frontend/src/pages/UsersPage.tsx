@@ -8,8 +8,10 @@ import { AuditStamp } from "../components/AuditStamp";
 import { ConfirmButton } from "../components/ConfirmButton";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { CheckboxField, SelectField, TextField } from "../components/Field";
-import { NewRoleField, RoleSelect } from "../components/ProjectMembers";
+import { NewRoleField, RoleSelect, SaveRoles } from "../components/ProjectMembers";
+import { Tabs } from "../components/Tabs";
 import { usePageTitle } from "../components/usePageTitle";
+import { useRolePicks } from "../components/useRolePicks";
 
 const ROLES: Role[] = ["admin", "editor", "viewer"];
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -31,7 +33,7 @@ export function UsersPage() {
   }, []);
   useEffect(load, [load]);
 
-  function saved(user: User, message: string) {
+  function saved(user: User, message: string | null) {
     setUsers((list) => {
       const rest = (list ?? []).filter((u) => u.id !== user.id);
       return [...rest, user].sort((a, b) => a.username.localeCompare(b.username));
@@ -206,8 +208,15 @@ function CreateUserForm({ onCreated }: { onCreated: (u: User) => void }) {
   );
 }
 
+interface UserProjectsProps {
+  user: User;
+  busy: boolean;
+  run: (action: () => Promise<User>, msg: () => string | null) => Promise<boolean>;
+  onSaved: (u: User, msg: string | null) => void;
+}
+
 /** US-906: the projects someone is a member of, with their role in each. */
-function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (action: () => Promise<User>, msg: string) => Promise<boolean> }) {
+function UserProjects({ user, busy, run, onSaved }: UserProjectsProps) {
   const [all, setAll] = useState<Project[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -229,8 +238,32 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
         await api(`/projects/${project.id}/members/${user.id}`, role ? { method: "PUT", body: { role } } : { method: "DELETE" });
         return api<User>(`/users/${user.id}`);
       },
-      role ? `${user.username} is now ${ROLE_LABEL[role]} of ${project.name}.` : `Removed ${user.username} from ${project.name}.`,
+      () => (role ? `${user.username} is now ${ROLE_LABEL[role]} of ${project.name}.` : `Removed ${user.username} from ${project.name}.`),
     );
+
+  const readOnly = user.role === "viewer";
+  const picks = useRolePicks(user.projects);
+
+  async function saveRoles() {
+    let result = { done: 0, error: null as string | null };
+    let saved = user;
+    await run(
+      async () => {
+        result = await picks.save(picks.changed, async ({ id, role }) => {
+          await api(`/projects/${id}/members/${user.id}`, { method: "PUT", body: { role } });
+          saved = { ...saved, projects: saved.projects.map((p) => (p.id === id ? { ...p, role } : p)) };
+          onSaved(saved, null);
+        });
+        setError(result.error);
+        return saved;
+      },
+      () => (result.done === 0 ? null : `Saved ${result.done === 1 ? "the project role" : `${result.done} project roles`} of ${user.username}.`),
+    );
+  }
+
+  async function remove(project: { id: string; name: string }) {
+    if (await change(project, null)) picks.forget(project.id);
+  }
 
   const others = all.filter((p) => !user.projects.some((m) => m.id === p.id));
 
@@ -253,19 +286,20 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
           {user.projects.map((p) => (
             <li key={p.id}>
               <Link to={`/projects/${p.id}`}>{p.name}</Link>
-              <RoleSelect label={`Role in ${p.name}`} value={p.role} readOnly={user.role === "viewer"} busy={busy} onSave={(role) => change(p, role)} />
+              <RoleSelect label={`Role in ${p.name}`} value={picks.roleOf(p.id, p.role)} readOnly={readOnly} disabled={busy} onPick={(role) => picks.pick(p.id, role)} />
               <ConfirmButton
                 label="Remove"
                 ariaLabel={`Remove from ${p.name}`}
                 question={`Remove ${user.username} from ${p.name}? Their role in it is lost.`}
                 confirmLabel="Yes, remove"
                 disabled={busy}
-                onConfirm={() => change(p, null)}
+                onConfirm={() => remove(p)}
               />
             </li>
           ))}
         </ul>
       )}
+      {!readOnly && user.projects.length > 0 && <SaveRoles count={picks.changed.length} busy={busy} onSave={saveRoles} />}
       {/* Always there: a form that shows up later makes the drawer think something was changed. */}
       <form className="stack stack--tight" onSubmit={add}>
         <SelectField label="Add to a project" name="project" required defaultValue="" data-no-dirty="" key={user.projects.length}>
@@ -276,7 +310,7 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
             </option>
           ))}
         </SelectField>
-        <NewRoleField label="Role in it" data-no-dirty="" readOnly={user.role === "viewer"} />
+        <NewRoleField label="Role in it" data-no-dirty="" readOnly={readOnly} />
         <div className="actions">
           <button type="submit" className="btn btn--secondary" disabled={busy || others.length === 0}>
             Add to project
@@ -287,7 +321,7 @@ function UserProjects({ user, busy, run }: { user: User; busy: boolean; run: (ac
   );
 }
 
-function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: string) => void }) {
+function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: string | null) => void }) {
   const { user: me } = useAuth();
   const [role, setRole] = useState<Role>(user.role);
   const [error, setError] = useState<string | null>(null);
@@ -296,11 +330,13 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
   // BUG-232: a Viewer account is only a Viewer of its projects, so saving takes these roles away.
   const lost = role === "viewer" ? user.projects.filter((p) => p.role !== "viewer").length : 0;
 
-  async function run(action: () => Promise<User>, msg: string): Promise<boolean> {
+  /** `msg` is asked for once the action is done. */
+  async function run(action: () => Promise<User>, msg: string | (() => string | null)): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      onSaved(await action(), msg);
+      const saved = await action();
+      onSaved(saved, typeof msg === "string" ? msg : msg());
       return true;
     } catch (err) {
       setError(errorText(err));
@@ -333,90 +369,107 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
       <p>
         <strong>{user.display_name}</strong> <span className={user.is_active ? "status" : "status status--off"}>{user.is_active ? "Active" : "Deactivated"}</span>
       </p>
-      <AuditStamp audit={user.audit} />
+      <Tabs
+        label={`Settings of ${user.username}`}
+        tabs={[
+          {
+            name: "Account",
+            panel: (
+              <div className="stack">
+                <AuditStamp audit={user.audit} />
 
-      <section className="stack stack--tight" aria-label="Role" data-dirty={role !== user.role}>
-        <RoleChoice name="edit-role" value={role} onChange={setRole} />
-        {lost > 0 && (
-          <p id="lost-roles" className="alert alert--warn">
-            Saving also makes {user.username} a Viewer of {lost === 1 ? "1 project" : `${lost} projects`} where they are Editor or Owner now. If you change the account back later, you have to
-            raise those roles by hand.
-          </p>
-        )}
-        <div className="actions">
-          <button type="button" className="btn btn--primary" aria-describedby={lost > 0 ? "lost-roles" : undefined} disabled={busy || role === user.role} onClick={() => run(() => patch({ role }), `${user.username} is now ${ROLE_LABEL[role].toLowerCase()}.`)}>
-            Save role
-          </button>
-        </div>
-      </section>
+                <section className="stack stack--tight" aria-label="Role" data-dirty={role !== user.role}>
+                  <RoleChoice name="edit-role" value={role} onChange={setRole} />
+                  {lost > 0 && (
+                    <p id="lost-roles" className="alert alert--warn">
+                      Saving also makes {user.username} a Viewer of {lost === 1 ? "1 project" : `${lost} projects`} where they are Editor or Owner now. If you change the account back later, you have to
+                      raise those roles by hand.
+                    </p>
+                  )}
+                  <div className="actions">
+                    <button type="button" className="btn btn--primary" aria-describedby={lost > 0 ? "lost-roles" : undefined} disabled={busy || role === user.role} onClick={() => run(() => patch({ role }), `${user.username} is now ${ROLE_LABEL[role].toLowerCase()}.`)}>
+                      Save role
+                    </button>
+                  </div>
+                </section>
 
-      <section className="stack stack--tight" aria-label="Projects">
-        <p>
-          {user.role === "admin"
-            ? "Admins see every project."
-            : user.all_projects
-              ? "Sees every project, new ones too."
-              : "Sees only the projects that they are a member of."}
-        </p>
-        {user.role !== "admin" && (
-          <div className="actions">
-            <ConfirmButton
-              className="btn btn--secondary"
-              label={user.all_projects ? "Limit to their own projects" : "Give access to all projects"}
-              question={
-                user.all_projects
-                  ? `Limit ${user.username} to the projects that they are a member of? They no longer see the others.`
-                  : `Let ${user.username} see every project, new ones too?`
-              }
-              confirmLabel={user.all_projects ? "Yes, limit access" : "Yes, give access"}
-              disabled={busy}
-              onConfirm={() =>
-                run(
-                  () => patch({ all_projects: !user.all_projects }),
-                  user.all_projects ? `${user.username} now sees only their own projects.` : `${user.username} now sees every project.`,
-                )
-              }
-            />
-          </div>
-        )}
-        <UserProjects user={user} busy={busy} run={run} />
-      </section>
+                {isMe ? (
+                  <p>
+                    <Link to="/account">Change your own password in My account</Link>
+                  </p>
+                ) : (
+                  <form className="stack stack--tight" onSubmit={resetPassword}>
+                    <TextField label="New password" name="password" type="password" required minLength={12} hint="At least 12 characters. Signs them out everywhere. They choose their own at the next sign-in." autoComplete="new-password" />
+                    <div className="actions">
+                      <button type="submit" className="btn btn--secondary" disabled={busy}>
+                        Reset password
+                      </button>
+                    </div>
+                  </form>
+                )}
 
-      {isMe ? (
-        <p>
-          <Link to="/account">Change your own password in My account</Link>
-        </p>
-      ) : (
-        <form className="stack stack--tight" onSubmit={resetPassword}>
-          <TextField label="New password" name="password" type="password" required minLength={12} hint="At least 12 characters. Signs them out everywhere. They choose their own at the next sign-in." autoComplete="new-password" />
-          <div className="actions">
-            <button type="submit" className="btn btn--secondary" disabled={busy}>
-              Reset password
-            </button>
-          </div>
-        </form>
-      )}
-
-      <section className="danger" aria-label="Access">
-        {user.is_active ? (
-          <>
-            <p>Deactivating signs {isMe ? "you" : "them"} out immediately and blocks sign-in. Their records keep their name.</p>
-            <ConfirmButton
-              className="btn btn--danger"
-              label="Deactivate user"
-              question={`Deactivate ${user.username}?`}
-              confirmLabel="Yes, deactivate"
-              disabled={busy || isMe}
-              onConfirm={() => run(() => patch({ is_active: false }), `Deactivated ${user.username}.`)}
-            />
-            {isMe && <p className="field__hint">You can't deactivate your own account.</p>}
-          </>
-        ) : (
-          <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => run(() => patch({ is_active: true }), `Reactivated ${user.username}.`)}>
-            Reactivate user
-          </button>
-        )}
-      </section>
+                <section className="danger" aria-label="Access">
+                  {user.is_active ? (
+                    <>
+                      <p>Deactivating signs {isMe ? "you" : "them"} out immediately and blocks sign-in. Their records keep their name.</p>
+                      <ConfirmButton
+                        className="btn btn--danger"
+                        label="Deactivate user"
+                        question={`Deactivate ${user.username}?`}
+                        confirmLabel="Yes, deactivate"
+                        disabled={busy || isMe}
+                        onConfirm={() => run(() => patch({ is_active: false }), `Deactivated ${user.username}.`)}
+                      />
+                      {isMe && <p className="field__hint">You can't deactivate your own account.</p>}
+                    </>
+                  ) : (
+                    <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => run(() => patch({ is_active: true }), `Reactivated ${user.username}.`)}>
+                      Reactivate user
+                    </button>
+                  )}
+                </section>
+              </div>
+            ),
+          },
+          {
+            name: "Projects",
+            panel: (
+              <section className="stack stack--tight">
+                <p>
+                  {user.role === "admin"
+                    ? "Admins see every project."
+                    : user.all_projects
+                      ? "Sees every project, new ones too."
+                      : "Sees only the projects that they are a member of."}
+                </p>
+                {user.role !== "admin" && (
+                  <div className="actions">
+                    <ConfirmButton
+                      className="btn btn--secondary"
+                      label={user.all_projects ? "Limit to their own projects" : "Give access to all projects"}
+                      question={
+                        user.all_projects
+                          ? `Limit ${user.username} to the projects that they are a member of? They no longer see the others.`
+                          : `Let ${user.username} see every project, new ones too?`
+                      }
+                      confirmLabel={user.all_projects ? "Yes, limit access" : "Yes, give access"}
+                      disabled={busy}
+                      onConfirm={() =>
+                        run(
+                          () => patch({ all_projects: !user.all_projects }),
+                          user.all_projects ? `${user.username} now sees only their own projects.` : `${user.username} now sees every project.`,
+                        )
+                      }
+                    />
+                  </div>
+                )}
+                {/* A Viewer account has no roles to pick: roles picked before are dropped. */}
+                <UserProjects key={String(user.role === "viewer")} user={user} busy={busy} run={run} onSaved={onSaved} />
+              </section>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

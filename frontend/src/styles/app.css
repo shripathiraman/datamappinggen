@@ -38,9 +38,9 @@ a { color: var(--accent); }
   cursor: pointer;
   transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
 }
-.btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.btn:disabled, .btn[aria-disabled="true"] { cursor: not-allowed; opacity: 0.55; }
 .btn--primary { background: var(--accent); color: var(--on-accent); }
-.btn--primary:hover:not(:disabled) { background: var(--accent-strong); }
+.btn--primary:hover:not(:disabled, [aria-disabled="true"]) { background: var(--accent-strong); }
 .btn--secondary { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
 .btn--secondary:hover:not(:disabled) { border-color: var(--text); }
 .btn--ghost { background: transparent; color: inherit; }
@@ -1389,7 +1389,6 @@ dl.allowed-values > div + div { margin-top: var(--space-2); }
 .add-row > .btn { margin-block-start: 24px; }
 .link-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; justify-items: start; }
 .link-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.role-select { display: flex; align-items: center; gap: var(--space-2); }
 /* BUG-233: the question a ConfirmButton asks in its own place. */
 .confirm { display: grid; gap: var(--space-2); flex-basis: 100%; text-align: start; white-space: normal; }
 .confirm p { margin: 0; }

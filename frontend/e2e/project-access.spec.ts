@@ -63,8 +63,8 @@ test("US-903: people see only their own projects and systems, by role", async ({
   await signIn(page, ADMIN.username, ADMIN.password);
   await page.goto(`/projects/${project.id}`);
   await members(page).getByLabel(`Role of ${person}`).selectOption({ label: "Editor" });
-  await members(page).getByRole("button", { name: `Save Role of ${person}` }).click();
-  await expect(members(page).getByRole("status")).toHaveText(`${person} is now Editor of this project.`);
+  await members(page).getByRole("button", { name: "Save roles" }).click();
+  await expect(members(page).getByRole("status")).toHaveText("Saved the role.");
   await signOut(page);
   await signIn(page, person, PASSWORD);
   await page.goto(`/projects/${project.id}`);
@@ -94,9 +94,10 @@ test("US-903: an Owner manages the members, and can't leave the project without 
   await addProject(page, { name });
 
   await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Viewer" });
-  await members(page).getByRole("button", { name: `Save Role of ${owner}` }).click();
+  await members(page).getByRole("button", { name: "Save roles" }).click();
   await expect(members(page).getByRole("alert")).toContainText("Owner");
-  await expect(members(page).getByLabel(`Role of ${owner}`)).toHaveValue("owner");
+  // Refused, so it stays picked until they choose again.
+  await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Owner" });
 
   await members(page).getByLabel("Add a person").selectOption({ label: helper });
   await members(page).getByRole("button", { name: "Add member" }).click();
@@ -110,7 +111,7 @@ test("US-903: an Owner manages the members, and can't leave the project without 
   await members(page).getByLabel("Role", { exact: true }).selectOption({ label: "Owner" });
   await members(page).getByRole("button", { name: "Add member" }).click();
   await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Viewer" });
-  await members(page).getByRole("button", { name: `Save Role of ${owner}` }).click();
+  await members(page).getByRole("button", { name: "Save roles" }).click();
   await expect(members(page).getByRole("combobox")).toHaveCount(0);
   await signOut(page);
 
@@ -119,8 +120,8 @@ test("US-903: an Owner manages the members, and can't leave the project without 
   await page.goto("/projects");
   await page.getByRole("link", { name, exact: true }).click();
   await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Owner" });
-  await members(page).getByRole("button", { name: `Save Role of ${owner}` }).click();
-  await expect(members(page).getByRole("status")).toContainText("is now Owner");
+  await members(page).getByRole("button", { name: "Save roles" }).click();
+  await expect(members(page).getByRole("status")).toHaveText("Saved the role.");
   await members(page).getByRole("button", { name: `Remove ${helper}` }).click();
   await members(page).getByRole("button", { name: "Yes, remove" }).click();
   await expect(page).toHaveURL(/\/projects$/);
@@ -167,6 +168,7 @@ test('US-903: an admin gives and takes away "All projects"', async ({ page }) =>
   await createUser(page, { username: person, name: "Wil Wide", password: PASSWORD, role: "Viewer", allProjects: false });
   await page.getByRole("button", { name: `Manage ${person}` }).click();
   const dialog = page.getByRole("dialog", { name: `Manage ${person}` });
+  await dialog.getByRole("tab", { name: "Projects" }).click();
   await expect(dialog).toContainText("Sees only the projects that they are a member of.");
   await dialog.getByRole("button", { name: "Give access to all projects" }).click();
   await dialog.getByRole("button", { name: "Yes, give access" }).click();
@@ -176,6 +178,7 @@ test('US-903: an admin gives and takes away "All projects"', async ({ page }) =>
   await expect(dialog).toContainText("Sees only the projects that they are a member of.");
   await page.goto("/users");
   await page.getByRole("button", { name: `Manage ${ADMIN.username}` }).click();
+  await page.getByRole("tab", { name: "Projects" }).click();
   await expect(page.getByRole("dialog")).toContainText("Admins see every project.");
 });
 
@@ -194,6 +197,7 @@ test("US-906: an admin sees and corrects someone's projects on the Users page", 
 
   await page.getByRole("button", { name: `Manage ${person}`, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: `Manage ${person}`, exact: true });
+  await dialog.getByRole("tab", { name: "Projects" }).click();
   for (const name of [second, first]) {
     await dialog.getByLabel("Add to a project").selectOption({ label: name });
     await dialog.getByRole("button", { name: "Add to project" }).click();
@@ -201,8 +205,8 @@ test("US-906: an admin sees and corrects someone's projects on the Users page", 
   }
   await expect(dialog.getByRole("list", { name: `Projects of ${person}` }).getByRole("link")).toHaveText([first, second]);
   await dialog.getByLabel(`Role in ${second}`).selectOption({ label: "Owner" });
-  await dialog.getByRole("button", { name: `Save Role in ${second}` }).click();
-  await expect(page.getByText(`${person} is now Owner of ${second}.`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Save roles" }).click();
+  await expect(page.getByText(`Saved the project role of ${person}.`)).toBeVisible();
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await dialog.getByRole("button", { name: `Remove from ${first}` }).click();
@@ -214,6 +218,7 @@ test("US-906: an admin sees and corrects someone's projects on the Users page", 
   await page.getByRole("button", { name: "Next record" }).click();
   const next = page.getByRole("dialog");
   await expect(next).toHaveAccessibleName(`Manage ${person}-2`);
+  await next.getByRole("tab", { name: "Projects" }).click();
   await expect(next.getByLabel("Add to a project")).toHaveValue("");
   await expect(next.getByLabel("Role in it")).toHaveValue("editor");
   await page.getByRole("button", { name: "Previous record" }).click();
@@ -226,6 +231,7 @@ test("US-906: an admin sees and corrects someone's projects on the Users page", 
 
   await refuse(page, "**/api/projects", "Projects are down");
   await page.getByRole("button", { name: `Manage ${person}`, exact: true }).click();
+  await dialog.getByRole("tab", { name: "Projects" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Projects are down");
   await dialog.getByRole("link", { name: second }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${beta.id}$`));
@@ -265,6 +271,7 @@ test("BUG-232: a Viewer account can only be a Viewer of a project", async ({ pag
   await page.goto("/users");
   await page.getByRole("button", { name: `Manage ${viewer}` }).click();
   let dialog = page.getByRole("dialog", { name: `Manage ${viewer}` });
+  await dialog.getByRole("tab", { name: "Projects" }).click();
   await expect(dialog.getByRole("list", { name: `Projects of ${viewer}` })).toContainText("Viewer (Viewer account)");
   await expect(dialog.getByLabel("Role in it").getByRole("option")).toHaveText(["Viewer"]);
   await dialog.getByLabel("Add to a project").selectOption({ label: second });
@@ -275,14 +282,16 @@ test("BUG-232: a Viewer account can only be a Viewer of a project", async ({ pag
   // An Editor account that becomes a Viewer: the admin is told what it costs first.
   await page.getByRole("button", { name: `Manage ${editor}` }).click();
   dialog = page.getByRole("dialog", { name: `Manage ${editor}` });
-  const save = dialog.getByRole("button", { name: "Save role" });
+  const save = dialog.getByRole("button", { name: "Save role", exact: true });
   for (const [name, projects] of [
     [first, "1 project"],
     [second, "2 projects"],
   ] as const) {
+    await dialog.getByRole("tab", { name: "Projects" }).click();
     await dialog.getByLabel("Add to a project").selectOption({ label: name });
     await dialog.getByRole("button", { name: "Add to project" }).click();
     await expect(dialog.getByLabel(`Role in ${name}`)).toHaveValue("editor");
+    await dialog.getByRole("tab", { name: "Account" }).click();
     await dialog.getByRole("radio", { name: /^Viewer/ }).check();
     await expect(save).toHaveAccessibleDescription(new RegExp(`a Viewer of ${projects} where`));
     await dialog.getByRole("radio", { name: /^Editor/ }).check();
@@ -292,6 +301,7 @@ test("BUG-232: a Viewer account can only be a Viewer of a project", async ({ pag
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await save.click();
+  await dialog.getByRole("tab", { name: "Projects" }).click();
   await expect(dialog.getByRole("list", { name: `Projects of ${editor}` }).getByText("(Viewer account)")).toHaveCount(2);
   await expect(dialog.getByText("Saving also makes")).toHaveCount(0);
 });

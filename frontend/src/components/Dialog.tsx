@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 
 export interface DialogPagination {
   index: number;
@@ -85,6 +85,9 @@ function snapshotForms(container: HTMLElement | null): string {
   });
   return values.join("|");
 }
+
+/** Changes on their way can't be dropped any more, and what is refused must be seen. */
+const isSaving = (container: HTMLElement | null) => !!container?.querySelector("[data-saving='true']");
 
 /** Ignore row clicks originating from interactive descendants so links, buttons, and tree toggles work normally. */
 export function isInteractiveTarget(target: EventTarget | null): boolean {
@@ -204,7 +207,7 @@ export function Dialog({
   }, [open, effectiveKey]);
 
   const requestClose = useCallback(() => {
-    if (preventClose) return;
+    if (preventClose || isSaving(bodyRef.current)) return;
     if (isDirty()) {
       setConfirmState({ action: "close", key: effectiveKey });
       return;
@@ -214,7 +217,7 @@ export function Dialog({
 
   const requestStep = useCallback(
     (dir: "prev" | "next") => {
-      if (!pagination) return;
+      if (!pagination || isSaving(bodyRef.current)) return;
       if (isDirty()) {
         setConfirmState({ action: dir, key: effectiveKey });
         return;
@@ -237,15 +240,18 @@ export function Dialog({
     }
   }
 
+  /** The back gesture; Escape is handled below. */
   function handleCancel(e: SyntheticEvent<HTMLDialogElement>) {
-    if (preventClose) {
-      e.preventDefault();
-      return;
-    }
-    if (isDirty()) {
-      e.preventDefault();
-      setConfirmState({ action: "close", key: effectiveKey });
-    }
+    e.preventDefault();
+    requestClose();
+  }
+
+  // Chrome lets a page stop only the first Escape: after "Keep editing", the next one would close without asking.
+  function handleKeyDown(e: KeyboardEvent<HTMLDialogElement>) {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (e.target instanceof HTMLInputElement && e.target.type === "search" && e.target.value) return; // clears the search
+    e.preventDefault();
+    requestClose();
   }
 
   function handleMouseDown(e: MouseEvent<HTMLDialogElement>) {
@@ -273,6 +279,7 @@ export function Dialog({
       ref={ref}
       className={classes}
       aria-labelledby={titleId}
+      onKeyDown={handleKeyDown}
       onCancel={handleCancel}
       // The browser sends "close" a moment after close(). By then the dialog may be open again.
       onClose={(e) => {

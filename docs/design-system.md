@@ -44,7 +44,7 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - Hide what a role can't do (`CanWrite`), and the API enforces it anyway.
 - Every page names the browser tab with `usePageTitle`.
 - What lies over the page without being a dialog (the row panel) closes with Escape from anywhere.
-- Nothing is saved before a Save click (BUG-233), except a mapping row, whose panel says what is saved. Mark a form that tracks its own changes with `data-dirty`, so that drawers ask before they drop them.
+- Nothing is saved before a Save click (BUG-233), except a mapping row, whose panel says what is saved. Mark a form that tracks its own changes with `data-dirty`, so that drawers ask before they drop them. One Save button per tab or list, never one per row (`useRolePicks`).
 - What takes effect at once and takes something away, or gives access, asks first with `ConfirmButton`.
 - An on/off filter in a filter bar is a `.filter-switch`: a checkbox drawn as a switch, in a box as tall as the selects.
 - Copy: sentence case, verbs on buttons ("Add user", "Deactivate user"), errors say what to do next.
