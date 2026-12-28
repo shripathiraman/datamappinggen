@@ -61,7 +61,6 @@ export function SystemProjects({ system, onChanged }: { system: System; onChange
           ? "Only admins and people with access to all projects see this system. Share it with a project so that its members can use it."
           : "Members of these projects see this system and can use it in flows."}
       </p>
-      <HiddenProjects system={system} />
       <div role="status" aria-live="polite">
         {notice && <p className="alert alert--ok">{notice}</p>}
       </div>
@@ -87,6 +86,7 @@ export function SystemProjects({ system, onChanged }: { system: System; onChange
           </li>
         ))}
       </ul>
+      <HiddenProjects system={system} />
       {isAdmin && others.length > 0 && (
         <form className="add-row" onSubmit={(e) => void add(e)}>
           <SelectField label="Share with a project" name="project" required defaultValue="" key={system.projects.length}>

@@ -192,6 +192,49 @@ test("BUG-234: a row with a failed save can still be changed", async ({ page }) 
   await expect(panel.locator(".save-state")).toHaveText("All changes to this row are saved.");
 });
 
+test("BUG-234: Undo goes back to a save that worked while a later one was on its way", async ({ page }) => {
+  await openFlow(page);
+  await editRow(page, "mail");
+  const panel = panelOf(page, "mail");
+  const releases: (() => void)[] = [];
+  // Every save waits for its turn; the second one fails.
+  await page.route("**/mappings", async (route) => {
+    const n = releases.length;
+    await new Promise<void>((resolve) => releases.push(resolve));
+    await (n === 1 ? route.fulfill({ status: 500, json: { detail: "Mappings are down" } }) : route.continue());
+  });
+  const chips = panel.getByRole("list", { name: "Picked sources of mail" });
+  const note = panel.getByLabel("Note for mail");
+  await panel.getByLabel("Source for mail").fill("email");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => releases.length).toBe(1);
+  await note.fill("Ask Ann");
+  await note.press("Enter");
+  await expect.poll(() => releases.length).toBe(2);
+  const answered = page.waitForResponse((r) => r.url().endsWith("/mappings") && r.ok());
+  releases[0]!();
+  await answered;
+  releases[1]!();
+  await panel.getByRole("button", { name: "Undo" }).click();
+  await expect(note).toHaveValue("");
+  await expect(chips).toContainText("email");
+  await expect(rowOf(page, "mail").locator(".row-status__label")).toHaveText("Mapped");
+
+  // The other way round: the older save answers last, and must not win.
+  await note.fill("First");
+  await note.press("Enter");
+  await expect.poll(() => releases.length).toBe(3);
+  await note.fill("Second");
+  await note.press("Enter");
+  await expect.poll(() => releases.length).toBe(4);
+  releases[3]!();
+  await expect(panel.locator(".save-state")).toHaveText("All changes to this row are saved.");
+  const late = page.waitForResponse((r) => r.url().endsWith("/mappings"));
+  releases[2]!();
+  await late;
+  await expect(note).toHaveValue("Second");
+});
+
 test("BUG-234: name suggestions that fail to save can be applied again", async ({ page }) => {
   const { flowId, datasetId } = await seedKeyPages(page);
   await apiCall(page, "POST", `/datasets/${datasetId}/fields`, { path: "id", data_type: "string" });

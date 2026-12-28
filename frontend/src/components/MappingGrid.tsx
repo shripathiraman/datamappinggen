@@ -290,6 +290,8 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
   const saveSeq = useRef(new Map<string, number>());
   /** What the server last confirmed per row: a failed save goes back to this. */
   const confirmed = useRef(new Map<string, Mapping>());
+  /** The number of the save that `confirmed` holds, per row. */
+  const confirmedSeq = useRef(new Map<string, number>());
   /** What was sent per row and isn't confirmed: the row's next save sends it again, so a failed save loses nothing. */
   const unsaved = useRef(new Map<string, RowChange>());
 
@@ -493,8 +495,10 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
       const fresh = await hopApi.save(flowId, source.id, target.id, rows);
       const byTarget = new Map(fresh.mappings.map((m) => [m.target_field_id, m]));
       // An older save answering late must not replace what a newer one confirmed.
-      for (const id of ids.filter(latest)) {
-        unsaved.current.delete(id);
+      for (const [id, n] of tokens) {
+        if (n < (confirmedSeq.current.get(id) ?? 0)) continue;
+        confirmedSeq.current.set(id, n);
+        if (latest(id)) unsaved.current.delete(id);
         const m = byTarget.get(id);
         if (m) confirmed.current.set(id, m);
         else confirmed.current.delete(id);
