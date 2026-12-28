@@ -7,6 +7,8 @@ export interface Principal {
   role: Role;
   /** US-905: signed in with a temporary password; the API refuses everything until it is replaced. */
   must_change_password: boolean;
+  /** US-903: sees every project without being a member. */
+  all_projects: boolean;
 }
 
 export interface AuditActor {

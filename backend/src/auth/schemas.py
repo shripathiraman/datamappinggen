@@ -24,6 +24,7 @@ class Principal(CustomModel):
     display_name: str
     role: Role
     must_change_password: bool = False
+    all_projects: bool = False  # US-903: sees every project without being a member
 
     @property
     def can_write(self) -> bool:

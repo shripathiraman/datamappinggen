@@ -103,6 +103,21 @@ test("#330: a hidden and a missing record give the same page", async ({ page }) 
   }
 });
 
+test("#330: a report opens again after one that is missing", async ({ page }) => {
+  const { flowId } = await seedKeyPages(page);
+  await page.goto(`/flows/${flowId}/impact`);
+  await expect(page).toHaveTitle("Impact report: Customer sync · DataMappingGen");
+  // Within the app, as a link does.
+  await page.evaluate((id) => {
+    history.pushState(null, "", `/flows/${id}/impact`);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, crypto.randomUUID());
+  await expect(page).toHaveTitle("Page not found · DataMappingGen");
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Impact report: Customer sync" })).toBeVisible();
+  await expect(page).toHaveTitle("Impact report: Customer sync · DataMappingGen");
+});
+
 test("#330: without a project, every empty page says how to get one", async ({ page }) => {
   test.slow();
   const project = await apiCall<Created>(page, "POST", "/projects", { name: unique("Empty") });
@@ -170,6 +185,19 @@ test("#330: a project without systems or flows says who can add them", async ({ 
   await page.goto("/catalogue");
   await expect(main(page).getByRole("alert")).toHaveText("Projects are down");
   await page.unrouteAll();
+
+  // With access to all projects there is none to be added to.
+  await switchTo(page, ADMIN.username, ADMIN.password);
+  const all = (role: "Editor" | "Viewer") => ({ username: unique("all"), name: "Al All", password: PERSON_PASSWORD, role });
+  const [allEditor, allViewer] = [all("Editor"), all("Viewer")];
+  for (const person of [allEditor, allViewer]) await createUser(page, person);
+  for (const [{ username }, text] of [[allEditor, "Add one for the initiative you're mapping."], [allViewer, "An Editor needs to add one."]] as const) {
+    await switchTo(page, username);
+    await answer(page, "**/api/projects", []);
+    await page.goto("/projects");
+    await expect(page.getByText(`No projects yet. ${text}`)).toBeVisible();
+    await page.unrouteAll();
+  }
 
   // An admin needs nobody's help.
   await switchTo(page, ADMIN.username, ADMIN.password);

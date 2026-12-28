@@ -338,6 +338,8 @@ async def test_a_project_and_its_flows_show_my_role(
         assert [one] == listed == [(await ok(client, "GET", f"/flows/{flow}"))["my_role"]]
         return one
 
+    for client, all_projects in ((member, False), (everything, True)):
+        assert (await ok(client, "GET", "/auth/me"))["all_projects"] is all_projects
     assert (await role(member), await role(everything), await role(admin)) == ("editor", None, None)
     for given in ("viewer", "owner"):
         await add(admin, project, member, given)

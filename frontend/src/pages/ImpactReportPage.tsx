@@ -14,13 +14,16 @@ import { usePageTitle } from "../components/usePageTitle";
 export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
   const params = useParams();
   const id = (kind === "field" ? params.fieldId : kind === "dataset" ? params.datasetId : params.flowId) ?? "";
+  // Keyed so moving to another report starts from a clean slate, never showing the old one.
+  return <Report key={`${kind}:${id}`} kind={kind} id={id} />;
+}
+
+function Report({ kind, id }: { kind: ImpactKind; id: string }) {
   const [data, setData] = useState<ImpactReportData | null>(null);
   usePageTitle(data ? `Impact report: ${data.subject_name}` : "Impact report");
   const handleLoaded = useCallback((res: ImpactReportData) => setData(res), []);
-  // Which report, so that a link to another one still opens.
-  const [missing, setMissing] = useState<string | null>(null);
-  const report = `${kind}:${id}`;
-  const handleMissing = useCallback(() => setMissing(report), [report]);
+  const [missing, setMissing] = useState(false);
+  const handleMissing = useCallback(() => setMissing(true), []);
   const fromCatalogue = useCatalogueOrigin();
   const originState = fromCatalogue ? { fromCatalogue } : undefined;
   const location = useLocation();
@@ -32,7 +35,7 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
   }
   const currentReportUrl = `${location.pathname}${location.search}`;
 
-  if (missing === report) return <MissingPage />;
+  if (missing) return <MissingPage />;
 
   return (
     <div className="page page--wide">
@@ -85,7 +88,7 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
         )}
       </header>
 
-      <ImpactReport key={report} kind={kind} id={id} onLoaded={handleLoaded} onMissing={handleMissing} />
+      <ImpactReport kind={kind} id={id} onLoaded={handleLoaded} onMissing={handleMissing} />
     </div>
   );
 }

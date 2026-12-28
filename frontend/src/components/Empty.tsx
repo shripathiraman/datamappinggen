@@ -5,8 +5,9 @@ import { useAuth } from "../auth/AuthContext";
 
 /** UX #330: what to do without any project depends on what the account may do. */
 export function NoProjects() {
-  const { canWrite, isAdmin } = useAuth();
-  if (isAdmin) return <p>No projects yet. Add one for the initiative you're mapping.</p>;
+  const { user, canWrite, isAdmin } = useAuth();
+  // They see every project, so there is none to be added to.
+  if (isAdmin || user?.all_projects) return <p>No projects yet. {canWrite ? "Add one for the initiative you're mapping." : "An Editor needs to add one."}</p>;
   return (
     <p>
       You aren't in a project yet. {canWrite ? "Create one, or ask an Owner or an admin to add you to theirs." : "Ask an Owner or an admin to add you to one."}
