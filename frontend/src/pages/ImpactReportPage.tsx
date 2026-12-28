@@ -5,6 +5,7 @@ import type { ImpactReport as ImpactReportData } from "../api/types";
 import { BackToCatalogue, useCatalogueOrigin } from "../components/Catalogue";
 import { ImpactReport } from "../components/ImpactReport";
 import { datasetUrl, flowUrl, projectUrl } from "../routes";
+import { MissingPage } from "./ForbiddenPage";
 import { usePageTitle } from "../components/usePageTitle";
 
 /**
@@ -16,6 +17,10 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
   const [data, setData] = useState<ImpactReportData | null>(null);
   usePageTitle(data ? `Impact report: ${data.subject_name}` : "Impact report");
   const handleLoaded = useCallback((res: ImpactReportData) => setData(res), []);
+  // Which report, so that a link to another one still opens.
+  const [missing, setMissing] = useState<string | null>(null);
+  const report = `${kind}:${id}`;
+  const handleMissing = useCallback(() => setMissing(report), [report]);
   const fromCatalogue = useCatalogueOrigin();
   const originState = fromCatalogue ? { fromCatalogue } : undefined;
   const location = useLocation();
@@ -26,6 +31,8 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
     if (val) hubQs.set(key, val);
   }
   const currentReportUrl = `${location.pathname}${location.search}`;
+
+  if (missing === report) return <MissingPage />;
 
   return (
     <div className="page page--wide">
@@ -78,7 +85,7 @@ export function ImpactReportPage({ kind }: { kind: ImpactKind }) {
         )}
       </header>
 
-      <ImpactReport key={`${kind}:${id}`} kind={kind} id={id} onLoaded={handleLoaded} />
+      <ImpactReport key={report} kind={kind} id={id} onLoaded={handleLoaded} onMissing={handleMissing} />
     </div>
   );
 }

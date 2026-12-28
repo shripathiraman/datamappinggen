@@ -1,7 +1,7 @@
 import { ArrowRight, Download, ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
-import { errorText } from "../api/client";
+import { errorText, isMissing } from "../api/client";
 import { fetchImpactReport, impactXlsxUrl, type ImpactKind } from "../api/impact";
 import type { ImpactReport as ImpactReportData, UsageSide } from "../api/types";
 import { SelectField } from "./Field";
@@ -36,6 +36,7 @@ export function ImpactReport({
   showSubjectHeader = false,
   onChangeSelection,
   onLoaded,
+  onMissing,
 }: {
   kind: ImpactKind;
   id: string;
@@ -43,6 +44,7 @@ export function ImpactReport({
   showSubjectHeader?: boolean;
   onChangeSelection?: () => void;
   onLoaded?: (data: ImpactReportData) => void;
+  onMissing?: () => void;
 }) {
   const [state, setState] = useState<{ key: string; data: ImpactReportData | null; error: string | null }>({
     key: "",
@@ -97,12 +99,16 @@ export function ImpactReport({
         setState({ key: reqKey, data: res, error: null });
         onLoaded?.(res);
       },
-      (err: unknown) => current && setState({ key: reqKey, data: null, error: errorText(err) }),
+      (err: unknown) => {
+        if (!current) return;
+        setState({ key: reqKey, data: null, error: errorText(err) });
+        if (isMissing(err)) onMissing?.();
+      },
     );
     return () => {
       current = false;
     };
-  }, [kind, id, reqKey, onLoaded]);
+  }, [kind, id, reqKey, onLoaded, onMissing]);
 
   const data = state.key === reqKey ? state.data : null;
   const error = state.key === reqKey ? state.error : null;

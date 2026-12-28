@@ -13,7 +13,7 @@ import {
   useSearchParams,
 } from "react-router";
 import { ChevronDown, ChevronUp, Waypoints } from "lucide-react";
-import { api, errorText } from "../api/client";
+import { api, errorText, isMissing } from "../api/client";
 import { hopApi, type OpenQuestion } from "../api/mappings";
 import { editableProjects } from "../api/projects";
 import { QUESTION_TARGET_LABELS } from "../api/questions";
@@ -50,6 +50,8 @@ import {
   selectedHop,
   unconnectedNodes,
 } from "../api/flows";
+import { MyRole } from "../components/MyRole";
+import { MissingPage } from "./ForbiddenPage";
 import { usePageTitle } from "../components/usePageTitle";
 
 /**
@@ -78,7 +80,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
   usePageTitle(flow?.name);
   const canWrite = flow?.can_edit ?? false;
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   // US-303/2005: which node drawer is open ("new" = Add node); `focus` jumps to its connections.
@@ -189,7 +191,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
           navigate(".", { replace: true, state: null });
         }
       },
-      (e) => current && setLoadError(errorText(e)),
+      (e) => current && setLoadError(e),
     );
     return () => {
       current = false;
@@ -200,6 +202,8 @@ function FlowDetail({ flowId }: { flowId: string }) {
   const unconnected = flow ? unconnectedNodes(flow.nodes, drawn) : [];
   const shownHop = flow ? selectedHop(flow.nodes, params.get("hop"), flowEdges(flow), params.get("src")) : undefined;
   const hopChoices = flow && diagramHidden ? hopOptions(flow) : [];
+
+  if (isMissing(loadError)) return <MissingPage />;
 
   return (
     <div className="page page--wide page--flow">
@@ -216,9 +220,9 @@ function FlowDetail({ flowId }: { flowId: string }) {
         <span aria-current="page">{flow?.name ?? "…"}</span>
       </nav>
 
-      {loadError && (
+      {loadError !== null && (
         <p className="alert alert--error" role="alert">
-          {loadError}
+          {errorText(loadError)}
         </p>
       )}
 
@@ -274,6 +278,7 @@ function FlowDetail({ flowId }: { flowId: string }) {
           <div className="page__meta">
             <span>Scenario: {scenarioLabel(flow.scenario, templates)}</span>
             <span className="tag">{FLOW_STATUS_LABEL[flow.status]}</span>
+            <MyRole role={flow.my_role} />
             {flow.nodes.length > 1 && (
               <OpenQuestions
                 flowId={flow.id}

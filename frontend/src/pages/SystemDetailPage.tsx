@@ -1,7 +1,7 @@
 import { Eye, FileText, Monitor, MessageSquare, Plus, Table2, Webhook, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
-import { api, errorText } from "../api/client";
+import { api, errorText, isMissing } from "../api/client";
 import { DATASET_KIND_LABEL, DATASET_KINDS, type Dataset, type DatasetKind, type System } from "../api/types";
 import { SystemProjects } from "../components/SystemProjects";
 import { AuditStamp } from "../components/AuditStamp";
@@ -11,6 +11,7 @@ import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIn
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { HiddenProjects } from "../components/HiddenProjects";
 import { SystemKindBadge } from "./SystemsPage";
+import { MissingPage } from "./ForbiddenPage";
 import { usePageTitle } from "../components/usePageTitle";
 
 export const DATASET_KIND_ICON: Record<DatasetKind, LucideIcon> = {
@@ -51,7 +52,7 @@ function SystemDetail({ systemId }: { systemId: string }) {
   usePageTitle(system?.name);
   const canWrite = system?.can_edit ?? false;
   const [datasets, setDatasets] = useState<Dataset[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Dataset | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -64,7 +65,7 @@ function SystemDetail({ systemId }: { systemId: string }) {
         setSystem(s);
         setDatasets(d);
       },
-      (e) => current && setLoadError(errorText(e)),
+      (e) => current && setLoadError(e),
     );
     return () => {
       current = false;
@@ -85,6 +86,8 @@ function SystemDetail({ systemId }: { systemId: string }) {
 
   const tbodyRef = useScrollSelectedIntoView(selected?.id);
 
+  if (isMissing(loadError)) return <MissingPage />;
+
   return (
     <div className="page">
       <BackToCatalogue />
@@ -94,9 +97,9 @@ function SystemDetail({ systemId }: { systemId: string }) {
         <span aria-current="page">{system?.name ?? "…"}</span>
       </nav>
 
-      {loadError && (
+      {loadError !== null && (
         <p className="alert alert--error" role="alert">
-          {loadError}
+          {errorText(loadError)}
         </p>
       )}
 

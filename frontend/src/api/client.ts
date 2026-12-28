@@ -67,6 +67,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return body as T;
 }
 
+/** What a link points at doesn't exist or is hidden, or its id is no id (422). */
+export const isMissing = (err: unknown) => err instanceof ApiError && (err.status === 404 || err.status === 422);
+
 /** A message fit to show the user for any thrown error. */
 export function errorText(err: unknown): string {
   return err instanceof ApiError ? err.message : "Something went wrong. Try again.";

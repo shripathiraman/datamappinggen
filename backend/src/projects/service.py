@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.access.models import ProjectMember, ProjectRole
-from src.access.service import current_access, editable, owned
+from src.access.service import current_access, editable, my_roles, owned
 from src.audit import load_audit_info
 from src.auth.constants import Role
 from src.auth.models import User
@@ -28,6 +28,7 @@ async def to_out(db: AsyncSession, projects: list[Project]) -> list[ProjectOut]:
         counts = {pid: n for pid, n in rows.all()}
     ids = [p.id for p in projects]
     can_edit, can_manage = await editable(db, Project, ids), await owned(db, ids)
+    roles = await my_roles(db, ids)
     return [
         ProjectOut(
             id=p.id,
@@ -36,6 +37,7 @@ async def to_out(db: AsyncSession, projects: list[Project]) -> list[ProjectOut]:
             flow_count=counts.get(p.id, 0),
             can_edit=p.id in can_edit,
             can_manage=p.id in can_manage,
+            my_role=roles.get(p.id),
             audit=audits[id(p)],
         )
         for p in projects

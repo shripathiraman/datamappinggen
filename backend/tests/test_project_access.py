@@ -325,6 +325,25 @@ async def test_a_shared_system_says_how_much_more_it_is_used(world: World) -> No
 
 
 # --- Roles ---------------------------------------------------------------------------------
+async def test_a_project_and_its_flows_show_my_role(
+    admin: AsyncClient, login_as: LoginAs, world: World
+) -> None:
+    """#330: an admin, and anyone with access to all projects, sees no role unless it is Owner."""
+    project, flow = world.mine_ids["project_id"], world.mine_ids["flow_id"]
+    member, everything = world.client, await login_as("editor")
+
+    async def role(client: AsyncClient) -> str | None:
+        one = (await ok(client, "GET", f"/projects/{project}"))["my_role"]
+        listed = [p["my_role"] for p in await ok(client, "GET", "/projects") if p["id"] == project]
+        assert [one] == listed == [(await ok(client, "GET", f"/flows/{flow}"))["my_role"]]
+        return one
+
+    assert (await role(member), await role(everything), await role(admin)) == ("editor", None, None)
+    for given in ("viewer", "owner"):
+        await add(admin, project, member, given)
+        await add(admin, project, everything, given)
+        assert await role(member) == given
+        assert await role(everything) == (given if given == "owner" else None)
 
 
 async def test_project_viewer_reads_and_exports_only(world: World, login_as: LoginAs) -> None:

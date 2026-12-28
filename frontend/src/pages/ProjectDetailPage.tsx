@@ -1,17 +1,19 @@
 import { Download, Plus, UserPlus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { api, errorText } from "../api/client";
+import { api, errorText, isMissing } from "../api/client";
 import { FLOW_STATUS_LABEL, type Flow, type FlowSummary, type FlowTemplate, type Project, type SearchResult } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { BackToImpact, useImpactOrigin } from "../components/BackToImpact";
 import { Dialog } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { ChainPreview } from "../components/NodeChain";
+import { MyRole } from "../components/MyRole";
 import { ProjectMembers } from "../components/ProjectMembers";
 import { RulesLibrary } from "../components/RulesLibrary";
 import { flowUrl } from "../routes";
 import { scenarioLabel } from "../api/flows";
+import { MissingPage } from "./ForbiddenPage";
 import { usePageTitle } from "../components/usePageTitle";
 
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -29,7 +31,7 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   const canWrite = project?.can_edit ?? false;
   const [flows, setFlows] = useState<FlowSummary[] | null>(null);
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [creating, setCreating] = useState<"flow" | "rule" | "member" | null>(null);
   // Only its own drawer: another one may be open by the time that something is saved.
   const closed = (drawer: typeof creating) => setCreating((c) => (c === drawer ? null : c));
@@ -55,7 +57,7 @@ function ProjectDetail({ projectId }: { projectId: string }) {
         setFlows(f);
         setTemplates(t);
       },
-      (e) => current && setLoadError(errorText(e)),
+      (e) => current && setLoadError(e),
     );
     return () => {
       current = false;
@@ -66,6 +68,8 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   function reloadProject() {
     api<Project>(`/projects/${projectId}`).then(setProject, () => navigate("/projects"));
   }
+
+  if (isMissing(loadError)) return <MissingPage />;
 
   return (
     <div className="page">
@@ -79,9 +83,9 @@ function ProjectDetail({ projectId }: { projectId: string }) {
       <div role="status" aria-live="polite">
         {added && project && <p className="alert alert--ok">Added {project.name}.</p>}
       </div>
-      {loadError && (
+      {loadError !== null && (
         <p className="alert alert--error" role="alert">
-          {loadError}
+          {errorText(loadError)}
         </p>
       )}
 
@@ -89,6 +93,9 @@ function ProjectDetail({ projectId }: { projectId: string }) {
         <header className="page__head page__head--row">
           <div>
             <h1>{project.name}</h1>
+            <p className="page__meta">
+              <MyRole role={project.my_role} />
+            </p>
             {project.description && <p className="page__lede">{project.description}</p>}
           </div>
           <div className="actions">

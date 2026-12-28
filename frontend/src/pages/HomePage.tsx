@@ -19,6 +19,7 @@ import { editableProjects } from "../api/projects";
 import { FLOW_STATUS_LABEL, type Flow, type Project, type SampleDataStatus, type WorkspaceSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Dialog } from "../components/Dialog";
+import { NoProjects } from "../components/Empty";
 import { SelectField, TextField } from "../components/Field";
 import { flowUrl } from "../routes";
 import { usePageTitle } from "../components/usePageTitle";
@@ -292,12 +293,16 @@ export function HomePage() {
           </h2>
           {summary && summary.recent_flows.length === 0 ? (
             <div className="empty">
-              <p>
-                No flows yet.{" "}
-                {canWrite
-                  ? "Pick a scenario below or create a project to start mapping."
-                  : "Flows will appear here once an editor creates them."}
-              </p>
+              {summary.counts.projects === 0 ? (
+                <NoProjects />
+              ) : (
+                <p>
+                  No flows yet.{" "}
+                  {canWrite
+                    ? "Pick a scenario below or create a project to start mapping."
+                    : "Flows will appear here once an editor creates them."}
+                </p>
+              )}
             </div>
           ) : (
             <div className="table-wrap">
