@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent, type SelectHTMLAttributes } from "react";
-import { api, errorText } from "../api/client";
+import { api, ApiError, errorText } from "../api/client";
 import { questionApi } from "../api/questions";
 import { PROJECT_ROLE_HELP, PROJECT_ROLES, ROLE_LABEL, type Person, type Project, type ProjectMember, type ProjectRole } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ConfirmButton } from "./ConfirmButton";
 import { SelectField } from "./Field";
+import { useRolePicks, type RoleEntry } from "./useRolePicks";
 
 const roleOptions = PROJECT_ROLES.map((r) => (
   <option key={r} value={r}>
@@ -12,19 +13,8 @@ const roleOptions = PROJECT_ROLES.map((r) => (
   </option>
 ));
 
-/** Someone's role in a project. Another choice waits for its Save button (BUG-233). A Viewer account has no other (BUG-232). */
-export function RoleSelect({ label, value, readOnly, busy, onSave }: { label: string; value: ProjectRole; readOnly: boolean; busy: boolean; onSave: (role: ProjectRole) => Promise<unknown> }) {
-  const [picked, setPicked] = useState<ProjectRole | null>(null);
-  const role = picked ?? value;
-  const dirty = role !== value;
-
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    e.currentTarget.querySelector("select")?.focus(); // the Save button goes away
-    await onSave(role);
-    setPicked((p) => (p === role ? null : p)); // refused: back to the saved role
-  }
-
+/** Someone's role in a project. A Viewer account has no other (BUG-232). */
+export function RoleSelect({ label, value, readOnly, disabled, onPick }: { label: string; value: ProjectRole; readOnly: boolean; disabled: boolean; onPick: (role: ProjectRole) => void }) {
   if (readOnly) {
     return (
       <span>
@@ -33,16 +23,21 @@ export function RoleSelect({ label, value, readOnly, busy, onSave }: { label: st
     );
   }
   return (
-    <form className="role-select" data-dirty={dirty} onSubmit={(e) => void save(e)}>
-      <select className="input-inline" aria-label={label} value={role} onChange={(e) => setPicked(e.target.value as ProjectRole)}>
-        {roleOptions}
-      </select>
-      {dirty && (
-        <button type="submit" className="btn btn--primary btn--sm" aria-label={`Save ${label}`} disabled={busy}>
-          Save
-        </button>
-      )}
-    </form>
+    <select className="input-inline" aria-label={label} value={value} disabled={disabled} onChange={(e) => onPick(e.target.value as ProjectRole)}>
+      {roleOptions}
+    </select>
+  );
+}
+
+/** BUG-233: the one Save button of a list of roles. It keeps the focus once everything is saved, so it is never `disabled`. */
+export function SaveRoles({ count, busy, onSave }: { count: number; busy: boolean; onSave: () => Promise<unknown> }) {
+  const idle = busy || count === 0;
+  return (
+    <div className="actions" data-dirty={count > 0} data-saving={busy}>
+      <button type="button" className="btn btn--primary" aria-disabled={idle} onClick={() => !idle && void onSave()}>
+        Save roles
+      </button>
+    </div>
   );
 }
 
@@ -72,6 +67,8 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
   const [picked, setPicked] = useState("");
   const url = `/projects/${project.id}/members`;
   const canManage = project.can_manage;
+  const editable = (members ?? []).filter((m) => !m.read_only).map((m) => ({ id: m.user_id, name: m.username, role: m.role }));
+  const picks = useRolePicks(editable);
 
   useEffect(() => {
     let current = true;
@@ -95,6 +92,7 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
       } else {
         await api(`${url}/${person.id}`, { method: "DELETE" });
         setMembers((list) => (list ?? []).filter((m) => m.user_id !== person.id));
+        picks.forget(person.id);
         setNotice(`Removed ${person.username} from this project.`);
       }
       if (person.id === user?.id) onMyRoleChanged();
@@ -103,6 +101,24 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
     } finally {
       setBusy(false);
     }
+  }
+
+  async function saveRoles() {
+    // New Owners first, so that the last one can step down; my own role last, as it may end my say.
+    const turn = (c: RoleEntry) => (c.role === "owner" ? 0 : c.id === user?.id ? 2 : 1);
+    const changes = picks.changed.sort((a, b) => turn(a) - turn(b));
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const result = await picks.save(changes, async ({ id, role }, refused) => {
+      // I may not be able to try the refused one again after this.
+      if (refused && id === user?.id) throw new ApiError(0, "Not changed, because another role wasn't saved.");
+      setMembers(await api<ProjectMember[]>(`${url}/${id}`, { method: "PUT", body: { role } }));
+      if (id === user?.id) onMyRoleChanged();
+    });
+    setBusy(false);
+    setError(result.error);
+    if (result.done) setNotice(result.done === 1 ? "Saved the role." : `Saved ${result.done} roles.`);
   }
 
   const outside = people.filter((p) => !members?.some((m) => m.user_id === p.id));
@@ -159,10 +175,10 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
                     {canManage ? (
                       <RoleSelect
                         label={`Role of ${m.username}`}
-                        value={m.role}
+                        value={picks.roleOf(m.user_id, m.role)}
                         readOnly={m.read_only}
-                        busy={busy}
-                        onSave={(role) => change({ id: m.user_id, username: m.username }, role)}
+                        disabled={busy}
+                        onPick={(role) => picks.pick(m.user_id, role)}
                       />
                     ) : (
                       ROLE_LABEL[m.role]
@@ -186,6 +202,7 @@ export function ProjectMembers({ project, onMyRoleChanged }: { project: Project;
           </table>
         </div>
       )}
+      {canManage && editable.length > 0 && <SaveRoles count={picks.changed.length} busy={busy} onSave={saveRoles} />}
       {canManage && outside.length > 0 && (
         <form className="add-row" onSubmit={(e) => void add(e)}>
           <SelectField label="Add a person" name="person" required value={person?.id ?? ""} onChange={(e) => setPicked(e.target.value)}>

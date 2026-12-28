@@ -67,6 +67,10 @@ test("deactivating a user signs them out and blocks sign-in", async ({ page, bro
   await expect(theirPage).toHaveURL(/\/login$/);
   await submitLogin(theirPage, username, PASSWORD);
   await expect(theirPage.getByRole("alert")).toHaveText("Invalid username or password");
+
+  await page.getByRole("button", { name: "Reactivate user" }).click();
+  await expect(page.getByRole("status").getByText(`Reactivated ${username}.`)).toBeVisible();
+  await signIn(theirPage, username, PASSWORD);
   await other.close();
 });
 
