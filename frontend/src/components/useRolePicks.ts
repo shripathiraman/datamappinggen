@@ -24,13 +24,13 @@ export function useRolePicks(saved: RoleEntry[]) {
       if (saved.some((e) => e.id === id && e.role === role)) forget(id);
       else setPicks((old) => new Map(old).set(id, role));
     },
-    /** Saves them one by one. A refused one stays picked and doesn't stop the others; `put` is told about it. */
-    async save(changes: RoleEntry[], put: (change: RoleEntry, refused: boolean) => Promise<void>) {
+    /** Saves them one by one. A refused one stays picked and doesn't stop the others. */
+    async save(changes: RoleEntry[], put: (change: RoleEntry) => Promise<void>) {
       const failed: string[] = [];
       let done = 0;
       for (const change of changes) {
         try {
-          await put(change, failed.length > 0);
+          await put(change);
           forget(change.id);
           done += 1;
         } catch (e) {

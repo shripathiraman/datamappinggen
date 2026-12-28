@@ -1,6 +1,6 @@
 import { UserPlus } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import { ROLE_HELP, ROLE_LABEL, type Project, type ProjectRole, type Role, type User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -8,7 +8,7 @@ import { AuditStamp } from "../components/AuditStamp";
 import { ConfirmButton } from "../components/ConfirmButton";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { CheckboxField, SelectField, TextField } from "../components/Field";
-import { NewRoleField, RoleSelect, SaveRoles } from "../components/ProjectMembers";
+import { ProjectRoleField, roleOptions } from "../components/ProjectMembers";
 import { Tabs } from "../components/Tabs";
 import { usePageTitle } from "../components/usePageTitle";
 import { useRolePicks } from "../components/useRolePicks";
@@ -28,10 +28,18 @@ export function UsersPage() {
   const [selected, setSelected] = useState<User | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const load = useCallback(() => {
-    api<User[]>("/users").then(setUsers, (e) => setLoadError(errorText(e)));
-  }, []);
-  useEffect(load, [load]);
+  // A project's member drawer links to someone's account.
+  const [linked] = useState(useSearchParams()[0].get("user"));
+
+  useEffect(() => {
+    api<User[]>("/users").then(
+      (list) => {
+        setUsers(list);
+        setSelected(list.find((u) => u.id === linked) ?? null);
+      },
+      (e) => setLoadError(errorText(e)),
+    );
+  }, [linked]);
 
   function saved(user: User, message: string | null) {
     setUsers((list) => {
@@ -215,10 +223,12 @@ interface UserProjectsProps {
   onSaved: (u: User, msg: string | null) => void;
 }
 
-/** US-906: the projects someone is a member of, with their role in each. */
+/** US-906: the projects someone is a member of, with their role in each. One Save for all of it (BUG-233). */
 function UserProjects({ user, busy, run, onSaved }: UserProjectsProps) {
-  const [all, setAll] = useState<Project[]>([]);
+  const [all, setAll] = useState<Project[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [newId, setNewId] = useState("");
+  const [addedCount, setAddedCount] = useState(0);
 
   useEffect(() => {
     let current = true;
@@ -231,28 +241,31 @@ function UserProjects({ user, busy, run, onSaved }: UserProjectsProps) {
     };
   }, []);
 
-  /** `role` null removes them. */
-  const change = (project: { id: string; name: string }, role: ProjectRole | null) =>
-    run(
-      async () => {
-        await api(`/projects/${project.id}/members/${user.id}`, role ? { method: "PUT", body: { role } } : { method: "DELETE" });
-        return api<User>(`/users/${user.id}`);
-      },
-      () => (role ? `${user.username} is now ${ROLE_LABEL[role]} of ${project.name}.` : `Removed ${user.username} from ${project.name}.`),
-    );
-
   const readOnly = user.role === "viewer";
   const picks = useRolePicks(user.projects);
+  const others = (all ?? []).filter((p) => !user.projects.some((m) => m.id === p.id));
+  const added = others.find((p) => p.id === newId);
+  const dirty = picks.changed.length > 0 || added !== undefined;
 
-  async function saveRoles() {
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy || !dirty) return;
+    const role = new FormData(e.currentTarget).get("role") as ProjectRole;
+    const changes = added ? [...picks.changed, { id: added.id, name: added.name, role }] : picks.changed;
     let result = { done: 0, error: null as string | null };
     let saved = user;
     await run(
       async () => {
-        result = await picks.save(picks.changed, async ({ id, role }) => {
-          await api(`/projects/${id}/members/${user.id}`, { method: "PUT", body: { role } });
-          saved = { ...saved, projects: saved.projects.map((p) => (p.id === id ? { ...p, role } : p)) };
+        result = await picks.save(changes, async (change) => {
+          await api(`/projects/${change.id}/members/${user.id}`, { method: "PUT", body: { role: change.role } });
+          const rest = saved.projects.filter((p) => p.id !== change.id);
+          saved = { ...saved, projects: [...rest, change].sort((a, b) => a.name.localeCompare(b.name)) };
           onSaved(saved, null);
+          if (change.id === added?.id) {
+            // Ready for the next project, with the usual role.
+            setNewId("");
+            setAddedCount((n) => n + 1);
+          }
         });
         setError(result.error);
         return saved;
@@ -262,31 +275,37 @@ function UserProjects({ user, busy, run, onSaved }: UserProjectsProps) {
   }
 
   async function remove(project: { id: string; name: string }) {
-    if (await change(project, null)) picks.forget(project.id);
-  }
-
-  const others = all.filter((p) => !user.projects.some((m) => m.id === p.id));
-
-  function add(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const project = others.find((p) => p.id === f.get("project"));
-    if (project) void change(project, f.get("role") as ProjectRole);
+    const removed = await run(
+      async () => {
+        await api(`/projects/${project.id}/members/${user.id}`, { method: "DELETE" });
+        return api<User>(`/users/${user.id}`);
+      },
+      () => `Removed ${user.username} from ${project.name}.`,
+    );
+    if (removed) picks.forget(project.id);
   }
 
   return (
-    <>
+    <form className="stack stack--tight" data-dirty={dirty} data-saving={busy} onSubmit={(e) => void save(e)}>
       {error && (
         <p className="alert alert--error" role="alert">
           {error}
         </p>
       )}
       {user.projects.length > 0 && (
-        <ul className="link-list" aria-label={`Projects of ${user.username}`}>
+        <ul className="link-list link-list--columns" aria-label={`Projects of ${user.username}`}>
           {user.projects.map((p) => (
             <li key={p.id}>
               <Link to={`/projects/${p.id}`}>{p.name}</Link>
-              <RoleSelect label={`Role in ${p.name}`} value={picks.roleOf(p.id, p.role)} readOnly={readOnly} disabled={busy} onPick={(role) => picks.pick(p.id, role)} />
+              {readOnly ? (
+                <span>
+                  {ROLE_LABEL[p.role]} <span className="muted">(Viewer account)</span>
+                </span>
+              ) : (
+                <select className="input-inline" aria-label={`Role in ${p.name}`} value={picks.roleOf(p.id, p.role)} disabled={busy} onChange={(e) => picks.pick(p.id, e.target.value as ProjectRole)}>
+                  {roleOptions}
+                </select>
+              )}
               <ConfirmButton
                 label="Remove"
                 ariaLabel={`Remove from ${p.name}`}
@@ -299,25 +318,29 @@ function UserProjects({ user, busy, run, onSaved }: UserProjectsProps) {
           ))}
         </ul>
       )}
-      {!readOnly && user.projects.length > 0 && <SaveRoles count={picks.changed.length} busy={busy} onSave={saveRoles} />}
-      {/* Always there: a form that shows up later makes the drawer think something was changed. */}
-      <form className="stack stack--tight" onSubmit={add}>
-        <SelectField label="Add to a project" name="project" required defaultValue="" data-no-dirty="" key={user.projects.length}>
-          <option value="">Choose a project</option>
-          {others.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </SelectField>
-        <NewRoleField label="Role in it" data-no-dirty="" readOnly={readOnly} />
+      {others.length > 0 && (
+        <>
+          <SelectField label="Add to a project" value={added?.id ?? ""} disabled={busy} onChange={(e) => setNewId(e.target.value)}>
+            <option value="">Choose a project</option>
+            {others.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </SelectField>
+          <ProjectRoleField key={addedCount} label="Role in it" readOnly={readOnly} />
+        </>
+      )}
+      {all !== null && others.length === 0 && <p className="muted">{all.length === 0 ? "There are no projects yet." : `${user.username} is already a member of every project.`}</p>}
+      {(others.length > 0 || (!readOnly && user.projects.length > 0)) && (
         <div className="actions">
-          <button type="submit" className="btn btn--secondary" disabled={busy || others.length === 0}>
-            Add to project
+          {/* Keeps the focus once everything is saved, so it is never `disabled`. */}
+          <button type="submit" className="btn btn--primary" aria-disabled={busy || !dirty}>
+            Save
           </button>
         </div>
-      </form>
-    </>
+      )}
+    </form>
   );
 }
 
@@ -401,7 +424,7 @@ function ManageUser({ user, onSaved }: { user: User; onSaved: (u: User, msg: str
                   <form className="stack stack--tight" onSubmit={resetPassword}>
                     <TextField label="New password" name="password" type="password" required minLength={12} hint="At least 12 characters. Signs them out everywhere. They choose their own at the next sign-in." autoComplete="new-password" />
                     <div className="actions">
-                      <button type="submit" className="btn btn--secondary" disabled={busy}>
+                      <button type="submit" className="btn btn--primary" disabled={busy}>
                         Reset password
                       </button>
                     </div>

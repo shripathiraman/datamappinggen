@@ -1,4 +1,4 @@
-import { expect, request, type Page } from "@playwright/test";
+import { expect, request, type Locator, type Page } from "@playwright/test";
 
 export const ADMIN = {
   username: process.env.ADMIN_USERNAME ?? "admin",
@@ -282,4 +282,27 @@ export function keyRoutes(ids: SeededIds): string[] {
     "/users",
     "/account",
   ];
+}
+
+/** Adds someone to the project whose page is open. */
+export async function addMember(page: Page, person: string, role = "Editor") {
+  await page.getByRole("button", { name: "Add member" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add member" });
+  await drawer.getByLabel("Person").selectOption({ label: person });
+  await drawer.getByLabel("Role in this project").selectOption({ label: role });
+  await drawer.getByRole("button", { name: "Add member" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.getByText(`${person} is now ${role} of this project.`)).toBeInViewport();
+}
+
+/** Opens a member's drawer on the open project page. */
+export async function editMember(page: Page, person: string): Promise<Locator> {
+  await page.getByRole("button", { name: `Edit ${person}`, exact: true }).click();
+  return page.getByRole("dialog", { name: `Edit ${person}` });
+}
+
+export async function changeMemberRole(page: Page, person: string, role: string) {
+  const drawer = await editMember(page, person);
+  await drawer.getByLabel("Role in this project").selectOption({ label: role });
+  await drawer.getByRole("button", { name: "Save role" }).click();
 }

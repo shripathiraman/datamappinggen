@@ -1,4 +1,4 @@
-import { Download, Plus } from "lucide-react";
+import { Download, Plus, UserPlus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, errorText } from "../api/client";
@@ -30,7 +30,9 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   const [flows, setFlows] = useState<FlowSummary[] | null>(null);
   const [templates, setTemplates] = useState<FlowTemplate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<"flow" | "rule" | "member" | null>(null);
+  // Only its own drawer: another one may be open by the time that something is saved.
+  const closed = (drawer: typeof creating) => setCreating((c) => (c === drawer ? null : c));
   const navigate = useNavigate();
   // Arrived from "Add project": say so once, then forget it.
   const { state } = useLocation() as { state: { created?: boolean } | null };
@@ -95,7 +97,19 @@ function ProjectDetail({ projectId }: { projectId: string }) {
               Export .xlsx
             </a>
             {canWrite && (
-              <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+              <button type="button" className="btn btn--secondary" onClick={() => setCreating("rule")}>
+                <Plus aria-hidden size={18} />
+                New rule
+              </button>
+            )}
+            {project.can_manage && (
+              <button type="button" className="btn btn--secondary" onClick={() => setCreating("member")}>
+                <UserPlus aria-hidden size={18} />
+                Add member
+              </button>
+            )}
+            {canWrite && (
+              <button type="button" className="btn btn--primary" onClick={() => setCreating("flow")}>
                 <Plus aria-hidden size={18} />
                 New flow
               </button>
@@ -155,10 +169,10 @@ function ProjectDetail({ projectId }: { projectId: string }) {
         </section>
       )}
 
-      {project && <RulesLibrary projectId={projectId} canWrite={canWrite} />}
-      {project && <ProjectMembers project={project} onMyRoleChanged={reloadProject} />}
+      {project && <RulesLibrary projectId={projectId} canWrite={canWrite} adding={creating === "rule"} onAddClosed={() => closed("rule")} />}
+      {project && <ProjectMembers project={project} onMyRoleChanged={reloadProject} adding={creating === "member"} onAddClosed={() => closed("member")} />}
 
-      <Dialog open={creating} variant="drawer" title="New flow" onClose={() => setCreating(false)}>
+      <Dialog open={creating === "flow"} variant="drawer" title="New flow" onClose={() => setCreating(null)}>
         {templates && <NewFlowForm projectId={projectId} templates={templates} onDone={(f) => navigate(flowUrl(f.id), { state: { created: true } })} />}
       </Dialog>
     </div>
