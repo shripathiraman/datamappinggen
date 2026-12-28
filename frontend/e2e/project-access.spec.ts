@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, addProject, apiCall, createUser, settleAnimations, signIn, signOut, unique } from "./helpers";
+import { ADMIN, addMember, addProject, apiCall, changeMemberRole, createUser, editMember, settleAnimations, signIn, signOut, unique } from "./helpers";
 
 const PASSWORD = "member-password-1";
 
@@ -29,9 +29,7 @@ test("US-903: people see only their own projects and systems, by role", async ({
 
   // The admin adds them as a Viewer of one project.
   await page.goto(`/projects/${project.id}`);
-  await members(page).getByLabel("Add a person").selectOption({ label: person });
-  await members(page).getByLabel("Role", { exact: true }).selectOption({ label: "Viewer" });
-  await members(page).getByRole("button", { name: "Add member" }).click();
+  await addMember(page, person, "Viewer");
   await expect(members(page).getByRole("status")).toHaveText(`${person} is now Viewer of this project.`);
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -51,7 +49,7 @@ test("US-903: people see only their own projects and systems, by role", async ({
   await expect(members(page).getByRole("row", { name: new RegExp(`Mia Member ${person} Viewer`) })).toBeVisible();
   await expect(members(page).getByRole("button")).toHaveCount(0);
   await expect(members(page).getByRole("combobox")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New flow" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(New flow|New rule|Add member)$/ })).toHaveCount(0);
   // Nothing they may add a system to yet.
   await page.goto("/systems");
   await page.getByRole("button", { name: "Add system" }).click();
@@ -62,9 +60,8 @@ test("US-903: people see only their own projects and systems, by role", async ({
   // As an Editor they can add flows and systems.
   await signIn(page, ADMIN.username, ADMIN.password);
   await page.goto(`/projects/${project.id}`);
-  await members(page).getByLabel(`Role of ${person}`).selectOption({ label: "Editor" });
-  await members(page).getByRole("button", { name: "Save roles" }).click();
-  await expect(members(page).getByRole("status")).toHaveText("Saved the role.");
+  await changeMemberRole(page, person, "Editor");
+  await expect(members(page).getByRole("status")).toHaveText(`${person} is now Editor of this project.`);
   await signOut(page);
   await signIn(page, person, PASSWORD);
   await page.goto(`/projects/${project.id}`);
@@ -87,43 +84,48 @@ test("US-903: an Owner manages the members, and can't leave the project without 
   const [owner, helper] = [unique("owner"), unique("helper")];
   await createUser(page, { username: owner, name: "Olu Owner", password: PASSWORD, role: "Editor", allProjects: false });
   await createUser(page, { username: helper, name: "Hal Helper", password: PASSWORD, role: "Editor", allProjects: false });
-  const me = (await apiCall<(Created & { username: string })[]>(page, "GET", "/users")).find((u) => u.username === helper);
   await signOut(page);
   await signIn(page, owner, PASSWORD);
   const name = unique("Owned");
   await addProject(page, { name });
 
-  await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Viewer" });
-  await members(page).getByRole("button", { name: "Save roles" }).click();
-  await expect(members(page).getByRole("alert")).toContainText("Owner");
-  // Refused, so it stays picked until they choose again.
-  await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Owner" });
+  // Refused: the drawer stays open and says why. Closing asks, as the role isn't saved.
+  await changeMemberRole(page, owner, "Viewer");
+  let drawer = page.getByRole("dialog", { name: `Edit ${owner}` });
+  await expect(drawer.getByRole("alert")).toContainText("Owner");
+  await expect(drawer.getByRole("link")).toHaveCount(0); // the Users page is for admins
+  await page.keyboard.press("Escape");
+  await drawer.getByRole("button", { name: "Discard changes" }).click();
+  await expect(members(page).getByRole("row", { name: new RegExp(owner) })).toContainText("Owner");
 
-  await members(page).getByLabel("Add a person").selectOption({ label: helper });
-  await members(page).getByRole("button", { name: "Add member" }).click();
-  await expect(members(page).getByLabel(`Role of ${helper}`)).toHaveValue("editor");
-  await members(page).getByRole("button", { name: `Remove ${helper}` }).click();
-  await members(page).getByRole("button", { name: "Yes, remove" }).click();
+  await addMember(page, helper);
+  drawer = await editMember(page, helper);
+  await expect(drawer.getByRole("alert")).toHaveCount(0);
+  await expect(drawer.getByLabel("Role in this project")).toHaveValue("editor");
+  await expect(drawer.getByRole("button", { name: "Save role" })).toBeDisabled(); // nothing changed yet
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await drawer.getByRole("button", { name: "Remove from project" }).click();
+  await drawer.getByRole("button", { name: "Yes, remove" }).click();
+  await expect(drawer).toBeHidden();
   await expect(members(page).getByRole("status")).toHaveText(`Removed ${helper} from this project.`);
 
   // Handing over: once someone else owns it, stepping down takes the buttons away at once.
-  await members(page).getByLabel("Add a person").selectOption(me!.id);
-  await members(page).getByLabel("Role", { exact: true }).selectOption({ label: "Owner" });
-  await members(page).getByRole("button", { name: "Add member" }).click();
-  await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Viewer" });
-  await members(page).getByRole("button", { name: "Save roles" }).click();
-  await expect(members(page).getByRole("combobox")).toHaveCount(0);
+  await addMember(page, helper, "Owner");
+  await changeMemberRole(page, owner, "Viewer");
+  await expect(members(page).getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add member" })).toHaveCount(0);
   await signOut(page);
 
   // The new Owner may remove themselves only when another Owner is left.
   await signIn(page, helper, PASSWORD);
   await page.goto("/projects");
   await page.getByRole("link", { name, exact: true }).click();
-  await members(page).getByLabel(`Role of ${owner}`).selectOption({ label: "Owner" });
-  await members(page).getByRole("button", { name: "Save roles" }).click();
-  await expect(members(page).getByRole("status")).toHaveText("Saved the role.");
-  await members(page).getByRole("button", { name: `Remove ${helper}` }).click();
-  await members(page).getByRole("button", { name: "Yes, remove" }).click();
+  await changeMemberRole(page, owner, "Owner");
+  await expect(members(page).getByRole("status")).toHaveText(`${owner} is now Owner of this project.`);
+  drawer = await editMember(page, helper);
+  await drawer.getByRole("button", { name: "Remove from project" }).click();
+  await drawer.getByRole("button", { name: "Yes, remove" }).click();
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByText(name)).toHaveCount(0);
 });
@@ -184,7 +186,7 @@ test('US-903: an admin gives and takes away "All projects"', async ({ page }) =>
 
 test("US-906: an admin sees and corrects someone's projects on the Users page", async ({ page }) => {
   const person = unique("scoped");
-  const [first, second] = [unique("Alpha"), unique("Beta")];
+  const [first, second] = [unique("Alpha with a much longer name"), unique("Beta")];
   await createUser(page, { username: person, name: "Sam Scoped", password: PASSWORD, role: "Editor", allProjects: false });
   await createUser(page, { username: `${person}-2`, name: "Nia Next", password: PASSWORD, role: "Editor", allProjects: false }); // next in the list
   await apiCall(page, "POST", "/projects", { name: first });
@@ -198,24 +200,34 @@ test("US-906: an admin sees and corrects someone's projects on the Users page", 
   await page.getByRole("button", { name: `Manage ${person}`, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: `Manage ${person}`, exact: true });
   await dialog.getByRole("tab", { name: "Projects" }).click();
-  for (const name of [second, first]) {
-    await dialog.getByLabel("Add to a project").selectOption({ label: name });
-    await dialog.getByRole("button", { name: "Add to project" }).click();
-    await expect(dialog.getByLabel(`Role in ${name}`)).toHaveValue("editor");
-  }
-  await expect(dialog.getByRole("list", { name: `Projects of ${person}` }).getByRole("link")).toHaveText([first, second]);
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await dialog.getByLabel("Add to a project").selectOption({ label: second });
+  await save.click();
+  await expect(dialog.getByLabel(`Role in ${second}`)).toHaveValue("editor");
+  // A changed role and a new project go in one Save.
   await dialog.getByLabel(`Role in ${second}`).selectOption({ label: "Owner" });
-  await dialog.getByRole("button", { name: "Save roles" }).click();
-  await expect(page.getByText(`Saved the project role of ${person}.`)).toBeVisible();
+  await dialog.getByLabel("Add to a project").selectOption({ label: first });
+  await save.click();
+  await expect(page.getByText(`Saved 2 project roles of ${person}.`)).toBeVisible();
+  await expect(dialog.getByLabel(`Role in ${first}`)).toHaveValue("editor");
+  await expect(dialog.getByLabel("Add to a project")).toHaveValue("");
+  await expect(dialog.getByRole("list", { name: `Projects of ${person}` }).getByRole("link")).toHaveText([first, second]);
+  // The roles line up under each other, whatever the length of the project's name.
+  const boxes = await Promise.all([first, second].map((n) => dialog.getByLabel(`Role in ${n}`).boundingBox()));
+  expect(boxes[0]!.x).toBe(boxes[1]!.x);
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await dialog.getByRole("button", { name: `Remove from ${first}` }).click();
   await dialog.getByRole("button", { name: "Yes, remove" }).click();
   await expect(dialog.getByLabel(`Role in ${first}`)).toHaveCount(0);
+  // Added and removed again: it isn't chosen by itself.
+  await expect(dialog.getByLabel("Add to a project")).toHaveValue("");
+  await expect(save).toBeDisabled();
   // A choice that wasn't added doesn't move to the next person.
   await dialog.getByLabel("Add to a project").selectOption({ label: first });
   await dialog.getByLabel("Role in it").selectOption({ label: "Owner" });
   await page.getByRole("button", { name: "Next record" }).click();
+  await dialog.getByRole("button", { name: "Discard & continue" }).click();
   const next = page.getByRole("dialog");
   await expect(next).toHaveAccessibleName(`Manage ${person}-2`);
   await next.getByRole("tab", { name: "Projects" }).click();
@@ -248,22 +260,39 @@ test("BUG-232: a Viewer account can only be a Viewer of a project", async ({ pag
 
   // The project page: the choice of roles follows the person.
   await page.goto(`/projects/${project.id}`);
-  const role = members(page).getByLabel("Role", { exact: true });
+  await page.getByRole("button", { name: "Add member" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add member" });
+  const role = drawer.getByLabel("Role in this project");
   await expect(role).toHaveValue("editor");
-  await members(page).getByLabel("Add a person").selectOption({ label: viewer });
+  await drawer.getByLabel("Person").selectOption({ label: viewer });
   await expect(role.getByRole("option")).toHaveText(["Viewer"]);
   await expect(role).toHaveAccessibleDescription("This is a Viewer account, so it can only be a Viewer of a project.");
-  await members(page).getByLabel("Add a person").selectOption({ label: editor });
+  await drawer.getByLabel("Person").selectOption({ label: editor });
   await expect(role.getByRole("option")).toHaveText(["Viewer", "Editor", "Owner"]);
   await expect(role).toHaveValue("editor");
-  await members(page).getByLabel("Add a person").selectOption({ label: viewer });
-  await members(page).getByRole("button", { name: "Add member" }).click();
+  await settleAnimations(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await drawer.getByLabel("Person").selectOption({ label: viewer });
+  await drawer.getByRole("button", { name: "Add member" }).click();
   await expect(members(page).getByRole("status")).toHaveText(`${viewer} is now Viewer of this project.`);
   await expect(members(page).getByRole("row", { name: new RegExp(viewer) })).toContainText("Viewer (Viewer account)");
-  await expect(members(page).getByLabel(`Role of ${viewer}`)).toHaveCount(0);
   // The form is ready for the next person.
-  await expect(members(page).getByLabel("Add a person")).toHaveValue("");
+  await page.getByRole("button", { name: "Add member" }).click();
+  await expect(drawer.getByLabel("Person")).toHaveValue("");
   await expect(role).toHaveValue("editor");
+  await page.keyboard.press("Escape");
+  // No other role to save for them. An admin goes on to their account from here.
+  const edit = await editMember(page, viewer);
+  await expect(edit.getByRole("button", { name: "Save role" })).toHaveCount(0);
+  await expect(edit).toContainText("Rea Reader Active");
+  const opened = page.waitForEvent("popup");
+  await edit.getByRole("link", { name: /Manage or deactivate this account on the Users page/ }).click();
+  await expect((await opened).getByRole("dialog", { name: `Manage ${viewer}` })).toBeVisible();
+  const { user_id } = (await apiCall<{ username: string; user_id: string }[]>(page, "GET", `/projects/${project.id}/members`)).find((m) => m.username === viewer)!;
+  await apiCall(page, "PATCH", `/users/${user_id}`, { is_active: false });
+  await page.goto(`/projects/${project.id}`);
+  await expect(await editMember(page, viewer)).toContainText("Rea Reader Deactivated");
+  await apiCall(page, "PATCH", `/users/${user_id}`, { is_active: true });
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
@@ -275,8 +304,8 @@ test("BUG-232: a Viewer account can only be a Viewer of a project", async ({ pag
   await expect(dialog.getByRole("list", { name: `Projects of ${viewer}` })).toContainText("Viewer (Viewer account)");
   await expect(dialog.getByLabel("Role in it").getByRole("option")).toHaveText(["Viewer"]);
   await dialog.getByLabel("Add to a project").selectOption({ label: second });
-  await dialog.getByRole("button", { name: "Add to project" }).click();
-  await expect(page.getByText(`${viewer} is now Viewer of ${second}.`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(`Saved the project role of ${viewer}.`)).toBeVisible();
   await page.keyboard.press("Escape");
 
   // An Editor account that becomes a Viewer: the admin is told what it costs first.
@@ -289,7 +318,7 @@ test("BUG-232: a Viewer account can only be a Viewer of a project", async ({ pag
   ] as const) {
     await dialog.getByRole("tab", { name: "Projects" }).click();
     await dialog.getByLabel("Add to a project").selectOption({ label: name });
-    await dialog.getByRole("button", { name: "Add to project" }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByLabel(`Role in ${name}`)).toHaveValue("editor");
     await dialog.getByRole("tab", { name: "Account" }).click();
     await dialog.getByRole("radio", { name: /^Viewer/ }).check();
@@ -312,6 +341,15 @@ test("US-903: load errors are shown where they happen", async ({ page }) => {
   await refuse(page, `**/api/projects/${project.id}/members`, "Members are down");
   await page.goto(`/projects/${project.id}`);
   await expect(members(page).getByRole("alert")).toHaveText("Members are down");
+  await page.getByRole("button", { name: "Add member" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Members are down");
+  await page.unrouteAll();
+  // The list of people failed: that is no problem of the Edit drawer.
+  await refuse(page, "**/api/questions/owners", "People are down");
+  await page.goto(`/projects/${project.id}`);
+  await expect(members(page).getByRole("alert")).toHaveText("People are down");
+  await expect((await editMember(page, ADMIN.username)).getByRole("alert")).toHaveCount(0);
+  await page.unrouteAll();
 
   await refuse(page, "**/api/projects", "Projects are down");
   await page.goto(`/systems/${system.id}`);
@@ -321,6 +359,42 @@ test("US-903: load errors are shown where they happen", async ({ page }) => {
   await page.getByRole("button", { name: "Add system" }).click();
   await expect(page.getByRole("dialog", { name: "Add system" }).getByRole("alert")).toHaveText("Projects are down");
 
+  await page.unrouteAll();
+
+  // What a drawer couldn't do is said in it, and is gone the next time.
+  await page.goto(`/projects/${project.id}`);
+  await page.getByRole("button", { name: "New flow" }).click();
+  await page.keyboard.press("Escape");
+  await refuse(page, `**/api/projects/${project.id}/members/*`, "Members are down");
+  await changeMemberRole(page, ADMIN.username, "Editor");
+  const drawer = page.getByRole("dialog", { name: `Edit ${ADMIN.username}` });
+  await expect(drawer.getByRole("alert")).toHaveText("Members are down");
+  await page.keyboard.press("Escape");
+  await drawer.getByRole("button", { name: "Discard changes" }).click();
+  await editMember(page, ADMIN.username);
+  await expect(drawer.getByRole("alert")).toHaveCount(0);
+  await page.unrouteAll();
+  await refuse(page, "**/api/users", "Users are down");
+  await page.goto("/users");
+  await expect(page.getByRole("alert")).toHaveText("Users are down");
+  await page.unrouteAll();
+
+  // Nothing left to choose is said, on both screens.
+  const only = await apiCall<{ user_id: string }[]>(page, "GET", `/projects/${project.id}/members`);
+  await page.route("**/api/questions/owners", (route) => route.fulfill({ json: [{ id: only[0]!.user_id, username: ADMIN.username, read_only: false }] }));
+  await page.goto(`/projects/${project.id}`);
+  await page.getByRole("button", { name: "Add member" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Everyone is already a member of this project.");
+  await page.route("**/api/projects", (route) => route.fulfill({ json: [] }));
+  await page.goto(`/users?user=${only[0]!.user_id}`);
+  await page.getByRole("tab", { name: "Projects" }).click();
+  await expect(page.getByRole("dialog")).toContainText("There are no projects yet.");
+  const mine = await apiCall<{ projects: Created[] }>(page, "GET", `/users/${only[0]!.user_id}`);
+  await page.unroute("**/api/projects");
+  await page.route("**/api/projects", (route) => route.fulfill({ json: mine.projects }));
+  await page.goto(`/users?user=${only[0]!.user_id}`);
+  await page.getByRole("tab", { name: "Projects" }).click();
+  await expect(page.getByRole("dialog")).toContainText(`${ADMIN.username} is already a member of every project.`);
   await page.unrouteAll();
 
   // Nobody but admins: the creator was removed.

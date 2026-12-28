@@ -364,6 +364,7 @@ As a **user**, I want to change my own password so that nobody else, including t
 Issue [#314](https://github.com/shripathiraman/datamappinggen/issues/314), milestone MVP3.
 As a **project owner**, I want to choose who can see and edit my project so that people only reach the projects they work on.
 - Given I create a project, then I am its Owner; an Owner or an admin adds, changes and removes members, and the last Owner stays unless an admin removes them. [API][UI]
+- Given I manage the members, then **Add member** in the page's header and **Edit** beside a member open the right detail drawer. It holds their role and Remove; an admin also gets a link to the account on the Users page, the only place to deactivate it. [UI]
 - Given an account whose role is Viewer, then it can only be a Viewer of a project. An account that becomes a Viewer becomes one in all its projects, and the admin is told so first. (BUG-232) [API][UI]
 - Given I am not a member of a project, then anything in it answers 404, and its names and counts appear nowhere. [API][UI]
 - Given I am a Viewer in a project, when I try to change anything in it, then I get 403 and the edit controls are hidden. [API][UI]
@@ -376,7 +377,7 @@ Issue [#315](https://github.com/shripathiraman/datamappinggen/issues/315), miles
 As an **admin**, I want to see which projects each user can reach so that I can check and correct access in one place.
 - Given I am an admin, when I open the Users page, then each user shows how many projects they belong to, or "All projects". [API][UI]
 - Given I open a user, then I see their projects, linked, with their role in each, and can add them to a project, change their role or remove them. [API][UI]
-- Given I open the Projects tab and pick other roles, then one Save saves them all, and a refused one is named and stays picked. Removing someone, changing access to all projects and deactivating ask me to confirm first. (BUG-233) [UI]
+- Given I open the Projects tab, pick other roles and choose a new project, then one Save saves it all, and a refused one is named and stays picked. Removing someone, changing access to all projects and deactivating ask me to confirm first. (BUG-233) [UI]
 - Given I am not an admin, then the API answers 403. [API]
 
 ### US-904 Import laptop data into the shared server — P1

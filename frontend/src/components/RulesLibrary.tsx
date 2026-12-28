@@ -1,5 +1,4 @@
-import { Plus } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, errorText } from "../api/client";
 import { TRANSFORM_TYPES, type TransformType } from "../api/mappings";
 import { REUSABLE_TYPES, rulesApi, type LookupSpec, type Rule } from "../api/rules";
@@ -12,38 +11,48 @@ import { DatasetPicker, type PickedDataset } from "./NodeEditor";
 
 const TYPES = TRANSFORM_TYPES.filter((t) => REUSABLE_TYPES.has(t.value) || t.value === "lookup");
 
+interface Props {
+  projectId: string;
+  canWrite: boolean;
+  /** The "New rule" button is in the page's header. */
+  adding: boolean;
+  onAddClosed: () => void;
+}
+
 /** US-1701: the project's reusable rules. */
-export function RulesLibrary({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
+export function RulesLibrary({ projectId, canWrite, adding, onAddClosed }: Props) {
   const [rules, setRules] = useState<Rule[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  /** The rule being edited, "new", or null when the drawer is closed. */
-  const [editing, setEditing] = useState<Rule | "new" | null>(null);
+  const [rule, setRule] = useState<Rule | null>(null);
 
   const load = useCallback(() => rulesApi.list(projectId).then(setRules, (e) => setError(errorText(e))), [projectId]);
   useEffect(() => void load(), [load]);
 
+  // The button that adds a rule is at the top of the page, so show what it did.
+  const status = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (notice) status.current?.scrollIntoView({ block: "nearest" });
+  }, [notice]);
+
+  function close() {
+    setRule(null);
+    onAddClosed();
+  }
+
   function done(message: string) {
-    setEditing(null);
+    close();
     setNotice(message);
     void load();
   }
 
-  const rule = editing === "new" ? null : editing;
+  const open = adding || rule !== null;
   return (
     <section aria-labelledby="rules-heading" className="stack stack--tight">
-      <div className="section-head">
-        <h2 id="rules-heading" className="section-title">
-          Rules Library
-        </h2>
-        {canWrite && (
-          <button type="button" className="btn btn--secondary btn--sm" onClick={() => setEditing("new")}>
-            <Plus aria-hidden size={16} />
-            New rule
-          </button>
-        )}
-      </div>
-      <div role="status" aria-live="polite">
+      <h2 id="rules-heading" className="section-title">
+        Rules Library
+      </h2>
+      <div role="status" aria-live="polite" ref={status}>
         {notice && <p className="alert alert--ok">{notice}</p>}
       </div>
       {error && (
@@ -83,7 +92,7 @@ export function RulesLibrary({ projectId, canWrite }: { projectId: string; canWr
                   </td>
                   {canWrite && (
                     <td className="table__action">
-                      <button type="button" className="btn btn--secondary btn--sm" aria-label={`Edit ${r.name}`} onClick={() => setEditing(r)}>
+                      <button type="button" className="btn btn--secondary btn--sm" aria-label={`Edit ${r.name}`} onClick={() => setRule(r)}>
                         Edit
                       </button>
                     </td>
@@ -94,8 +103,8 @@ export function RulesLibrary({ projectId, canWrite }: { projectId: string; canWr
           </table>
         </div>
       )}
-      <Dialog open={editing !== null} variant="drawer" title={rule ? rule.name : "New rule"} onClose={() => setEditing(null)}>
-        {editing && (
+      <Dialog open={open} variant="drawer" title={rule ? rule.name : "New rule"} onClose={close}>
+        {open && (
           <div className="stack">
             {rule && <AuditStamp audit={rule.audit} />}
             <RuleForm projectId={projectId} rule={rule} onDone={(r) => done(`Saved ${r.name}.`)} />
@@ -152,7 +161,7 @@ function RuleForm({ projectId, rule, onDone }: { projectId: string; rule: Rule |
   }
 
   return (
-    <form className="stack" onSubmit={submit}>
+    <form className="stack" data-saving={busy} onSubmit={submit}>
       <TextField label="Name" name="name" required maxLength={128} defaultValue={rule?.name} hint="Unique within this project. Not case-sensitive." autoComplete="off" />
       {rule ? (
         <p className="muted">Type: {TYPES.find((t) => t.value === rule.transform_type)?.label}. It can't change after the rule is made.</p>

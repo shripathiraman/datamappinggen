@@ -102,7 +102,7 @@ export function NodeConnections({ flow, node, calls, focus }: { flow: Flow; node
           </SelectField>
           <TextField label="Branch label (optional)" data-no-dirty="" value={label} onChange={(ev) => setLabel(ev.target.value)} placeholder="e.g. primary, fallback" maxLength={128} autoComplete="off" />
           <div className="actions">
-            <button type="submit" className="btn btn--secondary btn--sm" disabled={locked || !picked}>
+            <button type="submit" className="btn btn--primary btn--sm" disabled={locked || !picked}>
               Connect
             </button>
           </div>
@@ -187,7 +187,7 @@ function ConnectionRow({
       >
         <TextField label="Branch label" aria-label={`Branch label for ${name}`} data-no-dirty="" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. primary, fallback" maxLength={128} autoComplete="off" />
         {dirty && (
-          <button type="submit" className="btn btn--secondary btn--sm" disabled={locked}>
+          <button type="submit" className="btn btn--primary btn--sm" disabled={locked}>
             Save label
           </button>
         )}

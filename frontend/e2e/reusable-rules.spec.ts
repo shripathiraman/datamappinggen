@@ -47,7 +47,7 @@ test("US-1701: the Rules Library creates, edits with a confirm, and blocks delet
   await expect(library.getByText("No reusable rules yet.")).toBeVisible();
 
   // AC1: create; a taken name is explained.
-  await library.getByRole("button", { name: "New rule" }).click();
+  await page.getByRole("button", { name: "New rule" }).click();
   let dialog = page.getByRole("dialog", { name: "New rule" });
   await expect(dialog.getByLabel("Type").getByRole("option")).toHaveText(["Concat", "Lookup", "Constant", "Expression"]);
   await dialog.getByLabel("Name").fill("Loaded by");
@@ -56,7 +56,7 @@ test("US-1701: the Rules Library creates, edits with a confirm, and blocks delet
   await dialog.getByRole("button", { name: "Save rule" }).click();
   await expect(library.getByText("Saved Loaded by.")).toBeVisible();
   await expect(library.getByRole("row", { name: /Loaded by Constant 'ETL' 0 mappings/ })).toBeVisible();
-  await library.getByRole("button", { name: "New rule" }).click();
+  await page.getByRole("button", { name: "New rule" }).click();
   await dialog.getByLabel("Name").fill("LOADED BY");
   await dialog.getByLabel("Rule", { exact: true }).fill("x");
   await dialog.getByRole("button", { name: "Save rule" }).click();
@@ -295,7 +295,7 @@ test("US-1702: a lookup is made in the Rules Library and edited with a confirm",
   const empty = await dataset(unique("Empty"));
   await page.goto(`/projects/${s.projectId}`);
   const library = page.getByRole("region", { name: "Rules Library" });
-  await library.getByRole("button", { name: "New rule" }).click();
+  await page.getByRole("button", { name: "New rule" }).click();
   let dialog = page.getByRole("dialog", { name: "New rule" });
   await dialog.getByLabel("Name", { exact: true }).fill("Country name");
   await dialog.getByLabel("Type").selectOption("lookup");

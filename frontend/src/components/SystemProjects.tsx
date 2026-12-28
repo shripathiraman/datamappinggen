@@ -95,7 +95,7 @@ export function SystemProjects({ system, onChanged }: { system: System; onChange
               </option>
             ))}
           </SelectField>
-          <button type="submit" className="btn btn--secondary" disabled={busy}>
+          <button type="submit" className="btn btn--primary" disabled={busy}>
             Share
           </button>
         </form>

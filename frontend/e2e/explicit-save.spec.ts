@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { ADMIN, apiCall, createUser, editRow, seedKeyPages, settleAnimations, signIn, signOut, unique } from "./helpers";
+import { ADMIN, apiCall, createUser, editRow, seedKeyPages, settleAnimations, signIn, unique } from "./helpers";
 
 // BUG-233: nothing is saved without a Save click, and what takes effect at once asks first.
 
@@ -41,7 +41,7 @@ test("BUG-233: a user's project roles wait for one Save, and access changes ask 
   await page.getByRole("button", { name: `Manage ${person}` }).click();
   const dialog = page.getByRole("dialog", { name: `Manage ${person}` });
   const [first, second] = names.map((n) => dialog.getByLabel(`Role in ${n}`, { exact: true })) as [Locator, Locator];
-  const save = dialog.getByRole("button", { name: "Save roles" });
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
   const keepEditing = dialog.getByRole("button", { name: "Keep editing" });
   const tab = (name: string) => dialog.getByRole("tab", { name }).click();
   const writes = recordWrites(page);
@@ -140,11 +140,13 @@ test("BUG-233: a user's project roles wait for one Save, and access changes ask 
   await expect(second).toHaveValue("viewer");
   await expect(save).toBeDisabled();
 
-  // A role picked for a project that they are then removed from is dropped with it.
+  // A role picked for a project that they are then removed from is dropped with it. A choice for a new one stays.
   await first.selectOption({ label: "Owner" });
+  await dialog.getByLabel("Role in it").selectOption({ label: "Owner" });
   await dialog.getByRole("button", { name: `Remove from ${names[0]}` }).click();
   await dialog.getByRole("button", { name: "Yes, remove" }).click();
   await expect(first).toHaveCount(0);
+  await expect(dialog.getByLabel("Role in it")).toHaveValue("owner");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });
@@ -160,37 +162,6 @@ test("BUG-233: Escape clears a search in a drawer before it closes the drawer", 
   await expect(search).toHaveValue("");
   await search.press("Escape");
   await expect(drawer).toBeHidden();
-});
-
-test("BUG-233: the last Owner hands over and steps down with one Save", async ({ page }) => {
-  const [owner, helper, third] = [unique("a-owner"), unique("b-helper"), unique("c-third")];
-  for (const username of [owner, helper, third]) await createUser(page, { username, name: username, password: PASSWORD, role: "Editor", allProjects: false });
-  const users = await apiCall<(Created & { username: string })[]>(page, "GET", "/users");
-  const idOf = (name: string) => users.find((u) => u.username === name)!.id;
-  await signOut(page);
-  await signIn(page, owner, PASSWORD);
-  const project = await apiCall<Created>(page, "POST", "/projects", { name: unique("Handover") });
-  for (const name of [helper, third]) await apiCall(page, "PUT", `/projects/${project.id}/members/${idOf(name)}`, { role: "editor" });
-  await page.goto(`/projects/${project.id}`);
-  const members = page.getByRole("region", { name: "Members" });
-  const writes = recordWrites(page);
-  // Saved top to bottom this would be refused: the project would be without an Owner for a moment.
-  await members.getByLabel(`Role of ${owner}`).selectOption({ label: "Editor" });
-  await members.getByLabel(`Role of ${helper}`).selectOption({ label: "Owner" });
-  await members.getByLabel(`Role of ${third}`).selectOption({ label: "Viewer" });
-  const save = members.getByRole("button", { name: "Save roles" });
-
-  // One is refused: my own role waits, as I couldn't try the refused one again.
-  const urlOf = (name: string) => `/api/projects/${project.id}/members/${idOf(name)}`;
-  await page.route(`**${urlOf(helper)}`, (route) => route.fulfill({ status: 500, json: { detail: "Members are down" } }));
-  await save.click();
-  await expect(members.getByRole("alert")).toHaveText(`${helper}: Members are down ${owner}: Not changed, because another role wasn't saved.`);
-  await expect(members.getByRole("status")).toHaveText("Saved the role.");
-  await page.unrouteAll();
-  await save.click();
-  await expect(members.getByRole("status")).toHaveText("Saved 2 roles.");
-  await expect(members.getByRole("combobox")).toHaveCount(0);
-  expect(writes).toEqual([helper, third, helper, owner].map((n) => `PUT ${urlOf(n)}`));
 });
 
 test("BUG-233: a question beside a field is saved as a whole, or not at all", async ({ page }) => {
