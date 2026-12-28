@@ -80,6 +80,7 @@ class QuestionOut(CustomModel):
     answered_by: AuditActor | None
     answered_at: datetime | None
     owner_user: AuditActor | None = None
+    owner_can_answer: bool = True  # BUG-234: False for an owner who can't edit the project
     owner_text: str | None = None
     due_date: date | None = None
     days_open: int = 0

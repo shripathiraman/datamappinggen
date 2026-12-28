@@ -2,11 +2,13 @@
 
 import uuid
 from datetime import UTC, date, datetime
+from typing import Any
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import ColumnElement, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from src.access.models import ProjectMember, ProjectRole, SystemProject
 from src.access.schemas import PersonOut
 from src.access.service import editable
 from src.audit import AuditActor, load_audit_info
@@ -75,11 +77,53 @@ def is_overdue(status: str, due_date: date | None, today: date | None = None) ->
     return due_date < (today or datetime.now(UTC).date())
 
 
-async def list_owner_options(db: AsyncSession) -> list[PersonOut]:
-    """Active user accounts eligible to be assigned as a question owner (US-2103)."""
+def _can_answer(
+    mapping_id: Any = None, flow_id: Any = None, field_id: Any = None, dataset_id: Any = None
+) -> ColumnElement[bool]:
+    """BUG-234: the condition that a ``User`` can answer a question about one of these: they are
+    an admin, or an Editor who has all projects or edits one that it belongs to. Takes ids, or the
+    columns of ``Question`` in a query that reads it."""
+    of_flow = select(Flow.project_id).where(
+        or_(
+            Flow.id == flow_id,
+            Flow.id.in_(
+                select(Mapping.flow_id).where(Mapping.id == mapping_id).correlate(Question)
+            ),
+        )
+    )
+    # A dataset belongs to every project that its system is shared with.
+    of_dataset = (
+        select(SystemProject.project_id)
+        .join(Dataset, Dataset.system_id == SystemProject.system_id)
+        .where(
+            or_(
+                Dataset.id == dataset_id,
+                Dataset.id.in_(
+                    select(Field.dataset_id).where(Field.id == field_id).correlate(Question)
+                ),
+            )
+        )
+    )
+    edits = select(ProjectMember.user_id).where(
+        ProjectMember.role != ProjectRole.VIEWER,
+        or_(
+            ProjectMember.project_id.in_(of_flow.correlate(Question)),
+            ProjectMember.project_id.in_(of_dataset.correlate(Question)),
+        ),
+    )
+    return User.is_active.is_(True) & or_(
+        User.role == Role.ADMIN,
+        (User.role == Role.EDITOR)
+        & or_(User.all_projects.is_(True), User.id.in_(edits.correlate(Question))),
+    )
+
+
+async def list_owner_options(db: AsyncSession, **about: uuid.UUID | None) -> list[PersonOut]:
+    """Active people (US-2103); with an id in ``about``, only those who can answer a question
+    about it (BUG-234)."""
     rows = await db.execute(
         select(User.id, User.username, (User.role == Role.VIEWER).label("read_only"))
-        .where(User.is_active.is_(True))
+        .where(_can_answer(**about) if any(about.values()) else User.is_active.is_(True))
         .order_by(User.username)
     )
     return [PersonOut(id=r.id, username=r.username, read_only=r.read_only) for r in rows]
@@ -284,11 +328,14 @@ async def list_all_questions(
 
 
 async def _resolve_owner(
-    db: AsyncSession, owner_user_id: uuid.UUID | None, owner_text: str | None
+    db: AsyncSession,
+    owner_user_id: uuid.UUID | None,
+    owner_text: str | None,
+    **about: uuid.UUID | None,
 ) -> tuple[uuid.UUID | None, str | None]:
     if owner_user_id is not None:
-        exists = await db.scalar(select(User.id).where(User.id == owner_user_id))
-        if exists is None:
+        able = select(User.id).where(User.id == owner_user_id, _can_answer(**about))
+        if await db.scalar(able) is None:
             raise InvalidQuestionOwner()
         return owner_user_id, None
     return None, _clean(owner_text)
@@ -305,6 +352,16 @@ async def _to_outs(db: AsyncSession, questions: list[Question]) -> list[Question
         if aid is not None
     }
     actors = await _load_actors(db, actor_ids)
+    able = _can_answer(
+        Question.mapping_id, Question.flow_id, Question.field_id, Question.dataset_id
+    )
+    answerable = set(
+        await db.scalars(
+            select(Question.id)
+            .join(User, User.id == Question.owner_user_id)
+            .where(Question.id.in_([q.id for q in questions if q.owner_user_id]), able)
+        )
+    )
     now = datetime.now(UTC)
     today = now.date()
     return [
@@ -325,6 +382,7 @@ async def _to_outs(db: AsyncSession, questions: list[Question]) -> list[Question
             answered_by=actors.get(q.answered_by_id) if q.answered_by_id else None,
             answered_at=q.answered_at,
             owner_user=actors.get(q.owner_user_id) if q.owner_user_id else None,
+            owner_can_answer=q.owner_user_id is None or q.id in answerable,
             owner_text=q.owner_text,
             due_date=q.due_date,
             days_open=compute_days_open(q.asked_at, q.status, q.answered_at, now),
@@ -371,7 +429,15 @@ async def _create_question(
     field_id: uuid.UUID | None = None,
     dataset_id: uuid.UUID | None = None,
 ) -> QuestionOut:
-    owner_user_id, owner_text = await _resolve_owner(db, data.owner_user_id, data.owner_text)
+    owner_user_id, owner_text = await _resolve_owner(
+        db,
+        data.owner_user_id,
+        data.owner_text,
+        mapping_id=mapping_id,
+        flow_id=flow_id,
+        field_id=field_id,
+        dataset_id=dataset_id,
+    )
     question = Question(
         id=uuid.uuid4(),
         target_type=target_type.value,
@@ -664,7 +730,18 @@ async def update_question(
             next_text = None
         elif owner_text_set and _clean(data.owner_text) is not None:
             next_user = None
-        question.owner_user_id, question.owner_text = await _resolve_owner(db, next_user, next_text)
+        # An owner who can no longer answer stays until someone picks another (BUG-234).
+        if next_user is None or next_user != question.owner_user_id:
+            next_user, next_text = await _resolve_owner(
+                db,
+                next_user,
+                next_text,
+                mapping_id=question.mapping_id,
+                flow_id=question.flow_id,
+                field_id=question.field_id,
+                dataset_id=question.dataset_id,
+            )
+        question.owner_user_id, question.owner_text = next_user, next_text
 
     if "due_date" in data.model_fields_set:
         question.due_date = data.due_date

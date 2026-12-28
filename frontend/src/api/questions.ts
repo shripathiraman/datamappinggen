@@ -46,12 +46,18 @@ export interface Question {
   answered_by: AuditActor | null;
   answered_at: string | null;
   owner_user: AuditActor | null;
+  /** BUG-234: false for an owner who can't edit the project. */
+  owner_can_answer: boolean;
   owner_text: string | null;
   due_date: string | null;
   days_open: number;
   overdue: boolean;
   audit: AuditInfo;
 }
+
+/** The owner as lists and details show it. */
+export const questionOwner = (q: Question) =>
+  q.owner_user ? `${q.owner_user.username}${q.owner_can_answer ? "" : " (can't answer)"}` : (q.owner_text ?? "Unassigned");
 
 export interface QuestionCreate {
   text: string;
@@ -158,7 +164,12 @@ export const questionApi = {
       body: typeof body === "string" ? { text: body } : body,
     }),
   listForMapping: (mappingId: string) => api<Question[]>(`/mappings/${mappingId}/questions`),
-  owners: () => api<Person[]>("/questions/owners"),
+  /** Everyone, or with a target only the people who can answer a question about it (BUG-234). */
+  owners: (target?: QuestionTarget) => {
+    if (!target) return api<Person[]>("/questions/owners");
+    const about = target.type === "hop" || target.type === "row" ? `flow_id=${target.flowId}` : `${target.type}_id=${target.id}`;
+    return api<Person[]>(`/questions/owners?${about}`);
+  },
   update: (questionId: string, patch: QuestionUpdate) =>
     api<Question>(`/questions/${questionId}`, { method: "PATCH", body: patch }),
 };

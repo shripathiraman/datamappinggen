@@ -286,7 +286,7 @@ test("US-402 AC1: each mapping picks direct, concat, lookup, constant or express
   await editRow(page, "customer.email");
   await expect(transform(page, "customer.email")).toHaveValue("expression");
 
-  // A server refusal shows on the row, and the grid goes back to what was saved.
+  // A server refusal shows on the row, which keeps what was entered (BUG-234).
   await page.route(/\/mappings$/, (route) => route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "status: a constant mapping needs a rule." }) }));
   await editRow(page, "status");
   await rule(page, "status").fill("'X'");
@@ -294,7 +294,7 @@ test("US-402 AC1: each mapping picks direct, concat, lookup, constant or express
   // US-2003: the message is in the row's side panel; the row's status says the save failed.
   await expect(page.getByRole("complementary", { name: "Edit mapping for status" })).toContainText("status: a constant mapping needs a rule.");
   await expect(grid(page).getByRole("row", { name: /^status/ })).toContainText("Save failed");
-  await expect(rule(page, "status")).toHaveValue("'ACTIVE'");
+  await expect(rule(page, "status")).toHaveValue("'X'");
   await page.unroute(/\/mappings$/);
 
   await settleAnimations(page);

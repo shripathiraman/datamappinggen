@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { errorText } from "../api/client";
-import { QUESTION_STATUS_LABELS, QUESTION_STATUSES, isUnresolved, type Question, type QuestionStatus, type QuestionUpdate } from "../api/questions";
+import { QUESTION_STATUS_LABELS, QUESTION_STATUSES, isUnresolved, questionOwner, type Question, type QuestionStatus, type QuestionUpdate } from "../api/questions";
 import type { AuditActor } from "../api/types";
 
 /** Edits a question on the Questions page and beside what it is about. Nothing is saved before "Save changes" (BUG-233). */
@@ -12,6 +12,10 @@ export function QuestionForm({ question: q, owners, onSave }: { question: Questi
   const [status, setStatus] = useState<QuestionStatus>(q.status);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // The owner stays in the list, also when they can't answer (any more) or the list didn't load.
+  const owner = q.owner_user;
+  const unable = owner !== null && !q.owner_can_answer;
 
   // Only what was changed here is sent, so a colleague's change to the rest stays.
   const patch: QuestionUpdate = {};
@@ -67,6 +71,9 @@ export function QuestionForm({ question: q, owners, onSave }: { question: Questi
             }}
           >
             <option value="">Team / other</option>
+            {owner && !owners.some((o) => o.id === owner.id) && (
+              <option value={owner.id}>{questionOwner(q)}</option>
+            )}
             {owners.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.username}
@@ -84,6 +91,11 @@ export function QuestionForm({ question: q, owners, onSave }: { question: Questi
           />
         </label>
       </div>
+      {unable && ownerUserId === owner.id && (
+        <p className="alert alert--warn">
+          {owner.username} can't answer this question, because they can't edit its project. Choose someone else, or Team / other.
+        </p>
+      )}
       {!ownerUserId && (
         <label className="field">
           <span className="field__label">Owner team or person (optional)</span>

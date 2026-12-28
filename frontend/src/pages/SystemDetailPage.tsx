@@ -9,6 +9,7 @@ import { ConnectionsSection } from "../components/ConnectionsSection";
 import { BackToCatalogue, DeleteSection, KindBadge } from "../components/Catalogue";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
+import { HiddenProjects } from "../components/HiddenProjects";
 import { SystemKindBadge } from "./SystemsPage";
 import { usePageTitle } from "../components/usePageTitle";
 
@@ -223,8 +224,9 @@ function SystemDetail({ systemId }: { systemId: string }) {
         recordKey={selected ? `${selected.id}:${selected.audit.updated_at}` : null}
       >
         {selected &&
-          (canWrite ? (
+          (system?.can_edit ? (
             <div className="stack">
+              <HiddenProjects system={system} />
               <AuditStamp audit={selected.audit} />
               <DatasetForm
                 key={selected.audit.updated_at}

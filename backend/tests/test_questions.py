@@ -3,7 +3,9 @@
 import uuid
 
 from httpx import AsyncClient
+from sqlalchemy import text
 
+from src.database import engine
 from tests.conftest import LoginAs
 from tests.mapping_fixtures import chain, map_both_hops, save
 
@@ -327,6 +329,86 @@ async def test_question_owner_due_date_and_overdue(admin: AsyncClient, login_as:
     # Viewer can read owner options
     viewer = await login_as("viewer")
     assert (await viewer.get("/api/questions/owners")).status_code == 200
+
+
+async def test_only_people_who_can_answer_can_own_a_question(
+    admin: AsyncClient, login_as: LoginAs
+) -> None:
+    """BUG-234: Editors and Owners of its project, Editors with all projects, and admins."""
+
+    async def person(role: str, member: str | None = None, **kwargs: bool) -> tuple[str, str]:
+        me = (await (await login_as(role, **kwargs)).get("/api/auth/me")).json()
+        if member:
+            url = f"/api/projects/{c.flow['project_id']}/members/{me['id']}"
+            assert (await admin.put(url, json={"role": member})).is_success
+        return me["username"], me["id"]
+
+    c = await chain(admin)
+    editor = await person("editor", "editor", all_projects=False)
+    owner = await person("editor", "owner", all_projects=False)
+    anywhere = await person("editor", all_projects=True)
+    outsider = await person("editor", all_projects=False)
+    reader = await person("editor", "viewer", all_projects=False)
+    viewer = await person("viewer", "viewer", all_projects=False)
+    all_viewer = await person("viewer", all_projects=True)
+    me = (await admin.get("/api/auth/me")).json()
+    can = {editor, owner, anywhere, ("admin", me["id"])}
+
+    field_id = c.fields[2]["status"]
+    row = f"/api/flows/{c.flow['id']}/hops/{c.nodes[1]}/{c.nodes[2]}/targets/{field_id}"
+    about = [
+        (row, "mapping", None),
+        (c.hop(0), "flow", c.flow["id"]),
+        (f"/api/flows/{c.flow['id']}", "flow", c.flow["id"]),
+        (f"/api/fields/{field_id}", "field", field_id),
+        (f"/api/datasets/{c.datasets[0]['id']}", "dataset", c.datasets[0]["id"]),
+    ]
+    for url, kind, id_ in about:
+        for _, nobody in (outsider, reader, viewer, all_viewer, ("", str(uuid.uuid4()))):
+            r = await admin.post(f"{url}/questions", json={"text": "Who?", "owner_user_id": nobody})
+            assert r.status_code == 422, (url, r.text)
+            assert "can't answer the question" in r.json()["detail"]
+        # Nothing is saved, not even the row that a question on an unmapped field needs.
+        assert (await admin.get("/api/questions")).json()["questions"] == []
+        assert (await admin.get(c.hop(1))).json()["mappings"] == []
+
+        r = await admin.post(f"{url}/questions", json={"text": "Who?", "owner_user_id": editor[1]})
+        assert r.status_code == 201, r.text
+        q = r.json()
+        assert (q["owner_user"]["username"], q["owner_can_answer"]) == (editor[0], True)
+        params = {f"{kind}_id": id_ or q["mapping_id"]}
+        people = (await admin.get("/api/questions/owners", params=params)).json()
+        assert {(p["username"], p["id"]) for p in people} == can, kind
+        r = await admin.patch(f"/api/questions/{q['id']}", json={"owner_user_id": outsider[1]})
+        assert r.status_code == 422
+        async with engine.begin() as conn:
+            await conn.execute(text("TRUNCATE question, mapping CASCADE"))
+
+
+async def test_an_owner_who_can_no_longer_answer_stays(
+    admin: AsyncClient, login_as: LoginAs
+) -> None:
+    """BUG-234: the question says so, and its other details can still be saved."""
+    c = await chain(admin)
+    me = (await (await login_as("editor", all_projects=False)).get("/api/auth/me")).json()
+    member = f"/api/projects/{c.flow['project_id']}/members/{me['id']}"
+    assert (await admin.put(member, json={"role": "editor"})).is_success
+    r = await admin.post(
+        f"/api/flows/{c.flow['id']}/questions", json={"text": "Who?", "owner_user_id": me["id"]}
+    )
+    url = f"/api/questions/{r.json()['id']}"
+    assert (await admin.delete(member)).is_success
+
+    listed = (await admin.get("/api/questions")).json()["questions"][0]
+    assert (listed["owner_user"]["id"], listed["owner_can_answer"]) == (me["id"], False)
+    for patch in ({"due_date": "2030-01-01"}, {"owner_user_id": me["id"], "answer": "Yes"}):
+        r = await admin.patch(url, json=patch)
+        assert r.status_code == 200, r.text
+        assert (r.json()["owner_user"]["id"], r.json()["owner_can_answer"]) == (me["id"], False)
+    r = await admin.patch(url, json={"owner_text": "Data team"})
+    assert (r.json()["owner_user"], r.json()["owner_can_answer"]) == (None, True)
+    # Once replaced, they can't be picked again.
+    assert (await admin.patch(url, json={"owner_user_id": me["id"]})).status_code == 422
 
 
 async def test_list_all_questions_filters_and_permissions(

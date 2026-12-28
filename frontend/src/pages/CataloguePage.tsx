@@ -8,7 +8,7 @@ import {
   SYSTEM_KIND_LABEL,
   SYSTEM_KINDS,
   type CatalogueTreeResult,
-  type FieldUsage,
+  type Usage,
   type SearchEntity,
   type SearchHit,
   type SearchResult,
@@ -144,7 +144,7 @@ export function CataloguePage() {
 
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<SelectedNode | null>(null);
-  const [usageCache, setUsageCache] = useState<Map<string, FieldUsage[]>>(() => new Map());
+  const [usageCache, setUsageCache] = useState<Map<string, Usage>>(() => new Map());
   const [sortCol, setSortCol] = useState<SortCol | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
@@ -325,7 +325,7 @@ export function CataloguePage() {
     });
   }, []);
 
-  const handleCacheUsage = useCallback((key: string, data: FieldUsage[]) => {
+  const handleCacheUsage = useCallback((key: string, data: Usage) => {
     setUsageCache((prev) => {
       const next = new Map(prev);
       next.set(key, data);

@@ -5,6 +5,7 @@ import type { Project, System } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ConfirmButton } from "./ConfirmButton";
 import { SelectField } from "./Field";
+import { HiddenProjects } from "./HiddenProjects";
 
 /** US-903: the projects whose members see this system. Admins share it with more, or stop. */
 export function SystemProjects({ system, onChanged }: { system: System; onChanged: (s: System) => void }) {
@@ -60,6 +61,7 @@ export function SystemProjects({ system, onChanged }: { system: System; onChange
           ? "Only admins and people with access to all projects see this system. Share it with a project so that its members can use it."
           : "Members of these projects see this system and can use it in flows."}
       </p>
+      <HiddenProjects system={system} />
       <div role="status" aria-live="polite">
         {notice && <p className="alert alert--ok">{notice}</p>}
       </div>

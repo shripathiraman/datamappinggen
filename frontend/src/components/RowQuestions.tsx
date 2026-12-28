@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { errorText } from "../api/client";
 import {
   questionApi,
+  questionOwner,
   targetKey,
   type Question,
   type QuestionTarget,
@@ -107,7 +108,7 @@ function TargetQuestions({
       },
     );
     if (!readOnly) {
-      questionApi.owners().then(
+      questionApi.owners(target).then(
         (list) => active && setOwners(list),
         () => {},
       );
@@ -317,7 +318,7 @@ function QuestionItem({
 
       <div className="question-meta">
         <span>
-          <strong>Owner:</strong> {question.owner_user?.username ?? question.owner_text ?? "Unassigned"}
+          <strong>Owner:</strong> {questionOwner(question)}
         </span>
         {question.due_date && (
           <span>

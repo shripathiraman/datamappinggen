@@ -57,7 +57,7 @@ test("US-205: a field's Used in tab lists each flow, node pair and mapping, with
   await page.route(/\/api\/fields\/[^/]+\/usage$/, async (route) => {
     const fieldId = route.request().url().split("/").at(-2) ?? "";
     served = usages(fieldId);
-    await route.fulfill({ json: served });
+    await route.fulfill({ json: { usages: served, hidden_mappings: 0, hidden_flows: 0 } });
   });
 
   await page.getByRole("button", { name: "Edit amount" }).click();
@@ -106,10 +106,14 @@ test("US-205: the dataset lists every use of its fields; an unused field says so
   const hop = { mapping_id: mappingId, flow: toDwh, source_node: node("Orders DB"), target_node: node("Orders DB") };
   await page.route(/\/api\/datasets\/[^/]+\/usage$/, (route) =>
     route.fulfill({
-      json: [
-        { ...hop, side: "source", field_id: crypto.randomUUID(), field_path: "amount" },
-        { ...hop, side: "target", field_id: crypto.randomUUID(), field_path: "order_code" },
-      ],
+      json: {
+        usages: [
+          { ...hop, side: "source", field_id: crypto.randomUUID(), field_path: "amount" },
+          { ...hop, side: "target", field_id: crypto.randomUUID(), field_path: "order_code" },
+        ],
+        hidden_mappings: 0,
+        hidden_flows: 0,
+      },
     }),
   );
   await page.reload();

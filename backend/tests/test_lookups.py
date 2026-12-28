@@ -134,7 +134,7 @@ async def test_impact_and_used_in_list_the_lookups_flows(admin: AsyncClient, sub
     assert report["rows"][0]["source_paths"] == ["order.name"]
     assert (await admin.get(f"/api/{path}/impact.xlsx")).status_code == 200
 
-    usage = (await admin.get(f"/api/{path}/usage")).json()
+    usage = (await admin.get(f"/api/{path}/usage")).json()["usages"]
     assert len(usage) == 2 * len(read)
     assert {u["side"] for u in usage} == {"lookup"}
     assert (await admin.get(f"/api/fields/{lk.fields['region']}/impact")).json()["rows"] == []

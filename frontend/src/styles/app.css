@@ -402,6 +402,7 @@ a { color: var(--accent); }
   border-bottom: 1px solid var(--border);
   font-size: var(--step--1); font-weight: 500;
 }
+.dialog__dirty-bar--error { background: var(--danger-wash); color: var(--danger-text); }
 .dialog__dirty-actions { display: flex; align-items: center; gap: var(--space-2); }
 
 .dialog__body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5); }

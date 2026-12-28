@@ -12,14 +12,16 @@ from tests.conftest import LoginAs
 from tests.mapping_fixtures import chain, map_both_hops
 from tests.test_fields import add, make_dataset
 
+NONE = {"usages": [], "hidden_mappings": 0, "hidden_flows": 0}
+
 
 async def test_unused_field_and_dataset_have_empty_usage(admin: AsyncClient) -> None:
     orders = await make_dataset(admin)
     field = await add(admin, orders["id"], name="amount", data_type="DECIMAL")
-    assert (await admin.get(f"/api/fields/{field['id']}/usage")).json() == []
-    assert (await admin.get(f"/api/datasets/{orders['id']}/usage")).json() == []
+    assert (await admin.get(f"/api/fields/{field['id']}/usage")).json() == NONE
+    assert (await admin.get(f"/api/datasets/{orders['id']}/usage")).json() == NONE
     empty = await make_dataset(admin, "Empty")
-    assert (await admin.get(f"/api/datasets/{empty['id']}/usage")).json() == []
+    assert (await admin.get(f"/api/datasets/{empty['id']}/usage")).json() == NONE
 
 
 async def test_field_usage_lists_flow_node_pair_and_mapping(
@@ -36,7 +38,7 @@ async def test_field_usage_lists_flow_node_pair_and_mapping(
     viewer = await login_as("viewer")  # read-only users can run impact checks too
     r = await viewer.get(f"/api/fields/{api['order.email']}/usage")
     assert r.status_code == 200, r.text
-    body = r.json()
+    body = r.json()["usages"]
     # Target of UI→API, source of two API→DB mappings.
     assert sorted(u["side"] for u in body) == ["source", "source", "target"]
     ui_name = f"UI \u00b7 {c.systems[0]['name']} \u203a Checkout form"
@@ -65,7 +67,7 @@ async def test_dataset_usage_aggregates_all_its_fields(admin: AsyncClient) -> No
     await map_both_hops(admin, c)
     r = await admin.get(f"/api/datasets/{c.datasets[1]['id']}/usage")
     assert r.status_code == 200, r.text
-    body = r.json()
+    body = r.json()["usages"]
     # 2 mappings write into the API dataset; its fields are read by 3 mappings (4 sources).
     assert sorted((u["side"], u["field_path"]) for u in body) == [
         ("source", "order.amount"),
@@ -76,9 +78,9 @@ async def test_dataset_usage_aggregates_all_its_fields(admin: AsyncClient) -> No
         ("target", "order.email"),
     ]
     # The UI dataset is only ever a source; the DB one only a target.
-    ui = (await admin.get(f"/api/datasets/{c.datasets[0]['id']}/usage")).json()
+    ui = (await admin.get(f"/api/datasets/{c.datasets[0]['id']}/usage")).json()["usages"]
     assert {u["side"] for u in ui} == {"source"} and len(ui) == 2
-    db = (await admin.get(f"/api/datasets/{c.datasets[2]['id']}/usage")).json()
+    db = (await admin.get(f"/api/datasets/{c.datasets[2]['id']}/usage")).json()["usages"]
     assert {u["side"] for u in db} == {"target"} and len(db) == 3
 
 

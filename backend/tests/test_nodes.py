@@ -243,7 +243,7 @@ async def test_remove_with_mappings_needs_confirm(admin: AsyncClient) -> None:
     assert r.status_code == 200 and types(r.json()) == ["UI", "DB"]
     # The mapped fields are free again.
     usage = await admin.get(f"/api/datasets/{c.datasets[1]['id']}/usage")
-    assert usage.json() == []
+    assert usage.json()["usages"] == []
 
 
 async def test_move_with_mappings_needs_confirm(admin: AsyncClient) -> None:

@@ -291,8 +291,37 @@ async def test_counts_leave_hidden_projects_out(world: World) -> None:
     impact = await ok(world.admin, "GET", f"/fields/{world.shared_field}/impact")
     assert (impact["project_count"], impact["mapping_count"]) == (2, 2)
     used_in = await ok(world.client, "GET", f"/fields/{world.shared_field}/usage")
-    assert {u["flow"]["name"] for u in used_in} == {"My flow"}
+    assert {u["flow"]["name"] for u in used_in["usages"]} == {"My flow"}
     assert [p["flow_count"] for p in await ok(world.client, "GET", "/projects")] == [1]
+
+
+async def test_a_shared_system_says_how_much_more_it_is_used(world: World) -> None:
+    """BUG-234: numbers only; ``test_no_read_shows_a_name_of_a_hidden_project`` covers names."""
+    shared, own = world.mine_ids["system_id"], world.mine.systems[1]["id"]
+    assert (await ok(world.client, "GET", f"/systems/{shared}"))["hidden_projects"] == 1
+    assert (await ok(world.client, "GET", f"/systems/{own}"))["hidden_projects"] == 0
+    listed = {s["id"]: s["hidden_projects"] for s in await ok(world.client, "GET", "/systems")}
+    assert (listed[shared], listed[own]) == (1, 0)
+    everything = await ok(world.admin, "GET", f"/systems/{shared}")
+    assert (len(everything["projects"]), everything["hidden_projects"]) == (2, 0)
+
+    # The same total as Delete gives.
+    url = f"/fields/{world.shared_field}"
+    used = await ok(world.client, "GET", f"{url}/usage")
+    assert len({u["mapping_id"] for u in used["usages"]}) == 1
+    assert (used["hidden_mappings"], used["hidden_flows"]) == (1, 1)
+    refused = await world.client.delete(f"/api{url}")
+    assert "used by 2 mappings, 1 of them in projects you can't see" in refused.text
+    assert SECRET not in refused.text
+    used = await ok(world.admin, "GET", f"{url}/usage")
+    assert (used["hidden_mappings"], used["hidden_flows"]) == (0, 0)
+
+    # A field that only the hidden project uses.
+    flow = f"/api/flows/{world.mine_ids['flow_id']}"
+    assert (await world.client.delete(f"{flow}?confirm=1")).is_success
+    used = await ok(world.client, "GET", f"/datasets/{world.mine_ids['dataset_id']}/usage")
+    assert used["usages"] == []
+    assert used["hidden_mappings"] >= 1 and used["hidden_flows"] == 1
 
 
 # --- Roles ---------------------------------------------------------------------------------
