@@ -89,6 +89,8 @@ export interface System {
   description: string | null;
   /** US-903: the projects it belongs to, of those that the user can see. */
   projects: { id: string; name: string }[];
+  /** BUG-234: how many more it belongs to. */
+  hidden_projects: number;
   can_edit: boolean;
   audit: AuditInfo;
 }
@@ -264,6 +266,13 @@ export interface FieldUsage {
   side: UsageSide;
   field_id: string;
   field_path: string;
+}
+
+/** Where a field or dataset is used, and how much more in projects the user can't see (BUG-234). */
+export interface Usage {
+  usages: FieldUsage[];
+  hidden_mappings: number;
+  hidden_flows: number;
 }
 
 export type SearchEntity = "system" | "dataset" | "field";

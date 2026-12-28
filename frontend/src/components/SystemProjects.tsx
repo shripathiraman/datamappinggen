@@ -5,6 +5,7 @@ import type { Project, System } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ConfirmButton } from "./ConfirmButton";
 import { SelectField } from "./Field";
+import { HiddenProjects } from "./HiddenProjects";
 
 /** US-903: the projects whose members see this system. Admins share it with more, or stop. */
 export function SystemProjects({ system, onChanged }: { system: System; onChanged: (s: System) => void }) {
@@ -85,6 +86,7 @@ export function SystemProjects({ system, onChanged }: { system: System; onChange
           </li>
         ))}
       </ul>
+      <HiddenProjects system={system} />
       {isAdmin && others.length > 0 && (
         <form className="add-row" onSubmit={(e) => void add(e)}>
           <SelectField label="Share with a project" name="project" required defaultValue="" key={system.projects.length}>

@@ -261,7 +261,8 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
   const [saving, setSaving] = useState<Set<string>>(new Set());
   /** The rows of the last save that succeeded, for the panel to say so. */
   const [savedIds, setSavedIds] = useState<string[]>([]);
-  const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
+  /** BUG-234: rows whose last save failed: why, and what was entered, for Try again. */
+  const [failed, setFailed] = useState<Map<string, { message: string; change: RowChange }>>(new Map());
   const [notice, setNotice] = useState<string | null>(null);
   const [pasteProblems, setPasteProblems] = useState<string[]>([]);
   const highlighted = useRef<HTMLTableRowElement>(null);
@@ -289,6 +290,10 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
   const saveSeq = useRef(new Map<string, number>());
   /** What the server last confirmed per row: a failed save goes back to this. */
   const confirmed = useRef(new Map<string, Mapping>());
+  /** The number of the save that `confirmed` holds, per row. */
+  const confirmedSeq = useRef(new Map<string, number>());
+  /** What was sent per row and isn't confirmed: the row's next save sends it again, so a failed save loses nothing. */
+  const unsaved = useRef(new Map<string, RowChange>());
 
   useEffect(() => {
     let current = true;
@@ -372,12 +377,30 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
   const usedSources = new Set([...mappings.values()].flatMap((m) => m.source_field_ids));
   const unusedSources = sourceLeaves.filter((r) => !usedSources.has(r.field.id));
 
-  const valueFor = (id: string): RowValue => drafts.get(id) ?? valueOf(mappings.get(id));
+  /** What the grid and panel show of a row: also what isn't saved. */
+  const valueFor = (id: string): RowValue => drafts.get(id) ?? valueOf({ ...draft(id), ...mappings.get(id), ...failed.get(id)?.change });
+  const noteFor = (id: string) => ({ note: null, ...mappings.get(id), ...failed.get(id)?.change }).note;
+  const isUnsaved = (id: string) => drafts.has(id) || failed.has(id);
 
   function setDraft(id: string, value: RowValue | null) {
     setDrafts((old) => {
       const next = new Map(old);
       if (value) next.set(id, value);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /** Drops what a failed save of the row left: all of it, or all but the note when only its value changes. */
+  function dropFailed(id: string, keepNote = false) {
+    const row = failed.get(id);
+    if (!row) return;
+    const change = keepNote && row.change.note !== undefined ? { note: row.change.note } : null;
+    if (change) unsaved.current.set(id, change);
+    else unsaved.current.delete(id);
+    setFailed((old) => {
+      const next = new Map(old);
+      if (change) next.set(id, { ...row, change });
       else next.delete(id);
       return next;
     });
@@ -390,13 +413,9 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
   function edit(field: HopField, patch: Partial<RowValue>) {
     const saved = valueOf(mappings.get(field.id));
     const next = applyEdit(valueFor(field.id), patch);
+    dropFailed(field.id, true);
     if (ruleProblem(next)) {
       setDraft(field.id, next);
-      setRowErrors((errs) => {
-        const e = new Map(errs);
-        e.delete(field.id);
-        return e;
-      });
       return;
     }
     if (isUnmapped(next) && !mappings.has(field.id)) {
@@ -441,10 +460,12 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
 
   /**
    * Saves some rows in one call. The grid shows the new values at once (so a second pick made
-   * while the first is saving builds on it) and goes back to the old ones if the save fails.
+   * while the first is saving builds on it). A row whose save fails goes to `failed`.
    */
-  async function save(changed: Map<string, RowChange>, done: string): Promise<void> {
-    const ids = [...changed.keys()];
+  async function save(changes: Map<string, RowChange>, done: string): Promise<void> {
+    const ids = [...changes.keys()];
+    const changed = new Map([...changes].map(([id, v]) => [id, { ...unsaved.current.get(id), ...v }]));
+    changed.forEach((v, id) => unsaved.current.set(id, v));
     const tokens = new Map(ids.map((id) => [id, (saveSeq.current.get(id) ?? 0) + 1]));
     tokens.forEach((n, id) => saveSeq.current.set(id, n));
     const latest = (id: string) => saveSeq.current.get(id) === tokens.get(id);
@@ -458,11 +479,7 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
       return next;
     });
     setSaving((s) => new Set([...s, ...ids]));
-    setRowErrors((errs) => {
-      const next = new Map(errs);
-      ids.forEach((id) => next.delete(id));
-      return next;
-    });
+    setFailed((old) => new Map([...old].filter(([id]) => !changed.has(id))));
     try {
       const rows = [...changed].map(([target_field_id, { reusable_rule, ...v }]) => {
         // US-1701: the link is sent only when this edit changes it, and a linked row sends just
@@ -470,14 +487,18 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
         const id = reusable_rule?.id;
         const known = [confirmed.current.get(target_field_id), mappings.get(target_field_id)];
         if (reusable_rule === undefined || known.every((m) => m?.reusable_rule?.id === id)) {
-          return { target_field_id, ...(id ? { source_field_ids: v.source_field_ids } : v) };
+          const { transform_type, rule, ...rest } = v;
+          return { target_field_id, ...rest, ...(!id && { transform_type, rule }) };
         }
         return { target_field_id, ...v, rule_id: id ?? null };
       });
       const fresh = await hopApi.save(flowId, source.id, target.id, rows);
       const byTarget = new Map(fresh.mappings.map((m) => [m.target_field_id, m]));
       // An older save answering late must not replace what a newer one confirmed.
-      for (const id of ids.filter(latest)) {
+      for (const [id, n] of tokens) {
+        if (n < (confirmedSeq.current.get(id) ?? 0)) continue;
+        confirmedSeq.current.set(id, n);
+        if (latest(id)) unsaved.current.delete(id);
         const m = byTarget.get(id);
         if (m) confirmed.current.set(id, m);
         else confirmed.current.delete(id);
@@ -507,7 +528,7 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
         return next;
       });
       const message = errorText(err);
-      setRowErrors((errs) => new Map([...errs, ...current.map((id) => [id, message] as const)]));
+      setFailed((old) => new Map([...old, ...current.map((id) => [id, { message, change: changed.get(id)! }] as const)]));
       if (current.length) setNotice(null);
     } finally {
       // A row stays busy while a newer save of it is still running.
@@ -546,6 +567,7 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
         problems.push(`${row.field.path}: ${problem}. Finish it in its row to save it.`);
       } else changed.set(row.field.id, next);
     });
+    held.forEach(([id]) => dropFailed(id, true));
     if (held.length) setDrafts((old) => new Map([...old, ...held]));
     if (overflow) problems.push(`${overflow} pasted ${overflow === 1 ? "line goes" : "lines go"} past the last row and ${overflow === 1 ? "was" : "were"} skipped.`);
     setPasteProblems(problems);
@@ -636,14 +658,21 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
 
   const nested = rows.some((r) => r.depth > 0);
   const fitWarned = rows.filter(
-    (r) => !drafts.has(r.field.id) && (mappings.get(r.field.id)?.warnings.some((w) => w.kind !== "missing_in_source") ?? false),
+    (r) => !isUnsaved(r.field.id) && (mappings.get(r.field.id)?.warnings.some((w) => w.kind !== "missing_in_source") ?? false),
   ).length;
   const missingWarned = rows.filter(
-    (r) => !drafts.has(r.field.id) && (mappings.get(r.field.id)?.warnings.some((w) => w.kind === "missing_in_source") ?? false),
+    (r) => !isUnsaved(r.field.id) && (mappings.get(r.field.id)?.warnings.some((w) => w.kind === "missing_in_source") ?? false),
   ).length;
   const percent = completeness(mappedCount + notNeededCount, leaves.length);
   const availableSuggestions = canWrite
-    ? suggestions.filter((s) => !drafts.has(s.target_field_id) && !saving.has(s.target_field_id) && !mappings.get(s.target_field_id)?.mapped)
+    ? suggestions.filter(
+        ({ target_field_id: id, source_field_id }) =>
+          !drafts.has(id) &&
+          !saving.has(id) &&
+          !mappings.get(id)?.mapped &&
+          // Applying them again retries many rows at once, but must not replace another source.
+          (!failed.has(id) || valueFor(id).source_field_ids.join() === source_field_id),
+      )
     : [];
 
   async function applySuggestions() {
@@ -834,11 +863,11 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
                         value={value}
                         isParent={row.hasChildren}
                         saving={saving.has(f.id)}
-                        error={rowErrors.get(f.id) ?? null}
+                        error={failed.get(f.id)?.message ?? null}
                         draft={drafts.has(f.id)}
-                        warned={!drafts.has(f.id) && (m?.warnings.length ?? 0) > 0}
+                        warned={!isUnsaved(f.id) && (m?.warnings.length ?? 0) > 0}
                         question={m?.open_question ?? false}
-                        note={m?.note ?? null}
+                        note={noteFor(f.id)}
                       />
                     </td>
                   </tr>
@@ -860,11 +889,17 @@ function HopGrid({ flowId, projectId, source, target, canWrite, highlight, onCou
             sourceById={sourceById}
             mapping={mappings.get(selectedRow.field.id)}
             value={valueFor(selectedRow.field.id)}
-            draft={drafts.has(selectedRow.field.id)}
+            draft={isUnsaved(selectedRow.field.id)}
             pending={drafts.has(selectedRow.field.id) ? ruleProblem(valueFor(selectedRow.field.id)) : null}
             canWrite={canWrite}
             busy={saving.has(selectedRow.field.id)}
-            error={rowErrors.get(selectedRow.field.id) ?? null}
+            error={failed.get(selectedRow.field.id)?.message ?? null}
+            note={noteFor(selectedRow.field.id)}
+            onRetry={() => void save(new Map([[selectedRow.field.id, {}]]), `Saved ${selectedRow.field.path}.`)}
+            onUndo={() => {
+              dropFailed(selectedRow.field.id);
+              setDraft(selectedRow.field.id, null);
+            }}
             saved={savedIds.includes(selectedRow.field.id)}
             focusRequest={focusRequest}
             onFocused={() => setFocusRequest(null)}
@@ -964,7 +999,7 @@ function RowStatus(props: {
 const SAVE_STATE = {
   typing: "Not saved yet. Press Enter or leave the box to save.",
   saving: "Saving…",
-  error: "Save failed. The row is back to how it was.",
+  error: "Not saved. What you entered is still here.",
   draft: "Not saved yet. The row isn't complete.",
   saved: "All changes to this row are saved.",
   idle: "Changes to this row are saved as you make them.",
@@ -981,12 +1016,17 @@ interface PanelProps {
   sourceById: Map<string, HopField>;
   mapping: Mapping | undefined;
   value: RowValue;
+  /** The row's note, saved or not. */
+  note: string | null;
   /** The row has an edit that isn't saved yet. */
   draft: boolean;
   pending: string | null;
   canWrite: boolean;
   busy: boolean;
+  /** Why the last save failed. */
   error: string | null;
+  onRetry: () => void;
+  onUndo: () => void;
   /** The row's last edit was saved just now. */
   saved: boolean;
   focusRequest: { id: string } | null;
@@ -1011,13 +1051,13 @@ interface PanelProps {
  * drawer chrome (full height, sticky header, record pager, slide-in motion). Keeping it non-modal
  * lets the grid stay full-width with zero reflow while Arrow keys and direct row clicks keep working.
  */
-function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, hop, sourceById, mapping, value, draft, pending, canWrite, busy, error, saved, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose, index, total, onStep, dirtyBar }: PanelProps) {
+function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, hop, sourceById, mapping, value, note, draft, pending, canWrite, busy, error, onRetry, onUndo, saved, focusRequest, onFocused, onEdit, onAnnotate, onQuestionChanged, onDiscard, onPaste, onTabNext, onCancel, onClose, index, total, onStep, dirtyBar }: PanelProps) {
   const f = row.field;
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
   /** The saved rule and note at the time of typing: the text typed over them isn't saved yet. New ones replace it. */
   const [typedOver, setTypedOver] = useState<string | null>(null);
-  const inBoxes = `${value.rule}\n${mapping?.note}`;
+  const inBoxes = `${value.rule}\n${note}`;
   const typing = typedOver === inBoxes;
   const setTyping = (on: boolean) => setTypedOver(on ? inBoxes : null);
   const saveState: keyof typeof SAVE_STATE = typing ? "typing" : busy ? "saving" : error ? "error" : draft ? "draft" : saved ? "saved" : "idle";
@@ -1030,6 +1070,13 @@ function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, ho
     el?.focus();
     onFocused();
   }, [focusRequest, f.id, onFocused]);
+
+  /** Try again and Undo take their own buttons away: a keyboard user goes on from the panel's heading. */
+  const heading = useRef<HTMLHeadingElement>(null);
+  function settle(action: () => void) {
+    if (document.activeElement?.closest(".dialog__dirty-bar")) heading.current?.focus();
+    action();
+  }
 
   // US-1701: linking or detaching replaces the rule's controls, so focus moves to the new ones.
   const ruleGroup = useRef<HTMLDivElement>(null);
@@ -1060,7 +1107,7 @@ function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, ho
     >
       <div className="dialog__head">
         <div className="mapping-panel__title">
-          <h3 id={headingId}>
+          <h3 id={headingId} ref={heading} tabIndex={-1}>
             <span className="sr-only">Edit mapping for </span>
             <code>{f.path}</code>
           </h3>
@@ -1108,6 +1155,20 @@ function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, ho
         </div>
       </div>
       {dirtyBar}
+      {error && (
+        <div className="dialog__dirty-bar dialog__dirty-bar--error">
+          <span role="alert">Save failed: {error}</span>
+          {/* Focus stays where it is, so leaving a box with new text doesn't save it before the click. */}
+          <div className="dialog__dirty-actions" onMouseDown={(e) => e.preventDefault()}>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => settle(onUndo)}>
+              Undo
+            </button>
+            <button type="button" className="btn btn--primary btn--sm" onClick={() => settle(onRetry)}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
       <div className="dialog__body mapping-panel__body">
         <Tabs
           key={f.id}
@@ -1172,19 +1233,17 @@ function RowPanel({ flowId, projectId, rules, rulesError, onRuleCreated, row, ho
                         emptyTitle={value.rule}
                         readOnly={!canWrite}
                         busy={busy}
-                        error={error}
                         onChange={(ids) => onEdit({ source_field_ids: ids })}
                         onPaste={onPaste}
                         onTabNext={onTabNext}
                       />
                     )}
-                    {NO_SOURCE.has(value.transform_type) && error && <span className="source-cell__error">{error}</span>}
                     {mapping && !draft && <Warnings target={f.path} warnings={mapping.warnings} sourceById={sourceById} />}
                   </div>
                   <AllowedValues fields={[f, ...hop.source_fields.filter((s) => value.source_field_ids.includes(s.id))]} />
                   <div className="mapping-panel__group">
                     <p className="mapping-panel__label">Notes</p>
-                    <NoteCell field={f} note={mapping?.note ?? null} openQuestion={mapping?.open_question ?? false} readOnly={!canWrite} onChange={onAnnotate} onTyping={setTyping} />
+                    <NoteCell field={f} note={note} openQuestion={mapping?.open_question ?? false} readOnly={!canWrite} onChange={onAnnotate} onTyping={setTyping} />
                   </div>
                 </div>
               ),
@@ -1263,7 +1322,6 @@ interface CellProps {
   emptyTitle: string | null;
   readOnly: boolean;
   busy: boolean;
-  error: string | null;
   onChange: (ids: string[]) => void;
   onPaste: (cells: string[]) => void;
   /** Tab: open the next row's source box. False when there is no next row. */
@@ -1271,7 +1329,7 @@ interface CellProps {
 }
 
 /** AC2: chips for the picked source fields and a type-ahead combobox to add more. */
-function SourceCell({ row, sources, sourceById, selected, emptyText, emptyTitle, readOnly, busy, error, onChange, onPaste, onTabNext }: CellProps) {
+function SourceCell({ row, sources, sourceById, selected, emptyText, emptyTitle, readOnly, busy, onChange, onPaste, onTabNext }: CellProps) {
   const target = row.field;
   const id = useId();
   const [query, setQuery] = useState("");
@@ -1393,8 +1451,6 @@ function SourceCell({ row, sources, sourceById, selected, emptyText, emptyTitle,
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={open && current ? optionId(current) : undefined}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
         autoComplete="off"
         placeholder={picked.length ? "Add another" : "Pick a source field"}
         value={query}
@@ -1428,11 +1484,6 @@ function SourceCell({ row, sources, sourceById, selected, emptyText, emptyTitle,
         ))}
       </ul>
       {busy && <span className="source-cell__state">Saving…</span>}
-      {error && (
-        <span id={`${id}-error`} className="source-cell__error">
-          {error}
-        </span>
-      )}
     </div>
   );
 }

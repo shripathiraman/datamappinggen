@@ -326,7 +326,7 @@ test("BUG-233: the row panel says whether the mapping row is saved", async ({ pa
   await panel.getByRole("button", { name: "Undo" }).click();
   await expect(state).toHaveText("All changes to this row are saved.");
 
-  // Refused: the row goes back, and says so.
+  // Refused: the text stays, also what was typed meanwhile (BUG-234).
   let refuse = () => {};
   const refused = new Promise<void>((resolve) => (refuse = resolve));
   await page.route("**/mappings", async (route) => {
@@ -338,7 +338,9 @@ test("BUG-233: the row panel says whether the mapping row is saved", async ({ pa
   await note.pressSequentially(" and more");
   await expect(state).toHaveText("Not saved yet. Press Enter or leave the box to save.");
   refuse();
-  await expect(state).toHaveText("Save failed. The row is back to how it was.");
+  await expect(panel.getByRole("alert")).toHaveText("Save failed: Mappings are down");
+  await expect(note).toHaveValue("Other and more");
+  await panel.getByRole("button", { name: "Undo" }).click();
   await expect(note).toHaveValue("Check");
 });
 

@@ -2,7 +2,8 @@ import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, errorText } from "../api/client";
-import { USAGE_SIDE_LABEL, type FieldUsage } from "../api/types";
+import { USAGE_SIDE_LABEL, type Usage } from "../api/types";
+import { usageTotals } from "../api/usage";
 import { flowUrl, mappingUrl } from "../routes";
 
 /**
@@ -11,13 +12,13 @@ import { flowUrl, mappingUrl } from "../routes";
  * Loads once per mount; give it a `key` if `path` can change under it.
  */
 export function UsedIn({ path, noun, showField = false }: { path: string; noun: "field" | "dataset"; showField?: boolean }) {
-  const [usages, setUsages] = useState<FieldUsage[] | null>(null);
+  const [usage, setUsage] = useState<Usage | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
-    api<FieldUsage[]>(path)
-      .then((u) => current && setUsages(u))
+    api<Usage>(path)
+      .then((u) => current && setUsage(u))
       .catch((e) => current && setError(errorText(e)));
     return () => {
       current = false;
@@ -31,24 +32,23 @@ export function UsedIn({ path, noun, showField = false }: { path: string; noun: 
       </p>
     );
   }
-  if (usages === null) return <p className="muted">Loading…</p>;
-  if (usages.length === 0) {
+  if (usage === null) return <p className="muted">Loading…</p>;
+  const { mappings, flows, hidden } = usageTotals(usage, noun);
+  if (mappings === 0) {
     return (
       <div className="empty">
         <p>No flow uses this {noun} yet. You can change it without breaking a mapping.</p>
       </div>
     );
   }
-  // One mapping can use several fields of a dataset (or read one and write another): count it once.
-  const mappings = new Set(usages.map((u) => u.mapping_id)).size;
-  const flows = new Set(usages.map((u) => u.flow.id)).size;
+  const { usages } = usage;
   return (
     <div className="stack stack--tight">
       <p>
-        Used by {mappings} {mappings === 1 ? "mapping" : "mappings"} in {flows} {flows === 1 ? "flow" : "flows"}. Check them before you change or delete this{" "}
-        {noun}.
+        Used by {mappings} {mappings === 1 ? "mapping" : "mappings"} in {flows} {flows === 1 ? "flow" : "flows"}.{" "}
+        {hidden || `Check them before you change or delete this ${noun}.`}
       </p>
-      <div className="table-wrap">
+      {usages.length > 0 && <div className="table-wrap">
         <table className="table">
           <caption className="sr-only">Mappings that use this {noun}</caption>
           <thead>
@@ -98,7 +98,7 @@ export function UsedIn({ path, noun, showField = false }: { path: string; noun: 
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </div>
   );
 }

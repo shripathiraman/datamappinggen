@@ -6,6 +6,7 @@ import {
   QUESTION_STATUSES,
   QUESTION_TARGET_LABELS,
   questionApi,
+  questionOwner,
   type GlobalQuestion,
   type QuestionStatus,
   type QuestionUpdate,
@@ -176,7 +177,16 @@ export function QuestionsPage() {
     const saved = await questionApi.update(id, patch);
     // A save can move the question out of the current filters (say, answering one while
     // showing Open only). Keep it in the open drawer until the user moves on.
-    setItems((prev) => prev && prev.map((q) => (q.id === id ? { ...q, ...saved } : q)));
+    // The answer leaves out what the question is about, which a save can't change (BUG-234).
+    setItems(
+      (prev) =>
+        prev &&
+        prev.map((q) => {
+          if (q.id !== id) return q;
+          const { target_label, flow_id, source_node_id, target_node_id, field_id, dataset_id } = q;
+          return { ...q, ...saved, target_label, flow_id, source_node_id, target_node_id, field_id, dataset_id };
+        }),
+    );
     setNotice("Question saved.");
   }
 
@@ -352,7 +362,7 @@ export function QuestionsPage() {
                     <td className="cell-meta">
                       {contextParts.length > 0 ? contextParts.join(" · ") : "—"}
                     </td>
-                    <td>{q.owner_user?.username ?? q.owner_text ?? "Unassigned"}</td>
+                    <td>{questionOwner(q)}</td>
                     <td className="cell-meta cell-nowrap">
                       {q.days_open}d open
                       {q.due_date ? ` · Due ${q.due_date}` : ""}
@@ -377,7 +387,6 @@ export function QuestionsPage() {
           <QuestionDrawerBody
             key={selected.id}
             question={selected}
-            owners={owners}
             canWrite={selected.can_edit}
             onSave={async (patch) => {
               await updateQuestion(selected.id, patch);
@@ -391,16 +400,30 @@ export function QuestionsPage() {
 
 function QuestionDrawerBody({
   question: q,
-  owners,
   canWrite,
   onSave,
 }: {
   question: GlobalQuestion;
-  owners: AuditActor[];
   canWrite: boolean;
   onSave: (patch: QuestionUpdate) => Promise<void>;
 }) {
+  const [owners, setOwners] = useState<AuditActor[]>([]);
   const href = targetHref(q);
+  // A hop's owners are its flow's.
+  const type = q.target_type === "hop" ? "flow" : q.target_type;
+  const id = q[`${type}_id`]!;
+
+  useEffect(() => {
+    if (!canWrite) return;
+    let active = true;
+    questionApi.owners({ type, id }).then(
+      (list) => active && setOwners(list),
+      () => {}, // the form still has the current owner and Team / other
+    );
+    return () => {
+      active = false;
+    };
+  }, [canWrite, type, id]);
   const contextParts = [q.project_name, q.flow_name, q.system_name].filter(Boolean);
 
   return (
@@ -434,7 +457,7 @@ function QuestionDrawerBody({
         <dl className="audit">
           <div>
             <dt>Owner</dt>
-            <dd>{q.owner_user?.username ?? q.owner_text ?? "Unassigned"}</dd>
+            <dd>{questionOwner(q)}</dd>
           </div>
           <div>
             <dt>Due date</dt>

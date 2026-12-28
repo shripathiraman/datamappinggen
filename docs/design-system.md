@@ -44,7 +44,7 @@ Semantic tokens (US-1202). Components use only these; `app.css` has no hex value
 - Hide what a role can't do (`CanWrite`), and the API enforces it anyway.
 - Every page names the browser tab with `usePageTitle`.
 - What lies over the page without being a dialog (the row panel) closes with Escape from anywhere.
-- Nothing is saved before a Save click (BUG-233), except a mapping row, whose panel says what is saved. Mark a form that tracks its own changes with `data-dirty`, so that drawers ask before they drop them. One Save button per form or tab, never one per row (`useRolePicks`).
+- Nothing is saved before a Save click (BUG-233), except a mapping row, whose panel says what is saved. A save that fails keeps what was entered (BUG-234). Mark a form that tracks its own changes with `data-dirty`, so that drawers ask before they drop them. One Save button per form or tab, never one per row (`useRolePicks`).
 - The button that submits a form is green (`btn--primary`), whether it says Save, Add or Share. Other buttons are `btn--secondary`. Of the buttons in a page's header, only the main one is green.
 - Things are added and edited in the right detail drawer, not in a form on the page. The "Add" and "New" buttons of a page are together in its header; a table row has an "Edit" or "Manage" button, and removing or deleting is inside that drawer.
 - Controls in a list line up in columns, whatever the length of the names.

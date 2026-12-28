@@ -7,9 +7,11 @@ import {
   SYSTEM_KIND_LABEL,
   USAGE_SIDE_LABEL,
   type FieldUsage,
+  type Usage,
   type TreeDataset,
   type TreeSystem,
 } from "../api/types";
+import { usageTotals } from "../api/usage";
 import { fieldLineageUrl, mappingUrl } from "../routes";
 import { fieldConstraintsText, formatFieldType, type SelectedNode } from "./CatalogueTree";
 import { SensitiveBadge } from "./SensitiveBadge";
@@ -26,8 +28,8 @@ export function CatalogueSideInspector({
   onSelectSystem: (sys: TreeSystem) => void;
   onSelectDataset: (sys: TreeSystem, ds: TreeDataset) => void;
   onClose: () => void;
-  usageCache: ReadonlyMap<string, FieldUsage[]>;
-  onCacheUsage: (key: string, data: FieldUsage[]) => void;
+  usageCache: ReadonlyMap<string, Usage>;
+  onCacheUsage: (key: string, data: Usage) => void;
 }) {
   const usageKey =
     selected.kind === "dataset"
@@ -35,7 +37,7 @@ export function CatalogueSideInspector({
       : selected.kind === "field"
         ? `field:${selected.field.id}`
         : null;
-  const usages = usageKey ? (usageCache.get(usageKey) ?? null) : null;
+  const usage = usageKey ? (usageCache.get(usageKey) ?? null) : null;
   const [errorState, setErrorState] = useState<{ key: string; message: string } | null>(null);
   const usageError = errorState && errorState.key === usageKey ? errorState.message : null;
 
@@ -50,7 +52,7 @@ export function CatalogueSideInspector({
         ? `/datasets/${selected.dataset.id}/usage`
         : `/fields/${selected.field.id}/usage`;
 
-    api<FieldUsage[]>(path)
+    api<Usage>(path)
       .then((data) => {
         if (!active) return;
         onCacheUsage(usageKey, data);
@@ -254,7 +256,7 @@ export function CatalogueSideInspector({
         <section className="cat-inspector__section" aria-label="Mapping references">
           <UsageSummary
             noun={selected.kind}
-            usages={usages}
+            usage={usage}
             error={usageError}
             showField={selected.kind === "dataset"}
             linkState={linkState}
@@ -267,13 +269,13 @@ export function CatalogueSideInspector({
 
 function UsageSummary({
   noun,
-  usages,
+  usage,
   error,
   showField,
   linkState,
 }: {
   noun: "dataset" | "field";
-  usages: FieldUsage[] | null;
+  usage: Usage | null;
   error: string | null;
   showField: boolean;
   linkState: { fromCatalogue: string };
@@ -288,7 +290,7 @@ function UsageSummary({
       </>
     );
   }
-  if (usages === null) {
+  if (usage === null) {
     return (
       <>
         <h3 className="cat-inspector__section-title">Used in</h3>
@@ -296,8 +298,8 @@ function UsageSummary({
       </>
     );
   }
-  const mappingsCount = new Set(usages.map((u) => u.mapping_id)).size;
-  const flowsCount = new Set(usages.map((u) => u.flow.id)).size;
+  const { usages } = usage;
+  const { mappings: mappingsCount, flows: flowsCount, hidden } = usageTotals(usage, noun);
 
   // Group usages by Flow -> Hop so multiple mappings on the same hop don't repeat project/flow/hop chrome.
   type HopGroup = {
@@ -326,7 +328,8 @@ function UsageSummary({
         Used in ({mappingsCount} {mappingsCount === 1 ? "mapping" : "mappings"} · {flowsCount}{" "}
         {flowsCount === 1 ? "flow" : "flows"})
       </h3>
-      {usages.length === 0 ? (
+      {hidden && <p>{hidden}</p>}
+      {mappingsCount === 0 ? (
         <p className="muted">No flow uses this {noun} yet.</p>
       ) : (
         <ul className="cat-ref-list">

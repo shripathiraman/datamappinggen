@@ -8,6 +8,7 @@ import { useAuth } from "../auth/AuthContext";
 import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection, KindBadge } from "../components/Catalogue";
+import { HiddenProjects } from "../components/HiddenProjects";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { usePageTitle } from "../components/usePageTitle";
@@ -299,6 +300,7 @@ function SystemDetails({ system }: { system: System }) {
 function EditSystem({ system, onSaved, onDeleted }: { system: System; onSaved: (s: System, msg: string) => void; onDeleted: (s: System) => void }) {
   return (
     <div className="stack">
+      <HiddenProjects system={system} />
       <AuditStamp audit={system.audit} />
       <SystemForm
         key={system.audit.updated_at}

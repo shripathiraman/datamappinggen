@@ -14,6 +14,7 @@ import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIn
 import { CheckboxField, TextArea, TextField } from "../components/Field";
 import { Tabs } from "../components/Tabs";
 import { UsedIn } from "../components/UsedIn";
+import { HiddenProjects } from "../components/HiddenProjects";
 import { FieldLineage } from "../components/FieldLineage";
 import { datasetLineageUrl } from "../routes";
 import { ImpactReport } from "../components/ImpactReport";
@@ -479,6 +480,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                 name: "Details",
                 panel: canWrite ? (
                   <div className="stack">
+                    {system && <HiddenProjects system={system} />}
                     <AuditStamp audit={selected.audit} />
                     <FieldForm
                       key={selected.audit.updated_at}

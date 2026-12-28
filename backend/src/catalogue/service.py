@@ -1,5 +1,6 @@
 import re
 import uuid
+from collections.abc import Callable
 
 from sqlalchemy import (
     ColumnElement,
@@ -77,6 +78,7 @@ from src.catalogue.schemas import (
     TreeDataset,
     TreeField,
     TreeSystem,
+    Usage,
 )
 
 
@@ -85,6 +87,12 @@ async def to_out(db: AsyncSession, systems: list[System]) -> list[SystemOut]:
     ids = [s.id for s in systems]
     can_edit = await editable(db, System, ids)
     projects = await projects_of_systems(db, ids)
+    shared = await db.execute(
+        select(SystemProject.system_id, func.count())
+        .where(SystemProject.system_id.in_(ids))
+        .group_by(SystemProject.system_id)
+    )
+    counts = {system_id: n for system_id, n in shared.all()}
     return [
         SystemOut(
             id=s.id,
@@ -93,6 +101,7 @@ async def to_out(db: AsyncSession, systems: list[System]) -> list[SystemOut]:
             owner=s.owner,
             description=s.description,
             projects=projects[s.id],
+            hidden_projects=counts.get(s.id, 0) - len(projects[s.id]),
             can_edit=s.id in can_edit,
             audit=audits[id(s)],
         )
@@ -735,17 +744,32 @@ async def field_and_descendant_ids(
     return [field_id, *desc_ids]
 
 
-async def field_usage(db: AsyncSession, field_id: uuid.UUID) -> list[FieldUsage]:
+async def _usage(db: AsyncSession, field_ids: list[uuid.UUID]) -> Usage:
+    seen = await usages_for_fields(db, field_ids)
+    with unlimited():
+        every = await usages_for_fields(db, field_ids)
+
+    def hidden(id_of: Callable[[FieldUsage], uuid.UUID]) -> int:
+        return len({id_of(u) for u in every} - {id_of(u) for u in seen})
+
+    return Usage(
+        usages=sorted(seen, key=_usage_order),
+        hidden_mappings=hidden(lambda u: u.mapping_id),
+        hidden_flows=hidden(lambda u: u.flow.id),
+    )
+
+
+async def field_usage(db: AsyncSession, field_id: uuid.UUID) -> Usage:
     field = await get_field(db, field_id)
     ids = await field_and_descendant_ids(db, field.dataset_id, field.path, field.id)
-    return sorted(await usages_for_fields(db, ids), key=_usage_order)
+    return await _usage(db, ids)
 
 
-async def dataset_usage(db: AsyncSession, dataset_id: uuid.UUID) -> list[FieldUsage]:
+async def dataset_usage(db: AsyncSession, dataset_id: uuid.UUID) -> Usage:
     """US-205 AC2: the dataset's "Used in" is the union over all its fields, nested ones too."""
     dataset = await get_dataset(db, dataset_id)
     ids = list(await db.scalars(select(Field.id).where(Field.dataset_id == dataset.id)))
-    return sorted(await usages_for_fields(db, ids), key=_usage_order) if ids else []
+    return await _usage(db, ids)
 
 
 async def _raise_if_field_has_children(db: AsyncSession, field_id: uuid.UUID) -> None:

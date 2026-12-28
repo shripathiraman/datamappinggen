@@ -156,9 +156,19 @@ async def list_all_questions(
 
 
 @router.get("/questions/owners", response_model=list[PersonOut])
-async def list_owner_options(_: CurrentUser, db: DbSession) -> list[PersonOut]:
-    """US-2103: active users that can be assigned as a question owner."""
-    return await service.list_owner_options(db)
+async def list_owner_options(
+    _: CurrentUser,
+    db: DbSession,
+    mapping_id: uuid.UUID | None = None,
+    flow_id: uuid.UUID | None = None,
+    field_id: uuid.UUID | None = None,
+    dataset_id: uuid.UUID | None = None,
+) -> list[PersonOut]:
+    """US-2103: active people. With the id of what a question is about, only those who can
+    answer it, so who can own it (BUG-234)."""
+    return await service.list_owner_options(
+        db, mapping_id=mapping_id, flow_id=flow_id, field_id=field_id, dataset_id=dataset_id
+    )
 
 
 @router.patch("/questions/{question_id}", response_model=QuestionOut)

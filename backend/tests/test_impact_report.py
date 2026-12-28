@@ -247,7 +247,7 @@ async def test_parent_object_field_aggregates_impact_lineage_and_usage(
 
         usage = await admin.get(f"/api/fields/{parent['id']}/usage")
         assert usage.status_code == 200
-        assert len(usage.json()) == 2
+        assert len(usage.json()["usages"]) == 2
 
         lin = await admin.get(f"/api/fields/{parent['id']}/lineage")
         assert lin.status_code == 200

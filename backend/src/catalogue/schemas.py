@@ -43,6 +43,7 @@ class SystemOut(CustomModel):
     owner: str | None
     description: str | None
     projects: list[SystemProjectRef]  # US-903: those that the user can see
+    hidden_projects: int  # BUG-234: how many more there are
     can_edit: bool
     audit: AuditInfo
 
@@ -206,6 +207,15 @@ class FieldUsage(CustomModel):
     side: Literal["source", "target", "lookup"]
     field_id: uuid.UUID
     field_path: str
+
+
+class Usage(CustomModel):
+    """Where a field or dataset is used, and how much more there is in projects that the user
+    can't see (BUG-234)."""
+
+    usages: list[FieldUsage]
+    hidden_mappings: int
+    hidden_flows: int
 
 
 SearchEntity = Literal["system", "dataset", "field"]

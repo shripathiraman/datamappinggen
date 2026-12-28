@@ -191,4 +191,4 @@ async def test_deleting_a_flow_or_project_deletes_its_mappings(admin: AsyncClien
     project = d.flow["project_id"]
     assert (await admin.delete(f"/api/projects/{project}?confirm=1")).status_code == 204
     usage = await admin.get(f"/api/datasets/{d.datasets[1]['id']}/usage")
-    assert usage.json() == []
+    assert usage.json()["usages"] == []

@@ -14,12 +14,12 @@ from src.catalogue.schemas import (
     FieldCreate,
     FieldOut,
     FieldUpdate,
-    FieldUsage,
     SearchEntity,
     SearchResult,
     SystemCreate,
     SystemOut,
     SystemUpdate,
+    Usage,
 )
 
 router = APIRouter(prefix="/systems", tags=["catalogue"])
@@ -78,8 +78,8 @@ async def get_dataset(dataset_id: uuid.UUID, _: CurrentUser, db: DbSession) -> D
     return (await service.datasets_to_out(db, [await service.get_dataset(db, dataset_id)]))[0]
 
 
-@datasets_router.get("/datasets/{dataset_id}/usage", response_model=list[FieldUsage])
-async def dataset_usage(dataset_id: uuid.UUID, _: CurrentUser, db: DbSession) -> list[FieldUsage]:
+@datasets_router.get("/datasets/{dataset_id}/usage", response_model=Usage)
+async def dataset_usage(dataset_id: uuid.UUID, _: CurrentUser, db: DbSession) -> Usage:
     """US-205: every mapping that uses any field of this dataset."""
     return await service.dataset_usage(db, dataset_id)
 
@@ -123,8 +123,8 @@ async def get_field(field_id: uuid.UUID, _: CurrentUser, db: DbSession) -> Field
     return (await service.fields_to_out(db, [await service.get_field(db, field_id)]))[0]
 
 
-@fields_router.get("/fields/{field_id}/usage", response_model=list[FieldUsage])
-async def field_usage(field_id: uuid.UUID, _: CurrentUser, db: DbSession) -> list[FieldUsage]:
+@fields_router.get("/fields/{field_id}/usage", response_model=Usage)
+async def field_usage(field_id: uuid.UUID, _: CurrentUser, db: DbSession) -> Usage:
     """US-205: every flow, node pair and mapping that uses this field."""
     return await service.field_usage(db, field_id)
 
