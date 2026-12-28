@@ -42,6 +42,7 @@ async def _session_and_principal(
         display_name=user.display_name,
         role=Role(user.role),
         must_change_password=user.must_change_password,
+        all_projects=user.all_projects,
     )
     current_actor_id.set(principal.id)
     is_admin = principal.role == Role.ADMIN

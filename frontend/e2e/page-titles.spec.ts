@@ -38,12 +38,12 @@ test("every page names the browser tab", async ({ page }) => {
     await expect(page, url).toHaveTitle(`${name} · DataMappingGen`);
   }
 
-  // Following a link renames it too; what can't be loaded keeps the plain name.
+  // Following a link renames it too; a record that can't be opened says so.
   await page.getByRole("link", { name: "Systems", exact: true }).click();
   await expect(page).toHaveTitle("Systems · DataMappingGen");
   await page.goto("/projects/00000000-0000-4000-8000-000000000000");
   await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page).toHaveTitle("DataMappingGen");
+  await expect(page).toHaveTitle("Page not found · DataMappingGen");
 });
 
 test("the page for a temporary password has its own title", async ({ page }) => {

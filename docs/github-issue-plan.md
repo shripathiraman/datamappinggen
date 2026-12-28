@@ -190,3 +190,4 @@
 | [#324](https://github.com/shripathiraman/datamappinggen/issues/324) | BUG-232: A Viewer account can be made Editor or Owner of a project | E9 | P1 | MVP3 | Open |
 | [#328](https://github.com/shripathiraman/datamappinggen/issues/328) | BUG-233: Some changes are saved without a Save click or a confirmation | E9 | P1 | MVP3 | Open |
 | [#329](https://github.com/shripathiraman/datamappinggen/issues/329) | BUG-234: Five bugs found by testing as Editor and Viewer | E9 | P1 | MVP3 | Open |
+| [#330](https://github.com/shripathiraman/datamappinggen/issues/330) | UX: Clearer screens for Editors and Viewers | E9 | P2 | MVP3 | Open |

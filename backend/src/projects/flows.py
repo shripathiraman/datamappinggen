@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
-from src.access.service import editable, require_editor, use_in_project
+from src.access.service import editable, my_roles, require_editor, use_in_project
 from src.audit import load_audit_info
 from src.catalogue.constants import DatasetKind
 from src.catalogue.exceptions import DatasetNotFound
@@ -150,6 +150,7 @@ async def flow_out(db: AsyncSession, flow: Flow) -> FlowOut:
         **summary.model_dump(),
         project_name=project.name,
         can_edit=bool(await editable(db, Flow, [flow.id])),
+        my_role=(await my_roles(db, [project.id])).get(project.id),
         nodes=nodes,
         branching=flow.branching,
         edges=edges,

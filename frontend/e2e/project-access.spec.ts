@@ -43,7 +43,7 @@ test("US-903: people see only their own projects and systems, by role", async ({
   await expect(page.getByRole("button", { name: `View ${mySystem}` })).toBeVisible();
   await expect(page.getByText(hiddenSystem)).toHaveCount(0);
   await page.goto(`/systems/${secret.id}`);
-  await expect(page.getByRole("alert")).toHaveText("System not found");
+  await expect(page.getByRole("alert")).toContainText("you don't have access to it");
   // A Viewer reads who is in the project, and changes nothing.
   await page.goto(`/projects/${project.id}`);
   await expect(members(page).getByRole("row", { name: new RegExp(`Mia Member ${person} Viewer`) })).toBeVisible();

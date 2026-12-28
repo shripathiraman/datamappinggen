@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronRight, Database, Download, FileSpreadsheet, Plus, Upload, Waypoints } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { api, errorText } from "../api/client";
+import { api, errorText, isMissing } from "../api/client";
 import { listConnections } from "../api/connections";
 import type { DiscoverImportOut } from "../api/discovery";
 import { treeRows } from "../api/fieldTree";
@@ -23,6 +23,7 @@ import { DiscoverDialog } from "../components/DiscoverDialog";
 import { SchemaImportDialog } from "../components/SchemaImportDialog";
 import { SensitiveBadge } from "../components/SensitiveBadge";
 import { DatasetKindBadge } from "./SystemDetailPage";
+import { MissingPage } from "./ForbiddenPage";
 import { usePageTitle } from "../components/usePageTitle";
 
 /** Common types across databases, APIs and files. Free text: any type a system uses is fine. */
@@ -75,7 +76,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const canWrite = dataset?.can_edit ?? false;
   const [system, setSystem] = useState<System | null>(null);
   const [fields, setFields] = useState<CatalogueField[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [creating, setCreating] = useState(false);
   const [importingSchema, setImportingSchema] = useState(false);
   const [connections, setConnections] = useState<DbConnection[] | null>(null);
@@ -117,7 +118,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         const linked = f.find((x) => x.id === linkedField);
         if (linked) setSelected(linked);
       })
-      .catch((e) => current && setLoadError(errorText(e)));
+      .catch((e) => current && setLoadError(e));
     return () => {
       current = false;
     };
@@ -170,6 +171,8 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const tbodyRef = useScrollSelectedIntoView(selected?.id);
   const visibleFields = useMemo(() => rows.map((r) => r.field), [rows]);
 
+  if (isMissing(loadError)) return <MissingPage />;
+
   return (
     <div className="page page--wide">
       <BackToCatalogue />
@@ -182,9 +185,9 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
         <span aria-current="page">{dataset?.name ?? "…"}</span>
       </nav>
 
-      {loadError && (
+      {loadError !== null && (
         <p className="alert alert--error" role="alert">
-          {loadError}
+          {errorText(loadError)}
         </p>
       )}
 

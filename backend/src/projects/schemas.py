@@ -4,6 +4,7 @@ from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
+from src.access.models import ProjectRole
 from src.audit import AuditInfo
 from src.catalogue.schemas import OptionalText
 from src.mappings.constants import MAX_ROWS_PER_SAVE
@@ -33,6 +34,7 @@ class ProjectOut(CustomModel):
     flow_count: int
     can_edit: bool  # US-903: its flows, rules and systems
     can_manage: bool  # the project itself and its members
+    my_role: ProjectRole | None  # none: seen as an admin or through access to all projects
     audit: AuditInfo
 
 
@@ -254,6 +256,7 @@ class HopSummary(CustomModel):
 class FlowOut(FlowSummary):
     project_name: str
     can_edit: bool  # US-903
+    my_role: ProjectRole | None  # in its project, as in ProjectOut
     nodes: list[NodeOut]
     branching: bool = Field(
         default=False,

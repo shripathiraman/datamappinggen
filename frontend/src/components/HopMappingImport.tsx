@@ -85,7 +85,11 @@ export function HopMappingImport({ inModal = false, onCommittingChange }: Props)
   const flowsLoading = projectId !== "" && !flowsNow;
   const flowLoading = flowId !== "" && !flowNow;
 
-  const content = (
+  const content = projects?.length === 0 ? (
+    <p>
+      You can't change any project, so there is no flow to import mappings into. <Link to="/projects">Open Projects</Link> to create one, or ask an Owner to make you an Editor of theirs.
+    </p>
+  ) : (
     <>
       <p className="muted">A mappings file fills one hop of one flow. Pick the hop, then upload the file. You see what each row will do before anything is saved.</p>
       {projectsError && (

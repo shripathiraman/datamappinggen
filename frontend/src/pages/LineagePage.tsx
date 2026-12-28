@@ -1,18 +1,20 @@
 import { Cable, Download, Table2, Waypoints } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { errorText } from "../api/client";
+import { errorText, isMissing } from "../api/client";
 import { fetchDatasetLineage, fetchFieldLineage, fetchLineageGraph } from "../api/lineage";
 import type { DatasetLineage, FieldLineage, LineageGraph } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { BackToCatalogue, useCatalogueOrigin } from "../components/Catalogue";
 import { ConnectDatasets } from "../components/ConnectDatasets";
 import { Dialog } from "../components/Dialog";
+import { IfInProject } from "../components/Empty";
 import { CycleNotice, LineageTable, LineageTables } from "../components/FieldLineage";
 import type { Layers, LineageDiagram as Diagram } from "../components/LineageDiagram";
 import { LineageStage } from "../components/LineageStage";
 import { LineageScope, type ScopeOption } from "../components/LineageScope";
 import { datasetLineageUrl, fieldLineageUrl, lineageUrl } from "../routes";
+import { MissingPage } from "./ForbiddenPage";
 import { usePageTitle } from "../components/usePageTitle";
 
 /** US-2306: its code is only fetched when a diagram opens. */
@@ -85,7 +87,7 @@ function Lineage({
   onFull: (full: boolean) => void;
 }) {
   const [loaded, setLoaded] = useState<{ data: FieldLineage | DatasetLineage | LineageGraph; depth?: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const shown = loaded?.data;
   const subject = shown && ("field" in shown ? shown.field.path : "dataset" in shown ? shown.dataset.name : null);
   usePageTitle(subject ? `Lineage: ${subject}` : "Lineage");
@@ -119,13 +121,14 @@ function Lineage({
     const lineage = fieldId ? fetchFieldLineage(fieldId, depth) : datasetId ? fetchDatasetLineage(datasetId, depth) : fetchLineageGraph(scope.toString(), depth);
     lineage.then(
       (data) => current && setLoaded({ data, depth }),
-      (err: unknown) => current && setError(errorText(err)),
+      (err: unknown) => current && setError(err),
     );
     return () => {
       current = false;
     };
   }, [fieldId, datasetId, flowId, projectId, depth]);
 
+  if (isMissing(error)) return <MissingPage />;
   if (!loaded || error) {
     return (
       <div className="page">
@@ -133,7 +136,7 @@ function Lineage({
         <h1>Lineage</h1>
         {error ? (
           <p className="alert alert--error" role="alert">
-            {error}
+            {errorText(error)}
           </p>
         ) : (
           <p className="muted">Loading lineage…</p>
@@ -240,10 +243,14 @@ function Lineage({
           {graph ? (
             graph.datasets.length === 0 ? (
               <div className="empty">
-                <p>
-                  {flowId ? "This flow uses no dataset yet" : projectId ? "This project has no flows with a dataset yet" : "There are no flows with a dataset yet"}, so
-                  there is no lineage to show. <Link to="/projects">Open Projects</Link>
-                </p>
+                <IfInProject>
+                  {() => (
+                    <p>
+                      {flowId ? "This flow uses no dataset yet" : projectId ? "This project has no flows with a dataset yet" : "There are no flows with a dataset yet"}, so
+                      there is no lineage to show. <Link to="/projects">Open Projects</Link>
+                    </p>
+                  )}
+                </IfInProject>
               </div>
             ) : view === "table" && steps > 0 ? (
               <LineageTable edges={data.upstream} />

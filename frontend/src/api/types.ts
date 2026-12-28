@@ -7,6 +7,8 @@ export interface Principal {
   role: Role;
   /** US-905: signed in with a temporary password; the API refuses everything until it is replaced. */
   must_change_password: boolean;
+  /** US-903: sees every project without being a member. */
+  all_projects: boolean;
 }
 
 export interface AuditActor {
@@ -105,6 +107,8 @@ export interface Project {
   can_edit: boolean;
   /** The project itself and its members. */
   can_manage: boolean;
+  /** Null: seen as an admin or through access to all projects. */
+  my_role: ProjectRole | null;
   audit: AuditInfo;
 }
 
@@ -446,6 +450,7 @@ export interface Flow extends FlowSummary {
   project_name: string;
   /** US-903 */
   can_edit: boolean;
+  my_role: ProjectRole | null;
   nodes: FlowNode[];
   /** US-1601: true once the flow uses explicit edges; its hops are then exactly `edges`. */
   branching: boolean;

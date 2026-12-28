@@ -1521,7 +1521,7 @@ function TransformCell({ field, value, readOnly, pending, legacy, onChange, save
 
   if (readOnly) {
     return (
-      <span className="transform-cell">
+      <span className="transform-cell transform-cell--read">
         <span className="tag">{meta.label}</span>
         {value.rule && <code className="transform-cell__rule">{value.rule}</code>}
       </span>
@@ -1647,7 +1647,7 @@ function NoteCell({ field, note, openQuestion, readOnly, onChange, onTyping }: N
             <CircleHelp aria-hidden size={14} /> Open question
           </span>
         )}
-        {note && <span className="note-cell__text">{note}</span>}
+        {note ? <span className="note-cell__text">{note}</span> : <span className="muted">None</span>}
       </span>
     );
   }

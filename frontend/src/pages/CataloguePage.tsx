@@ -28,6 +28,7 @@ import {
   type SelectedNode,
 } from "../components/CatalogueTree";
 import { isInteractiveTarget } from "../components/Dialog";
+import { NoSystems } from "../components/Empty";
 import { SelectField, TextField } from "../components/Field";
 import { SensitiveBadge } from "../components/SensitiveBadge";
 import { DatasetKindBadge } from "./SystemDetailPage";
@@ -424,6 +425,7 @@ export function CataloguePage() {
   const hasDatasetKind = value("dataset_kind") !== "";
   const fieldsOnly = value("entity") === "field" || hasDataType || sensitiveOnly;
   const filtered = query !== "";
+  const nothing = (viewMode === "tree" ? treeResult?.systems : listResult?.hits)?.length === 0;
 
   return (
     <div className="page page--wide">
@@ -592,21 +594,22 @@ export function CataloguePage() {
         </div>
       )}
 
-      {viewMode === "tree" && treeResult && treeResult.systems.length === 0 && (
+      {nothing && !filtered && (
+        <NoSystems
+          action={
+            <Link to="/systems" className="btn btn--primary btn--sm">
+              <Plus aria-hidden size={16} />
+              Add system
+            </Link>
+          }
+        />
+      )}
+      {nothing && filtered && (
         <div className="empty">
-          <p>{filtered ? "Nothing in the catalogue matches. Try fewer words or clear a filter." : "The catalogue is empty. Add a system to start."}</p>
-          {filtered ? (
-            <button type="button" className="btn btn--secondary btn--sm" onClick={clearAllFilters}>
-              Clear filters
-            </button>
-          ) : (
-            <CanWrite>
-              <Link to="/systems" className="btn btn--primary btn--sm">
-                <Plus aria-hidden size={16} />
-                Add system
-              </Link>
-            </CanWrite>
-          )}
+          <p>Nothing in the catalogue matches. Try fewer words or clear a filter.</p>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={clearAllFilters}>
+            Clear filters
+          </button>
         </div>
       )}
 
@@ -632,24 +635,6 @@ export function CataloguePage() {
               usageCache={usageCache}
               onCacheUsage={handleCacheUsage}
             />
-          )}
-        </div>
-      )}
-
-      {viewMode === "list" && listResult && listResult.hits.length === 0 && (
-        <div className="empty">
-          <p>{filtered ? "Nothing in the catalogue matches. Try fewer words or clear a filter." : "The catalogue is empty. Add a system to start."}</p>
-          {filtered ? (
-            <button type="button" className="btn btn--secondary btn--sm" onClick={clearAllFilters}>
-              Clear filters
-            </button>
-          ) : (
-            <CanWrite>
-              <Link to="/systems" className="btn btn--primary btn--sm">
-                <Plus aria-hidden size={16} />
-                Add system
-              </Link>
-            </CanWrite>
           )}
         </div>
       )}

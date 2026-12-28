@@ -205,6 +205,23 @@ async def owned(db: AsyncSession, project_ids: Iterable[uuid.UUID]) -> set[uuid.
     return set(mine) & set(project_ids)
 
 
+async def my_roles(
+    db: AsyncSession, project_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, ProjectRole]:
+    """The user's own role in those of the projects where it decides what they may do. An admin
+    has none, and someone with all projects only has "owner"."""
+    access = current_access.get()
+    if access.is_admin:
+        return {}
+    member = ProjectMember
+    query = select(member.project_id, member.role).where(
+        member.user_id == access.user_id, member.project_id.in_(set(project_ids))
+    )
+    if access.sees_all:
+        query = query.where(member.role == ProjectRole.OWNER)
+    return {project_id: role for project_id, role in (await db.execute(query)).all()}
+
+
 async def require_owner(db: AsyncSession, project_id: uuid.UUID) -> None:
     if not await owned(db, [project_id]):
         raise OwnerOnly()

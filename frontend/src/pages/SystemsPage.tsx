@@ -10,6 +10,7 @@ import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection, KindBadge } from "../components/Catalogue";
 import { HiddenProjects } from "../components/HiddenProjects";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
+import { NoSystems } from "../components/Empty";
 import { SelectField, TextArea, TextField } from "../components/Field";
 import { usePageTitle } from "../components/usePageTitle";
 
@@ -88,11 +89,7 @@ export function SystemsPage() {
         </p>
       )}
 
-      {systems && systems.length === 0 && (
-        <div className="empty">
-          <p>No systems yet.{canWrite ? " Add the first application, database or API your flows touch." : " An editor needs to add them."}</p>
-        </div>
-      )}
+      {systems && systems.length === 0 && <NoSystems />}
 
       {systems && systems.length > 0 && (
         <div className="table-wrap">

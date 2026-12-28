@@ -8,6 +8,7 @@ import { CanWrite } from "../auth/guards";
 import { AuditStamp } from "../components/AuditStamp";
 import { DeleteSection } from "../components/Catalogue";
 import { buildDrawerPagination, Dialog, isInteractiveTarget, useScrollSelectedIntoView } from "../components/Dialog";
+import { NoProjects } from "../components/Empty";
 import { TextArea, TextField } from "../components/Field";
 import { usePageTitle } from "../components/usePageTitle";
 
@@ -88,7 +89,7 @@ export function ProjectsPage() {
 
       {projects && projects.length === 0 && (
         <div className="empty">
-          <p>No projects yet.{canWrite ? " Add one for the initiative you're mapping." : " Ask an Owner or an admin to add you to one."}</p>
+          <NoProjects />
         </div>
       )}
 

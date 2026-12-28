@@ -306,3 +306,15 @@ export async function changeMemberRole(page: Page, person: string, role: string)
   await drawer.getByLabel("Role in this project").selectOption({ label: role });
   await drawer.getByRole("button", { name: "Save role" }).click();
 }
+
+export const PERSON_PASSWORD = "editor-viewer-1";
+
+/** A new account that sees only its own projects, with a role in this one (null: none). */
+export async function addPerson(page: Page, projectId: string, role: "editor" | "viewer" | null, account: "Editor" | "Viewer" = "Editor") {
+  const username = unique("person");
+  await createUser(page, { username, name: "Pat Person", password: PERSON_PASSWORD, role: account, allProjects: false });
+  const { id } = (await apiCall<(Created & { username: string })[]>(page, "GET", "/users")).find((u) => u.username === username)!;
+  const member = `/projects/${projectId}/members/${id}`;
+  if (role) await apiCall(page, "PUT", member, { role });
+  return { username, id, member };
+}

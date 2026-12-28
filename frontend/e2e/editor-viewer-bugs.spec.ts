@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { ADMIN, apiCall, createUser, editRow, seedKeyPages, settleAnimations, signIn, signOut, unique } from "./helpers";
+import { ADMIN, addPerson, apiCall, editRow, PERSON_PASSWORD as PASSWORD, seedKeyPages, settleAnimations, signIn, signOut, unique } from "./helpers";
 
 // BUG-234: what testing the app as Editor and Viewer found.
 
@@ -12,7 +12,6 @@ interface FlowOut extends Created {
   nodes: Created[];
 }
 
-const PASSWORD = "editor-viewer-1";
 const expectNoAxeViolations = async (page: Page) => {
   await settleAnimations(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -37,15 +36,6 @@ async function openFlow(page: Page) {
   }
   await page.goto(`/flows/${ids.flowId}`);
   return ids;
-}
-
-async function addPerson(page: Page, projectId: string, role: "editor" | "viewer" | null, account: "Editor" | "Viewer" = "Editor") {
-  const username = unique("person");
-  await createUser(page, { username, name: "Pat Person", password: PASSWORD, role: account, allProjects: false });
-  const { id } = (await apiCall<(Created & { username: string })[]>(page, "GET", "/users")).find((u) => u.username === username)!;
-  const member = `/projects/${projectId}/members/${id}`;
-  if (role) await apiCall(page, "PUT", member, { role });
-  return { username, id, member };
 }
 
 const optionsOf = (select: Locator) => select.locator("option").allTextContents();
